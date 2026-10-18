@@ -1,0 +1,142 @@
+{
+ "_about": "PDF-editor themes for Leaf. T-ids match the plan. Labels in review-labels.csv were written by the assistant from the verbatim text after the user confirmed which themes to keep (2026-10-18).",
+ "request_patterns": [
+  "\\bi wish\\b",
+  "\\bwould be (nice|great|good|helpful|perfect)\\b",
+  "\\bhope to get\\b",
+  "\\b(like to see|want to see)\\b",
+  "\\bplease add\\b",
+  "\\bdoesn'?t (have|support|let|allow)\\b",
+  "\\b(missing|lacks|lacking)\\b"
+ ],
+ "themes": [
+  {
+   "id": "text-edit",
+   "label": "T1 Editing text breaks the layout or loses text",
+   "kind": "complaint",
+   "patterns": [
+    "\\bmesses? my text\\b",
+    "\\btext\\b.*\\b(vanish|disappear)",
+    "\\bcan'?t edit\\b",
+    "\\bnot an editor\\b",
+    "\\bedit(ing)? (mode|text)\\b"
+   ]
+  },
+  {
+   "id": "crash-lost-work",
+   "label": "T2 Crashes on save, lost work",
+   "kind": "complaint",
+   "patterns": [
+    "\\bshuts? down\\b",
+    "\\bcrash(es|ed|ing)?\\b",
+    "\\blose all work\\b",
+    "\\blost all my\\b",
+    "\\bwon'?t save\\b"
+   ]
+  },
+  {
+   "id": "slow",
+   "label": "T3 Slow, laggy scrolling",
+   "kind": "complaint",
+   "patterns": [
+    "\\blag(gy|s)?\\b",
+    "\\bnot smooth\\b",
+    "\\bslow\\b",
+    "\\bglitch"
+   ]
+  },
+  {
+   "id": "paywall",
+   "label": "T4 Paywalls, nagware, unremovable installers, surprise charges",
+   "kind": "complaint",
+   "patterns": [
+    "\\bcannot be uninstalled\\b",
+    "\\bcan'?t (even )?uninstall\\b",
+    "\\bsubscription\\b",
+    "\\brenewal\\b",
+    "\\bcharged\\b",
+    "\\bpay\\b",
+    "\\bnot free\\b",
+    "\\bpop.?up\\b",
+    "\\bcommercial add\\b"
+   ]
+  },
+  {
+   "id": "tabs",
+   "label": "T5 No tabs, one window per file",
+   "kind": "request",
+   "patterns": [
+    "\\btabs?\\b",
+    "\\bmultiple files\\b"
+   ]
+  },
+  {
+   "id": "conversion",
+   "label": "T6 Conversion quality",
+   "kind": "complaint",
+   "patterns": [
+    "\\bconver(t|ter|tor|sion)\\b"
+   ]
+  },
+  {
+   "id": "missing-basics",
+   "label": "T8 Missing basics (erase, redact, page resize, OCR, delete pages)",
+   "kind": "request",
+   "patterns": [
+    "\\bredact\\b",
+    "\\bpage resize\\b",
+    "\\bOCR\\b",
+    "\\bcannot delete pages\\b",
+    "\\berase\\b"
+   ]
+  },
+  {
+   "id": "bloat",
+   "label": "T9 Acrobat-style bloat and dark patterns",
+   "kind": "complaint",
+   "patterns": [
+    "\\bbloat(ed|ware)?\\b",
+    "\\bdark patterns?\\b"
+   ]
+  },
+  {
+   "id": "keep-free",
+   "label": "Keep: free with no nonsense",
+   "kind": "request",
+   "patterns": [
+    "\\bfree\\b",
+    "\\bno nonsense\\b",
+    "\\bvalue for money\\b"
+   ]
+  },
+  {
+   "id": "keep-fast",
+   "label": "Keep: fast, light, zoom kept",
+   "kind": "request",
+   "patterns": [
+    "\\bfast\\b",
+    "\\bolder pcs?\\b",
+    "\\bzoom\\b"
+   ]
+  },
+  {
+   "id": "keep-offline-tools",
+   "label": "Keep: reliable offline split and merge",
+   "kind": "request",
+   "patterns": [
+    "\\bsplit(s|ting)?\\b",
+    "\\bmerge(s)?\\b",
+    "\\boffline\\b"
+   ]
+  },
+  {
+   "id": "keep-mix",
+   "label": "Keep: Mix for double-sided scans",
+   "kind": "request",
+   "patterns": [
+    "\\bdouble-sided\\b",
+    "\\bduplex\\b"
+   ]
+  }
+ ]
+}
