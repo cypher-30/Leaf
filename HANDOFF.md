@@ -41,7 +41,7 @@ Seen so far in Leaf (offscreen renders only): all three open and render; screens
 - **Required file not in git:** `libs/pdfium-jvm-157.0.8100.0.jar` (22 MB; `dev.nucleusframework:pdfium-jvm:157.0.8100.0` from Maven Central; see `libs/README.md`). A copy also sits in `spikes/libs/`.
 - **Network:** big downloads drop ("Connection reset"). Use `--offline` when everything is cached. Compose 1.12.2 and Kotlin 2.3.20 are what the cache holds (Material 3 and the Material icon sets are NOT cached, so icons are path strings in `LeafIcons.kt`).
 - In PowerShell, quote Gradle properties: `& $g ":app-desktop:readerShots" "-Ppdf=testdata/leaf-test-1-report.pdf"` (unquoted, PowerShell splits at the dot and Gradle reports "Task '.pdf' not found"). `readerShots` needs the network the first time (runtime deps) and always writes `reader-light.png`/`reader-dark.png`; copy them before the next run.
-- Git: 9 commits on `main`, nothing pushed (push only when asked); the working tree was clean at the last commit `f275529`.
+- Git: 14 commits on `main`, nothing pushed (push only when asked); the working tree was clean after the last handoff commit.
 - Shell notes: the Bash tool breaks on heredocs with quotes/apostrophes and Python escapes eat backslashes in paths; write files with the editor/Write tool and Python scripts from a file. Pass `encoding='utf-8'` in Python.
 
 ## Code map
