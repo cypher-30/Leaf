@@ -44,7 +44,7 @@
     "feedback": "done",
     "architect": "done",
     "design": "done",
-    "build": "todo",
+    "build": "in_progress",
     "backend": "skipped",
     "test": "todo",
     "diff": "todo"
