@@ -61,6 +61,23 @@ private fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
     }
 }
 
+@Composable
+private fun OpenLinkDialog(address: String, onCancel: () -> Unit, onOpen: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Leaf.colors.scrim), contentAlignment = Alignment.Center) {
+        LeafSurfaceCard(Modifier.width(480.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp)) {
+                Txt("Open this link?", Leaf.type.title)
+                Txt("This PDF wants to open the address below in your browser or email program. Only continue if you trust the PDF.", Leaf.type.body, Leaf.colors.textMuted)
+                Txt(address, Leaf.type.body)
+                Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                    LeafButton("Open link", onOpen)
+                    LeafButton("Cancel", onCancel, kind = ButtonKind.Secondary)
+                }
+            }
+        }
+    }
+}
+
 fun main(args: Array<String>) = application {
     val state = AppState()
     val frameRef = arrayOfNulls<Frame>(1)
@@ -93,6 +110,9 @@ fun main(args: Array<String>) = application {
                     }
                 } else {
                     Reader(state, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
+                }
+                state.askOpenLink?.let { a ->
+                    OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })
                 }
                 state.askDiscard?.let { go ->
                     DiscardDialog(onKeep = { state.askDiscard = null }, onDiscard = { state.askDiscard = null; go() })

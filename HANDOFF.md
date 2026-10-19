@@ -31,7 +31,7 @@ Seen so far in Leaf (offscreen renders only): all three open and render; screens
 | --- | --- | --- |
 | Page colours wrong (red/blue swapped): PDFium returns RGBA, slice assumed BGRA; hidden by black-and-white test pages | S2 | **Fixed** (`AppState.toImageBitmap` uses RGBA_8888). Always test coloured pages. |
 | Form fields (and their pre-filled values) are not drawn | S2 | **Fixed for drawing** (2026-10-20: form env + `nRenderPageToAddress`, see build-log). Fields are still not editable (F029 todo). |
-| Links in documents are not clickable; Contents tree only unit-tested, not exercised in the UI | S3 | Open |
+| Links in documents are not clickable; Contents tree only unit-tested, not exercised in the UI | S3 | **Links: fixed in code** (2026-10-20, tested in the engine, not yet clicked in the real window). Contents tree still open. |
 
 ## How to run
 - **Android Studio** (user's choice; "it's updated"): File > Open > `C:\Users\Alvin\DEV\Leaf` (the Gradle project is at the root). Run `:app-desktop:run` from the Gradle tool window, or `:pdf-engine-jvm:test` for tests. Needs JDK 17 (Microsoft 17.0.20.1 is installed).

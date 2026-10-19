@@ -31,3 +31,11 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - Tests (`FormAndColourTest`): header bar of the report reads #2F7A4A (rejects red/blue swap); the pre-filled `full_name` value is drawn as dark pixels inside its widget rectangle. 7 engine tests pass.
 - Screenshots viewed in light and dark: `replica/clone-screens/test-2-form-light.png`, `test-2-form-dark.png` (text fields, values, a ticked checkbox).
 - **Not done:** F029 stays todo. Fields are drawn, not yet clickable or editable. Not checked: radio buttons, drop-down and list box on page 2 in a screenshot; the real window.
+
+## Clickable links, 2026-10-20
+- **Bug fixed in code (S3), not yet clicked by me:** links in documents are now hit areas over each page (`PageLinkLayer` in `app-desktop/.../Links.kt`). Engine: `PdfView.links(index)` returns `PageLink` (fractions 0..1 of the displayed page, top-left origin). PDFium reports raw user-space boxes (checked against PDFBox annotation rects), so `normaliseLink` applies CropBox origin and `/Rotate`. Web addresses PDFium finds in plain text are dropped when a real link annotation covers the same spot.
+- Click behaviour: internal link jumps to the page; external link opens only http, https or mailto, and only after an "Open this link?" dialog showing the full address; any other kind (file:, javascript:, launch) shows a plain info banner and is never opened. Hand cursor and a tooltip ("Go to page N" or the address).
+- Tests (`LinksTest`, 4): link count on every report page equals PDFBox's annotation count; the external link has uri https://www.example.org/bees and lands at the expected fractions; rotating page 3 by 90 degrees through the real edit path moves the box as expected; the four quarter turns on a crop box that does not start at the origin. 11 engine tests pass in total.
+- Checked: offscreen render of the report in light and dark still correct (`replica/clone-screens/test-1-report-{light,dark}.png`); `:app-desktop:run` on the report for 40 s with no exceptions and no `hs_err` file.
+- **Not checked:** actually clicking a link, the hover tooltip, the confirm dialog and the blocked-link banner in the real window (no GUI automation). Contents tree is still not exercised in the UI.
+

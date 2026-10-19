@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import leaf.pdf.PageBitmap
+import leaf.pdf.PageLink
 import leaf.pdf.PdfDocument
 import leaf.pdf.jvm.Pdf
 import leaf.ui.theme.ThemeChoice
@@ -54,7 +55,11 @@ class AppState {
     var scrollRequest by mutableStateOf<Int?>(null)
     var message by mutableStateOf<Message?>(null)
     var askDiscard by mutableStateOf<(() -> Unit)?>(null)
+    /** Web address waiting for the user to say yes before it is opened in the browser. */
+    var askOpenLink by mutableStateOf<String?>(null)
     val cache = PageCache()
+    /** Links per "revision:page", loaded off the UI thread by the link layer; cleared with [cache]. */
+    val linkCache = java.util.concurrent.ConcurrentHashMap<String, List<PageLink>>()
 
     class Message(val title: String, val body: String, val danger: Boolean)
 
@@ -64,7 +69,7 @@ class AppState {
         val go = {
             try {
                 val d = Pdf.open(file)
-                doc?.close(); cache.clear()
+                doc?.close(); cache.clear(); linkCache.clear()
                 doc = d; zoom = 1f; currentPage = 0; scrollRequest = 0; message = null; refresh()
             } catch (e: Exception) {
                 message = Message("Could not open this file", "${file.name} is not a PDF Leaf can read, or it is damaged. (${e.message ?: "no detail"})", true)
@@ -74,14 +79,14 @@ class AppState {
     }
 
     fun closeDoc() {
-        val go = { doc?.close(); doc = null; cache.clear(); refresh() }
+        val go = { doc?.close(); doc = null; cache.clear(); linkCache.clear(); refresh() }
         if (doc?.dirty == true) askDiscard = go else go()
     }
 
     private fun guarded(what: String, f: (PdfDocument) -> Unit) {
         val d = doc ?: return
         val before = d.revision
-        try { f(d); if (d.revision != before) cache.clear(); message = null; refresh() } catch (e: Exception) {
+        try { f(d); if (d.revision != before) { cache.clear(); linkCache.clear() }; message = null; refresh() } catch (e: Exception) {
             message = Message("Could not $what", e.message ?: "Unknown problem", true)
         }
     }
@@ -95,4 +100,24 @@ class AppState {
     fun save() = guarded("save") { it.save() }
     fun saveCopy(f: File) = guarded("save a copy") { it.saveCopy(f) }
     fun goToPage(i: Int) { scrollRequest = i }
+
+    /** Only web and email addresses are ever opened, and only after the user confirms; other kinds are refused with a plain message. */
+    fun followLink(l: PageLink) {
+        l.destPage?.let { goToPage(it); return }
+        val uri = l.uri?.trim() ?: return
+        val scheme = runCatching { java.net.URI(uri).scheme?.lowercase() }.getOrNull()
+        if (scheme == "http" || scheme == "https" || scheme == "mailto") askOpenLink = uri
+        else message = Message("Leaf does not open this kind of link", "For your safety Leaf only opens web and email links. This one points to: $uri", false)
+    }
+
+    fun openLinkInBrowser(uri: String) {
+        Thread {
+            try {
+                val u = java.net.URI(uri)
+                if (u.scheme.equals("mailto", true)) java.awt.Desktop.getDesktop().mail(u) else java.awt.Desktop.getDesktop().browse(u)
+            } catch (e: Exception) {
+                message = Message("Could not open the link", "Your browser did not open $uri (${e.message ?: "no detail"}).", true)
+            }
+        }.start()
+    }
 }

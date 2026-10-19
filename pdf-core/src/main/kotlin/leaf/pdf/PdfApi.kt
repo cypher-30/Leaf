@@ -7,6 +7,12 @@ class PageSize(val widthPt: Float, val heightPt: Float)
 
 class OutlineItem(val title: String, val pageIndex: Int?, val children: List<OutlineItem>)
 
+/**
+ * A clickable area on a page, as fractions (0..1) of the page as displayed (rotation and crop applied), origin top-left.
+ * Exactly one of [uri] (a web or other address) and [destPage] (a zero-based page in this document) is set.
+ */
+class PageLink(val left: Float, val top: Float, val right: Float, val bottom: Float, val uri: String?, val destPage: Int?)
+
 /** Read side of a document. Implementations own native resources and must be closed. */
 interface PdfView : AutoCloseable {
     val pageCount: Int
@@ -15,6 +21,8 @@ interface PdfView : AutoCloseable {
     fun render(index: Int, widthPx: Int): PageBitmap
     fun text(index: Int): String
     fun outline(): List<OutlineItem>
+    /** Links on page [index]. Blocks; call off the UI thread. */
+    fun links(index: Int): List<PageLink>
 }
 
 /**

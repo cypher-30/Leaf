@@ -37,7 +37,7 @@ import leaf.ui.theme.LeafSpace
 
 /** One rendered page. Shows the page colour until the bitmap is ready; cached by revision, page and width. */
 @Composable
-fun PageImage(state: AppState, index: Int, widthPx: Int, modifier: Modifier = Modifier) {
+fun PageImage(state: AppState, index: Int, widthPx: Int, modifier: Modifier = Modifier, links: Boolean = false) {
     val doc = state.doc ?: return
     val view = doc.view
     val key = "${state.revision}:$index:$widthPx"
@@ -50,6 +50,7 @@ fun PageImage(state: AppState, index: Int, widthPx: Int, modifier: Modifier = Mo
     }
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        if (links) PageLinkLayer(state, index)
     }
 }
 
@@ -86,6 +87,7 @@ fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier =
                         state, i, (pageW.value * density.density).toInt().coerceAtLeast(1),
                         Modifier.width(pageW).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp))
                             .border(1.dp, Leaf.colors.border),
+                        links = true,
                     )
                 }
             }
