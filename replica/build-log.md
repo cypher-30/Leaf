@@ -52,3 +52,8 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - Shortcut `Leaf.lnk` icon now points at `app-desktop/icons/leaf.ico`.
 - **Open question from the user:** "the shortcut says open pdf but it does not open the pdf". Not reproduced or understood yet; asked the user what they click and what happens.
 - My automated check tried Ctrl+O but the keystroke went to another window because Windows did not let Leaf take the foreground. Lesson: do not send keystrokes to the live desktop; check window geometry only.
+
+## "I chose a PDF and nothing happens", 2026-10-20
+- **Bug fixed (S1):** after picking a PDF in the Open dialog the app stayed on the start screen. Cause: `main()` created `AppState()` without `remember`, and the window title reads `state.doc`, so opening a file re-ran that scope and replaced the state (and the open PDF) with a new empty one. Launching with a PDF argument hid it because that line also re-ran and re-opened the file each time. Theme and zoom choices were reset the same way.
+- Fix: `remember` the state and open the argument file once. New check `:app-desktop:openFlowCheck` starts the real app, simulates the picker result from another thread and reads the real window title. Verified it FAILS with the old code (title stays "Leaf") and PASSES with the fix. Not verified: the native file picker itself and the real mouse click (no safe way to automate those on the user's desktop); the user should confirm.
+- Lesson: my earlier launch tests all passed a PDF on the command line, which skipped the Open dialog path entirely. Always test the no-argument shortcut path too.
