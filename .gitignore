@@ -1,0 +1,12 @@
+build/
+.gradle/
+.kotlin/
+*.class
+spikes/testdata/
+spikes/tessdata/
+spikes/libs/
+spikes/build/
+spikes/_tmp/
+_tmp/
+out/
+.idea/

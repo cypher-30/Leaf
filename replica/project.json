@@ -43,7 +43,7 @@
     "recon": "done",
     "feedback": "done",
     "architect": "done",
-    "design": "todo",
+    "design": "done",
     "build": "todo",
     "backend": "skipped",
     "test": "todo",
@@ -143,6 +143,11 @@
       "date": "2026-10-19",
       "by": "assistant",
       "decision": "Spikes run (replica/spikes.md). Findings: the nucleus pdfium binding is read-only and loads the whole file in memory; four handles rendering a large scan crashed the JVM; scan pages render in about 197 ms; in-place edit works when the font has the glyphs but the cover-and-redraw fallback must redraw the whole line; OCR about 5 s per page at 300 dpi; compression 89% on the test scan. Architect stage marked done; open risks are in architecture.md section 4."
+    },
+    {
+      "date": "2026-10-19",
+      "by": "assistant",
+      "decision": "Design stage done. Gradle project (modules ui-core, app-desktop) pinned to Kotlin 2.3.20, Compose Multiplatform 1.12.2, Gradle 9.7.1, JDK 17, because those are what the local cache holds. Theme generated from tokens by tools/gen_theme.py; Atkinson fonts bundled (OFL 1.1) and variable weights verified in screenshots; Material 3 and Material icon sets are not used (not cached) so icons are Material path strings (Apache-2.0). Catalogue screenshots in light and dark viewed. Splash and further components are build-stage work. Leaf Screens 3/4/5 (screens 35-41) still never viewed visually."
     }
   ]
 }

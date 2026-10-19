@@ -11,7 +11,7 @@ Scope: 81 selected features in `features.csv`. Design: `replica/design/` (Claude
 | --- | --- | --- |
 | Language / UI | Kotlin, Compose Multiplatform for Desktop (`org.jetbrains.compose` 1.12.2, released 2026-10-15) | You chose it; the same Compose UI code can later serve Android. |
 | Build | Gradle Kotlin DSL with `libs.versions.toml`, run from IntelliJ IDEA 2025.1 | The IDE bundles Gradle and Kotlin; nothing extra to install. |
-| JDK | 17 for now. The PDFium binding needs Kotlin 2.3.20+ and Gradle 8.10+; check what the Compose 1.12.2 plugin needs before pinning. | JDK 17 is installed; PDFBox 3 needs Java 8, Tess4J 5.20 targets Java 17. |
+| JDK | 17 for now. The PDFium binding needs Kotlin 2.3.20+ and Gradle 8.10+; **Pinned 2026-10-19:** Kotlin 2.3.20, Compose 1.12.2, Gradle 9.7.1, JDK 17 (builds and renders; see `replica/design/components.md`). | JDK 17 is installed; PDFBox 3 needs Java 8, Tess4J 5.20 targets Java 17. |
 | State | ViewModel-style classes with `StateFlow`, one undo/redo stack per open document | Undo everywhere (F076) and change counts for Save (F077) fall out of one command history. |
 | Local data | Settings and recent files in a JSON file under `%APPDATA%\Leaf`; recovery copies in `%LOCALAPPDATA%\Leaf\recovery` | No database needed: no accounts, nothing online (F082). |
 | Network | **None.** The only optional online step is the certificate-signature timestamp (F034), off by default and labelled in the UI. | Offline rule; matches the design copy. |

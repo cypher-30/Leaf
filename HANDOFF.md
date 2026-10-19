@@ -1,4 +1,4 @@
-# Leaf handoff (updated 2026-10-18, end of recon + feedback session)
+# Leaf handoff (updated 2026-10-19, end of design stage)
 
 ## What was asked
 Build **Leaf**, my own PDF editor that replaces **PDFgear** and **PDFsam Enhanced 7** (both installed on this laptop) and takes the best of other PDF tools. It must look better and be easier to understand than they are. Windows app first; a phone app only after the Windows app is fully working. Logo, icon, animated splash and mockups come from Claude Design, which I (the user) operate myself.
@@ -40,6 +40,12 @@ Progress is tracked with the replica skill pack in `replica\`. Run `python -I "$
 - Design imported into `replica\design\` (tokens, tokens.dark, claude-design-tokens.json, 11 SVGs in assets). Contrast passes AA, light and dark. Design shows 18 of 81 features fully, 20 partly, 43 missing: `replica\design-gap.md`. The user will add the missing ones in Claude Design.
 - Open: the design shows "Convert to Word" but F055 is excluded. User must choose: change the design copy, or re-include F055.
 - Not done: architecture stage (no app code yet). Still needs: tokens for disabled/hover/pressed/etc. added by Claude Design (`extra` in tokens.json).
+
+## Update 2026-10-19 (later): architecture, spikes and design stages done
+- Architecture approved (all five questions answered yes); `replica/architecture.md` and `replica/spikes.md` hold the engines, thresholds, risks and measured spike results. Open risks: PDFium crashes with several handles on a large image PDF (use one PDFium thread), the nucleus binding is read-only and loads the whole file (write an own file-based wrapper), fallback text edit must redraw the whole line, real-world edit untested (needs your sample PDFs).
+- Design stage done: Gradle project at the repo root (`ui-core`, `app-desktop`), Kotlin 2.3.20, Compose 1.12.2, Gradle 9.7.1, JDK 17. Theme is generated (`python -I tools/update_tokens.py` then `python -I tools/gen_theme.py`). Catalogue of components in light and dark: `replica/design/shots/`. Docs: `replica/design/components.md`, `motion.md`, `assets.md`.
+- Build with: `%USERPROFILE%\.gradle\wrapper\dists\gradle-9.7.1-binw1c7tv4s851m17nbqdsro2tv\gradle-9.7.1in\gradle.bat :app-desktop:run` (add `--offline` once dependencies are cached; the network drops big downloads). `:app-desktop:catalogueShots` renders the screenshots.
+- Next: stage `replica-build`, vertical slice first (open, render, thumbnails, Contents, undo/redo, Save vs Save a copy, theme, splash). Still to do from design: view Leaf Screens 3/4/5 (screens 35-41) in Claude Design (never viewed), read the Brand page for the splash keyframes, build the remaining components listed in `components.md`.
 
 ## Things to know
 - PDFgear 2.1.12 (Jan 2025) is older than the docs: redaction, OCR, certificate signing, erase text, page resize, attachments arrived in 2.1.13 (Oct 2025); eSign in 2.1.16 to 2.1.20; 3.0.0 (2026-10-12) added tabs and a new home screen. Rows say which version has what.

@@ -1,0 +1,297 @@
+package leaf.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import leaf.ui.icons.LeafIcons
+import leaf.ui.theme.Leaf
+import leaf.ui.theme.LeafFocus
+import leaf.ui.theme.LeafMotion
+import leaf.ui.theme.LeafRadius
+import leaf.ui.theme.LeafSpace
+import leaf.ui.theme.LocalReduceMotion
+
+@Composable
+fun Txt(text: String, style: TextStyle = Leaf.type.body, color: Color = Leaf.colors.text, modifier: Modifier = Modifier) =
+    BasicText(text, modifier, style.copy(color = color))
+
+/** A 2 px accent ring, 2 px outside the control, drawn only for keyboard focus. */
+fun Modifier.focusRing(focused: Boolean, color: Color, radius: Int): Modifier = if (!focused) this else
+    drawBehind {
+        val o = LeafFocus.offset.dp.toPx() + LeafFocus.width.dp.toPx() / 2
+        drawRoundRect(
+            color, Offset(-o, -o), androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+            CornerRadius((radius.dp.toPx() + o)), Stroke(LeafFocus.width.dp.toPx()),
+        )
+    }
+
+@Composable
+private fun <T> motion(): androidx.compose.animation.core.TweenSpec<T> =
+    tween(if (LocalReduceMotion.current) 0 else LeafMotion.fast, easing = LeafMotion.standardEasing)
+
+enum class ButtonKind { Primary, Secondary, Quiet, Danger }
+
+@Composable
+fun LeafButton(
+    label: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.Primary,
+    icon: ImageVector? = null, enabled: Boolean = true, forceState: String? = null,
+) {
+    val c = Leaf.colors
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val pressed by src.collectIsPressedAsState()
+    val focused by src.collectIsFocusedAsState()
+    val hov = hovered || forceState == "hover"
+    val prs = pressed || forceState == "pressed"
+    val foc = focused || forceState == "focus"
+    val (bg, fg, border) = when {
+        !enabled -> Triple(c.surfaceDisabled, c.textDisabled, Color.Transparent)
+        else -> when (kind) {
+            ButtonKind.Primary -> Triple(if (prs) c.accentPressed else if (hov) c.accentHover else c.accent, c.onAccent, Color.Transparent)
+            ButtonKind.Secondary -> Triple(if (prs) c.pressed else if (hov) c.hover else c.surface, c.text, c.borderInput)
+            ButtonKind.Quiet -> Triple(if (prs) c.pressed else if (hov) c.hover else Color.Transparent, c.text, Color.Transparent)
+            ButtonKind.Danger -> Triple(if (prs) c.dangerSoft else if (hov) c.dangerSoft else c.surface, c.danger, c.danger)
+        }
+    }
+    val animBg by animateColorAsState(bg, motion())
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    Row(
+        modifier
+            .height(36.dp)
+            .focusRing(foc && enabled, c.accent, LeafRadius.md)
+            .clip(shape).background(animBg).border(1.dp, border, shape)
+            .hoverable(src).focusable(enabled, src)
+            .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = LeafSpace.s5.dp),
+        horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
+        Txt(label, Leaf.type.label, fg)
+    }
+}
+
+@Composable
+fun LeafTextInput(
+    value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "",
+    error: String? = null, enabled: Boolean = true, forceFocus: Boolean = false,
+) {
+    val c = Leaf.colors
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val foc = focused || forceFocus
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    val borderColor = when { error != null -> c.danger; foc -> c.accent; else -> c.borderInput }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(36.dp).clip(shape)
+                .background(if (enabled) c.surface else c.surfaceDisabled)
+                .border(if (foc || error != null) 2.dp else 1.dp, borderColor, shape)
+                .padding(horizontal = LeafSpace.s4.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                value, onChange, enabled = enabled, singleLine = true, interactionSource = src,
+                textStyle = Leaf.type.body.copy(color = if (enabled) c.text else c.textDisabled),
+                cursorBrush = SolidColor(c.accent), modifier = Modifier.fillMaxWidth(),
+            )
+            if (value.isEmpty()) Txt(placeholder, Leaf.type.body, c.textMuted)
+        }
+        if (error != null) Txt(error, Leaf.type.caption, c.danger)
+    }
+}
+
+@Composable
+fun LeafCheckbox(checked: Boolean, onChange: (Boolean) -> Unit, label: String, enabled: Boolean = true, forceFocus: Boolean = false) {
+    val c = Leaf.colors
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(LeafRadius.xs.dp)
+    Row(
+        Modifier.clickable(src, null, enabled = enabled, role = Role.Checkbox) { onChange(!checked) }.focusable(enabled, src),
+        horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(18.dp).focusRing((focused || forceFocus) && enabled, c.accent, LeafRadius.xs)
+                .clip(shape)
+                .background(if (!enabled) c.surfaceDisabled else if (checked) c.accent else c.surface)
+                .border(1.dp, if (!enabled) c.textDisabled else if (checked) c.accent else c.borderInput, shape),
+            contentAlignment = Alignment.Center,
+        ) { if (checked) Icon(LeafIcons.Check, null, Modifier.size(14.dp), tint = if (enabled) c.onAccent else c.textDisabled) }
+        Txt(label, Leaf.type.body, if (enabled) c.text else c.textDisabled)
+    }
+}
+
+@Composable
+fun LeafToggle(on: Boolean, onChange: (Boolean) -> Unit, label: String, enabled: Boolean = true, forceFocus: Boolean = false) {
+    val c = Leaf.colors
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val x by animateFloatAsState(if (on) 1f else 0f, motion())
+    Row(
+        Modifier.clickable(src, null, enabled = enabled, role = Role.Switch) { onChange(!on) }.focusable(enabled, src),
+        horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.width(36.dp).height(20.dp).focusRing((focused || forceFocus) && enabled, c.accent, 10)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (!enabled) c.surfaceDisabled else if (on) c.accent else c.surface)
+                .border(1.dp, if (!enabled) c.textDisabled else if (on) c.accent else c.borderInput, RoundedCornerShape(10.dp)),
+        ) {
+            Box(
+                Modifier.padding(start = (3 + 16 * x).dp, top = 3.dp).size(14.dp).clip(RoundedCornerShape(7.dp))
+                    .background(if (!enabled) c.textDisabled else if (on) c.onAccent else c.textMuted)
+            )
+        }
+        Txt(label, Leaf.type.body, if (enabled) c.text else c.textDisabled)
+    }
+}
+
+@Composable
+fun LeafSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    Row(modifier.clip(shape).background(c.hover).border(1.dp, c.border, shape).padding(2.dp)) {
+        options.forEachIndexed { i, o ->
+            val sel = i == selected
+            Box(
+                Modifier.height(30.dp).clip(RoundedCornerShape(LeafRadius.sm.dp))
+                    .background(if (sel) c.surface else Color.Transparent)
+                    .clickable(role = Role.RadioButton) { onSelect(i) }.padding(horizontal = LeafSpace.s5.dp),
+                contentAlignment = Alignment.Center,
+            ) { Txt(o, Leaf.type.label, if (sel) c.text else c.textMuted) }
+        }
+    }
+}
+
+enum class BadgeKind { Neutral, Accent, Danger, Warning }
+
+@Composable
+fun LeafBadge(text: String, kind: BadgeKind = BadgeKind.Neutral) {
+    val c = Leaf.colors
+    val (bg, fg) = when (kind) {
+        BadgeKind.Neutral -> c.hover to c.text
+        BadgeKind.Accent -> c.accentSoft to c.text
+        BadgeKind.Danger -> c.dangerSoft to c.danger
+        BadgeKind.Warning -> c.warningSoft to c.warning
+    }
+    Box(Modifier.clip(RoundedCornerShape(LeafRadius.full.dp)).background(bg).padding(horizontal = LeafSpace.s3.dp, vertical = 2.dp)) {
+        Txt(text, Leaf.type.caption, fg)
+    }
+}
+
+enum class BannerKind { Info, Warning, Danger }
+
+@Composable
+fun LeafBanner(title: String, body: String, kind: BannerKind = BannerKind.Info, modifier: Modifier = Modifier) {
+    val c = Leaf.colors
+    val (bg, fg, icon) = when (kind) {
+        BannerKind.Info -> Triple(c.accentSoft, c.text, LeafIcons.InfoOutline)
+        BannerKind.Warning -> Triple(c.warningSoft, c.warning, LeafIcons.WarningAmber)
+        BannerKind.Danger -> Triple(c.dangerSoft, c.danger, LeafIcons.ErrorOutline)
+    }
+    Row(
+        modifier.clip(RoundedCornerShape(LeafRadius.lg.dp)).background(bg).padding(LeafSpace.s5.dp),
+        horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp),
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = fg)
+        Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+            Txt(title, Leaf.type.heading, if (kind == BannerKind.Info) c.text else fg)
+            Txt(body, Leaf.type.body, c.text)
+        }
+    }
+}
+
+@Composable
+fun LeafProgress(fraction: Float, modifier: Modifier = Modifier) {
+    val c = Leaf.colors
+    val f by animateFloatAsState(fraction.coerceIn(0f, 1f), motion())
+    Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.border)) {
+        Box(Modifier.fillMaxWidth(f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.accent))
+    }
+}
+
+@Composable
+fun LeafTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val c = Leaf.colors
+    Column(
+        Modifier.clickable(role = Role.Tab, onClick = onClick).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Txt(label, Leaf.type.label, if (selected) c.text else c.textMuted)
+        Box(Modifier.padding(top = LeafSpace.s2.dp).height(2.dp).width(24.dp).background(if (selected) c.accent else Color.Transparent))
+    }
+}
+
+@Composable
+fun LeafTaskCard(title: String, description: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, forceHover: Boolean = false) {
+    val c = Leaf.colors
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val focused by src.collectIsFocusedAsState()
+    val hov = hovered || forceHover
+    val shape = RoundedCornerShape(LeafRadius.lg.dp)
+    Column(
+        modifier.focusRing(focused, c.accent, LeafRadius.lg).clip(shape)
+            .background(if (hov) c.hover else c.surface)
+            .border(1.dp, if (hov) c.borderInput else c.border, shape)
+            .hoverable(src).focusable(true, src).clickable(src, null, role = Role.Button, onClick = onClick)
+            .padding(LeafSpace.s6.dp),
+        verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(LeafRadius.md.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp), tint = c.accent)
+        }
+        Txt(title, Leaf.type.heading)
+        Txt(description, Leaf.type.body, c.textMuted)
+    }
+}
+
+@Composable
+fun LeafSurfaceCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.lg.dp)
+    Box(modifier.shadow(if (c.isDark) 0.dp else 2.dp, shape).clip(shape).background(c.surface).border(1.dp, c.border, shape).padding(LeafSpace.s6.dp)) { content() }
+}
