@@ -1,0 +1,122 @@
+{
+  "color": {
+    "light": {
+      "bg": "#F7F4EC",
+      "surface": "#FFFDF8",
+      "border": "#E3DDD0",
+      "border-input": "#8A8478",
+      "text": "#22211D",
+      "text-muted": "#5F5B52",
+      "accent": "#2F7A4A",
+      "on-accent": "#FFFFFF",
+      "danger": "#B4372B",
+      "success": "#2A6E3F"
+    },
+    "dark": {
+      "bg": "#171814",
+      "surface": "#20221C",
+      "border": "#34372F",
+      "border-input": "#7A7F72",
+      "text": "#ECE9DF",
+      "text-muted": "#A8A496",
+      "accent": "#7CCB8E",
+      "on-accent": "#102414",
+      "danger": "#FF8A7A",
+      "success": "#9AD3A0"
+    }
+  },
+  "font": {
+    "sans": "Atkinson Hyperlegible Next",
+    "mono": "Atkinson Hyperlegible Mono",
+    "licence": "SIL OFL 1.1"
+  },
+  "type": {
+    "display": {
+      "size": 28,
+      "lineHeight": 36,
+      "weight": 700
+    },
+    "title": {
+      "size": 20,
+      "lineHeight": 28,
+      "weight": 600
+    },
+    "heading": {
+      "size": 16,
+      "lineHeight": 24,
+      "weight": 600
+    },
+    "body": {
+      "size": 14,
+      "lineHeight": 20,
+      "weight": 400
+    },
+    "label": {
+      "size": 13,
+      "lineHeight": 18,
+      "weight": 500
+    },
+    "caption": {
+      "size": 12,
+      "lineHeight": 16,
+      "weight": 400
+    },
+    "mono": {
+      "size": 12,
+      "lineHeight": 16,
+      "weight": 400
+    }
+  },
+  "space": {
+    "0": 0,
+    "1": 2,
+    "2": 4,
+    "3": 8,
+    "4": 12,
+    "5": 16,
+    "6": 20,
+    "7": 24,
+    "8": 32,
+    "9": 40,
+    "10": 48
+  },
+  "radius": {
+    "xs": 4,
+    "sm": 6,
+    "md": 8,
+    "lg": 12,
+    "xl": 16,
+    "full": 999
+  },
+  "shadow": {
+    "light": {
+      "sm": "0 1px 2px rgba(34,33,29,0.06)",
+      "md": "0 4px 12px rgba(34,33,29,0.08)",
+      "lg": "0 12px 32px rgba(34,33,29,0.14)"
+    },
+    "dark": {
+      "sm": "0 1px 2px rgba(0,0,0,0.40)",
+      "md": "0 4px 12px rgba(0,0,0,0.45)",
+      "lg": "0 12px 32px rgba(0,0,0,0.55)"
+    }
+  },
+  "motion": {
+    "duration": {
+      "fast": 120,
+      "base": 200,
+      "slow": 320,
+      "splash": 1750,
+      "splashReduced": 1300
+    },
+    "easing": {
+      "standard": "cubic-bezier(0.4, 0, 0.2, 1)",
+      "decelerate": "cubic-bezier(0.2, 0, 0, 1)",
+      "accelerate": "cubic-bezier(0.3, 0, 1, 1)"
+    }
+  },
+  "focus": {
+    "width": 2,
+    "offset": 2,
+    "color": "accent"
+  }
+}

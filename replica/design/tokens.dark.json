@@ -1,0 +1,176 @@
+{
+  "_about": "Derived 2026-10-19 from Claude Design assets/tokens.json (colour.dark). 'extra' holds component colours read from the page code; Claude Design should confirm them.",
+  "color": {
+    "bg": "#171814",
+    "surface": "#20221C",
+    "border": "#34372F",
+    "border-input": "#7A7F72",
+    "text": "#ECE9DF",
+    "text-muted": "#A8A496",
+    "accent": "#7CCB8E",
+    "on-accent": "#102414",
+    "danger": "#FF8A7A",
+    "success": "#9AD3A0"
+  },
+  "pairs": [
+    [
+      "text",
+      "bg"
+    ],
+    [
+      "text",
+      "surface"
+    ],
+    [
+      "text-muted",
+      "bg"
+    ],
+    [
+      "text-muted",
+      "surface"
+    ],
+    [
+      "on-accent",
+      "accent"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "accent",
+      "surface"
+    ],
+    [
+      "danger",
+      "bg"
+    ],
+    [
+      "danger",
+      "surface"
+    ],
+    [
+      "success",
+      "bg"
+    ],
+    [
+      "success",
+      "surface"
+    ],
+    [
+      "border-input",
+      "bg",
+      "ui"
+    ],
+    [
+      "border-input",
+      "surface",
+      "ui"
+    ]
+  ],
+  "extra": {
+    "disabled": "#6E7066",
+    "disabled-bg": "#2A2C25",
+    "accent-hover": "#8ED59E",
+    "accent-press": "#6AB97C",
+    "accent-soft": "#26382B",
+    "hover": "#2A2C25",
+    "press": "#33362E",
+    "danger-soft": "#3A2522",
+    "canvas": "#121310",
+    "leaf": "#DDF1D3",
+    "page": "#F4F1E8",
+    "page-text": "#2B2A26",
+    "page-muted": "#6B675E",
+    "search-highlight": "#F5E27A",
+    "selection": "#BFE0C2",
+    "scrim": "rgba(0,0,0,.55)"
+  },
+  "font": {
+    "sans": "Atkinson Hyperlegible Next",
+    "mono": "Atkinson Hyperlegible Mono",
+    "licence": "SIL OFL 1.1"
+  },
+  "type": {
+    "display": {
+      "size": 28,
+      "line": 36,
+      "weight": 700
+    },
+    "title": {
+      "size": 20,
+      "line": 28,
+      "weight": 600
+    },
+    "heading": {
+      "size": 16,
+      "line": 24,
+      "weight": 600
+    },
+    "body": {
+      "size": 14,
+      "line": 20,
+      "weight": 400
+    },
+    "label": {
+      "size": 13,
+      "line": 18,
+      "weight": 500
+    },
+    "caption": {
+      "size": 12,
+      "line": 16,
+      "weight": 400
+    },
+    "mono": {
+      "size": 12,
+      "line": 16,
+      "weight": 400
+    }
+  },
+  "space": {
+    "0": 0,
+    "1": 2,
+    "2": 4,
+    "3": 8,
+    "4": 12,
+    "5": 16,
+    "6": 20,
+    "7": 24,
+    "8": 32,
+    "9": 40,
+    "10": 48
+  },
+  "radius": {
+    "xs": 4,
+    "sm": 6,
+    "md": 8,
+    "lg": 12,
+    "xl": 16,
+    "full": 999
+  },
+  "shadow": {
+    "sm": "0 1px 2px rgba(0,0,0,0.40)",
+    "md": "0 4px 12px rgba(0,0,0,0.45)",
+    "lg": "0 12px 32px rgba(0,0,0,0.55)"
+  },
+  "motion": {
+    "duration": {
+      "fast": 120,
+      "base": 200,
+      "slow": 320,
+      "splash": 1750,
+      "splashReduced": 1300
+    },
+    "easing": {
+      "standard": "cubic-bezier(0.4, 0, 0.2, 1)",
+      "decelerate": "cubic-bezier(0.2, 0, 0, 1)",
+      "accelerate": "cubic-bezier(0.3, 0, 1, 1)"
+    }
+  },
+  "focus": {
+    "width": 2,
+    "offset": 2,
+    "color": "accent"
+  }
+}

@@ -54,17 +54,75 @@
     "notes": "Agree startup time, open-large-PDF time, scroll smoothness and memory limits with the user before measuring."
   },
   "decisions": [
-    {"date": "2026-10-18", "by": "user", "decision": "Stack: Kotlin + Compose Desktop, developed in IntelliJ IDEA Community 2025.1 (Android Studio 2026.1 can also open it). Engine libraries to be verified in the architect stage."},
-    {"date": "2026-10-18", "by": "user", "decision": "Name: Leaf. Project folder C:\\Users\\Alvin\\DEV\\Leaf."},
-    {"date": "2026-10-18", "by": "user", "decision": "Windows desktop app first. A phone (Android) app comes only after the Windows app is fully working; keep the PDF logic in a module that can be shared later."},
-    {"date": "2026-10-18", "by": "user", "decision": "Policy: commit per change, push only when asked, subagents only when asked, assets licensed-only."},
-    {"date": "2026-10-18", "by": "user", "decision": "Scope: map everything first (both apps plus the wider field), including what people dislike and like, then the user picks from a feature menu. No build before that."},
-    {"date": "2026-10-18", "by": "user", "decision": "Logo, app icon, animated splash and screen mockups are made by the user in Claude Design (not Claude CLI). The build session consumes the exported tokens and assets."},
-    {"date": "2026-10-18", "by": "assistant", "decision": "Clean room: do not decompile or unpack the installed PDFgear or PDFsam, and do not read their install folders for code or assets. Observe through the user's screenshots and recordings plus public docs, help pages and changelogs."},
-    {"date": "2026-10-18", "by": "user", "decision": "Leaf has no paywall of any kind: no tiers, locked tools, trials, ads, upsell screens or accounts. Hard rule, not a feature to trade off."},
-    {"date": "2026-10-18", "by": "user", "decision": "Feedback themes confirmed as improvements: T1 text editing breaks layout, T2 crashes and lost work, T3 slow or laggy, T4 paywalls and nagware, T5 no tabs, T6 bad conversion, T8 missing basics. Guard against T9 (Acrobat-style bloat). T7 (online dependency and AI trust) not confirmed."},
-    {"date": "2026-10-18", "by": "user", "decision": "Keep from the originals: free with no nonsense, fast on old PCs (zoom kept on bookmark jump), Mix for double-sided scans, reliable offline split and merge of big files."},
-    {"date": "2026-10-18", "by": "user", "decision": "Capture PDFgear in both versions: 2.1.12 (installed) first as G- files, then after the user updates it to 3.0, only the changed screens as G3- files. See replica\\unknowns.md."},
-    {"date": "2026-10-18", "by": "assistant", "decision": "Stages recon and feedback are done from public sources only. Every features.csv row is confidence 'inferred (official docs)' until the user's captures arrive; no row is 'seen'. selected is blank for all 83 rows: the user chooses scope from the feature menu. AGPL or commercial engines (MuPDF, Ghostscript, iText, PDFsam Basic code) still need explicit approval before use."}
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Stack: Kotlin + Compose Desktop, developed in IntelliJ IDEA Community 2025.1 (Android Studio 2026.1 can also open it). Engine libraries to be verified in the architect stage."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Name: Leaf. Project folder C:\\Users\\Alvin\\DEV\\Leaf."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Windows desktop app first. A phone (Android) app comes only after the Windows app is fully working; keep the PDF logic in a module that can be shared later."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Policy: commit per change, push only when asked, subagents only when asked, assets licensed-only."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Scope: map everything first (both apps plus the wider field), including what people dislike and like, then the user picks from a feature menu. No build before that."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Logo, app icon, animated splash and screen mockups are made by the user in Claude Design (not Claude CLI). The build session consumes the exported tokens and assets."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "assistant",
+      "decision": "Clean room: do not decompile or unpack the installed PDFgear or PDFsam, and do not read their install folders for code or assets. Observe through the user's screenshots and recordings plus public docs, help pages and changelogs."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Leaf has no paywall of any kind: no tiers, locked tools, trials, ads, upsell screens or accounts. Hard rule, not a feature to trade off."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Feedback themes confirmed as improvements: T1 text editing breaks layout, T2 crashes and lost work, T3 slow or laggy, T4 paywalls and nagware, T5 no tabs, T6 bad conversion, T8 missing basics. Guard against T9 (Acrobat-style bloat). T7 (online dependency and AI trust) not confirmed."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Keep from the originals: free with no nonsense, fast on old PCs (zoom kept on bookmark jump), Mix for double-sided scans, reliable offline split and merge of big files."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "user",
+      "decision": "Capture PDFgear in both versions: 2.1.12 (installed) first as G- files, then after the user updates it to 3.0, only the changed screens as G3- files. See replica\\unknowns.md."
+    },
+    {
+      "date": "2026-10-18",
+      "by": "assistant",
+      "decision": "Stages recon and feedback are done from public sources only. Every features.csv row is confidence 'inferred (official docs)' until the user's captures arrive; no row is 'seen'. selected is blank for all 83 rows: the user chooses scope from the feature menu. AGPL or commercial engines (MuPDF, Ghostscript, iText, PDFsam Basic code) still need explicit approval before use."
+    },
+    {
+      "date": "2026-10-19",
+      "by": "user",
+      "decision": "Scope: every must, should and could feature is selected except F036 (request signatures), F055 (high-fidelity PDF to Word/Excel/PowerPoint), and the added exclusions F084 (AI), F085 (translate), F086 (cloud connectors), F087 (accounts). 81 of 87 rows selected."
+    },
+    {
+      "date": "2026-10-19",
+      "by": "assistant",
+      "decision": "Claude Design project 5024848f-94ba-44df-aa93-6ee649c9db81 imported into replica/design (tokens, 11 SVGs). Light and dark palettes pass WCAG AA on all 13 pairs. Gap list in replica/design-gap.md: 18 covered, 20 partly, 43 missing of 81. Open conflict: design shows Convert to Word while F055 is excluded."
+    }
   ]
 }

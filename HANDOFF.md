@@ -35,6 +35,12 @@ Progress is tracked with the replica skill pack in `replica\`. Run `python -I "$
 - Capture PDFgear in both versions (2.1.12 and 3.0).
 - Design (logo, icon, splash, mockups) comes from Claude Design; the build session reads the exported tokens and assets.
 
+## Update 2026-10-19: scope chosen, design imported
+- Scope: all must/should/could selected (81 of 87 rows) except F036, F055, F084-F087. See `replicaeature-menu.md`.
+- Design imported into `replica\design\` (tokens, tokens.dark, claude-design-tokens.json, 11 SVGs in assets). Contrast passes AA, light and dark. Design shows 18 of 81 features fully, 20 partly, 43 missing: `replica\design-gap.md`. The user will add the missing ones in Claude Design.
+- Open: the design shows "Convert to Word" but F055 is excluded. User must choose: change the design copy, or re-include F055.
+- Not done: architecture stage (no app code yet). Still needs: tokens for disabled/hover/pressed/etc. added by Claude Design (`extra` in tokens.json).
+
 ## Things to know
 - PDFgear 2.1.12 (Jan 2025) is older than the docs: redaction, OCR, certificate signing, erase text, page resize, attachments arrived in 2.1.13 (Oct 2025); eSign in 2.1.16 to 2.1.20; 3.0.0 (2026-10-12) added tabs and a new home screen. Rows say which version has what.
 - PDFsam's product page and prices page disagree about which tier unlocks which module; U12 settles it.
