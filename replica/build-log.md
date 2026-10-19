@@ -19,3 +19,9 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - Not done: splash, Home with recent files and drag-and-drop, command palette, tabs, search, keyboard-only checks, 150% scale check, screen-reader labels beyond icon buttons.
 - Not measured yet: cold start, scroll fps, memory against the thresholds in `architecture.md`. That is the next step before more features.
 - Clicking in the real window was not exercised by me (no GUI automation); only launch and offscreen renders were checked. Please try Open, scroll, Contents, rotate, delete, undo, Save a copy on your own PDFs and tell me what breaks.
+
+## Test files and two bugs found, 2026-10-19
+- Generated three test PDFs in `testdata/` (`tools/gen_testpdfs.py`, README there): report (11 pages), form (2 pages, 23 widgets), scan (6 pages, no text layer).
+- **Bug fixed (S2):** page colours were wrong (red and blue swapped) because PDFium returns RGBA bytes and the slice assumed BGRA. Black-and-white test pages hid it; the coloured report and the scan showed it. Fixed in `AppState.toImageBitmap` (RGBA_8888). Lesson: always test coloured pages.
+- **Open (S2, F029):** form fields are not drawn. The form PDF has 23 widgets with appearance streams, yet the page shows only the printed labels. The bridge has `nInitFormEnv` but no draw call; either find the right native call or draw widgets in Leaf from PDFBox data.
+- Not yet run in the UI: Contents tree (report has nested bookmarks), searching accented/Greek/Cyrillic, rotate/delete on each file, Save a copy on each.

@@ -1,6 +1,6 @@
 package leaf.pdf
 
-/** A rendered page: BGRA, premultiplied alpha is not used (opaque white page). */
+/** A rendered page: bytes are R,G,B,A in memory order as PDFium returns them (verified on coloured test PDFs); opaque. The property is still called bgra for now. */
 class PageBitmap(val width: Int, val height: Int, val bgra: ByteArray)
 
 class PageSize(val widthPt: Float, val heightPt: Float)

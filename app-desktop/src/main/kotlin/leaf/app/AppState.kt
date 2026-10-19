@@ -17,7 +17,7 @@ import java.io.File
 
 fun PageBitmap.toImageBitmap(): ImageBitmap {
     val bmp = Bitmap()
-    bmp.allocPixels(ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE))
+    bmp.allocPixels(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.OPAQUE))
     bmp.installPixels(bgra)
     return bmp.asComposeImageBitmap()
 }
