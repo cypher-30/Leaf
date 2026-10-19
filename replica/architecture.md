@@ -1,6 +1,6 @@
 # Architecture: Leaf (personal PDF editor replacing PDFgear 2.1.12 and PDFsam Enhanced 7)
 
-Status: **draft for approval, 2026-10-19.** Nothing here is built. The four spikes (section 6) are not run yet.
+Status: **approved by the user 2026-10-19 (thresholds, spikes, LibreOffice as an optional tool, limited PDF/A). Spikes run the same day; results in `spikes.md` and summarised in section 6.** No app code yet.
 Target: Windows 11 desktop, Kotlin + Compose Multiplatform for Desktop. Android phone app later (see section 5).
 Device: HP 245 G10, 15.4 GB RAM, Radeon integrated GPU, JDK 17 (Microsoft build 17.0.20.1).
 Scope: 81 selected features in `features.csv`. Design: `replica/design/` (Claude Design project, 41 screens, tokens pass WCAG AA).
@@ -46,9 +46,10 @@ None. The core app needs no online data. `project.json` `data.sources` stays emp
 1. **Editing text in place (F019, theme T1, the reason PDFgear got complaints).** What I found:
    - Word-level replacement in the raw content stream is fragile. PDFBox's own maintainers removed their replace-text example because words are split across `TJ` arrays with kerning, subset fonts re-encode glyphs so the visible letters are not in the file, and ligatures are single codes (PDFBox 2.0 migration guide).
    - PDFium can create text objects with standard fonts (`FPDFPageObj_NewTextObj`, `FPDFText_SetText`, then `FPDFPage_GenerateContent`). It does not by itself keep subset-font glyphs or reflow.
-   - **Proposed approach, to be proven by spike 2:** edit at the level of a text *run/line*. Read the run's font, size, colour and position. If the font is embedded with the needed glyphs, re-encode the new text with it. Otherwise cover the old run and write the new text with the closest installed font, and **show the banner the design already has** ("The font X is not on this PC…"). Never reflow the whole page silently. This is the honest fallback and matches screen 33.
+   - **Approach (spike 2: partly proven, see `spikes.md`):** edit at the level of a text *run/line*. Read the run's font, size, colour and position. If the font is embedded with the needed glyphs, re-encode the new text with it. Otherwise cover the old run and write the new text with the closest installed font, and **show the banner the design already has** ("The font X is not on this PC…"). Never reflow the whole page silently. This is the honest fallback and matches screen 33.
+   - **Spike result:** the same-font path works and looks right (Latin and Cyrillic, subset font). The first fallback was visibly wrong (a longer word overlapped the next word), so the fallback must redraw the whole line. Real-world PDFs are untested.
    - Success criterion for the spike: change one word in the middle of a paragraph in 10 sample files (Latin, Cyrillic, subset fonts, TJ-kerned text) with no other text on the page moving.
-2. **Smooth scrolling on this laptop (F001, theme T3).** Integrated GPU; the plan is tile-based rendering with PDFium on a worker thread, a bitmap cache, and a visible-pages-first schedule. Needs spike 1.
+2. **Smooth scrolling on this laptop (F001, theme T3).** Measured: text pages render in about 10 ms (fine), but a 300 dpi scan page takes about 197 ms, so scrolling scans needs a low-resolution first pass, a bitmap cache and look-ahead. Four PDFium document handles decoding the big scan at once crashed the JVM inside `pdfium.dll`, so use one PDFium thread until that is understood. The nucleus binding is read-only and loads the whole file into a `ByteArray` (2 GB hard limit): write Leaf's own thin file-based wrapper over the same PDFium DLL for big files. The binding does bundle the Windows x64 DLLs.
 3. **True redaction (F065).** The text must be removed from the file, not covered. Proof step: after redacting, re-extract text and search the raw bytes for the removed words.
 4. **PDF/A, high-fidelity layout conversion, form-field creation:** large effort or limited quality without paid engines. Each gets a plain "can't do this file" message instead of a bad result.
 5. **Native libraries on Windows:** PDFium and Tesseract ship DLLs. The Visual C++ runtime is needed for Tess4J (said so in its README). The installer must include or check it.
@@ -84,6 +85,8 @@ The phone phase will apply your Android rules: transparent status and navigation
 | Compress a 50 MB scan to a "medium" preset | under 30 s; result must keep text selectable | this laptop |
 | Scan to text | under 6 s per page at 300 dpi (Tesseract on CPU) | this laptop |
 | Edit one word and save | under 1 s for the edit; no other text moves | spike 2 |
+
+**Results (1 run each, synthetic files; details in `spikes.md`):** first page of a text PDF 1629 ms (cold library load; over 1 s); text page render 10 ms (pass); scan page render 197 ms (fail without caching); the 409 MB scan opens in 773 ms (pass) but occupies 411 MB of heap; OCR 4.8 s per page at 300 dpi (pass), 7.6 s on a dense page (over); compression 89% smaller on the test scan, about 14 s per 50 MB (pass).
 
 Spikes in order: (1) render and scroll, (2) change one word in place, (3) OCR speed and quality, (4) compression ratio against PDFgear on the same files (you run PDFgear, I never touch the installed app).
 

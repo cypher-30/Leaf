@@ -42,7 +42,7 @@
   "stages": {
     "recon": "done",
     "feedback": "done",
-    "architect": "todo",
+    "architect": "done",
     "design": "todo",
     "build": "todo",
     "backend": "skipped",
@@ -50,8 +50,8 @@
     "diff": "todo"
   },
   "acceptance": {
-    "performance_thresholds_agreed": false,
-    "notes": "Agree startup time, open-large-PDF time, scroll smoothness and memory limits with the user before measuring."
+    "performance_thresholds_agreed": true,
+    "notes": "Thresholds in architecture.md section 6 agreed by the user 2026-10-19. Spike 4 cannot compare against PDFgear (user cannot run it): judge compression by absolute ratio and text preserved."
   },
   "decisions": [
     {
@@ -133,6 +133,16 @@
       "date": "2026-10-19",
       "by": "assistant",
       "decision": "Architecture drafted in replica/architecture.md: PDFBox 3.0.8 + PDFium (dev.nucleusframework:pdfium) + qpdf 12.4.2 + Tess4J 5.20 (Tesseract 5.5.3); no AGPL/commercial/paid dependencies. Stage stays todo until the user agrees thresholds and approves spikes. Design pages 3-5 (screens 35-41) uploaded to Claude Design on the user's instruction."
+    },
+    {
+      "date": "2026-10-19",
+      "by": "user",
+      "decision": "Approved: performance thresholds (architecture.md s6), running the four spikes, LibreOffice as optional user-installed tool for Office to PDF, Leaf-own limited PDF/A conversion (no Ghostscript). Cannot run PDFgear for compression comparison."
+    },
+    {
+      "date": "2026-10-19",
+      "by": "assistant",
+      "decision": "Spikes run (replica/spikes.md). Findings: the nucleus pdfium binding is read-only and loads the whole file in memory; four handles rendering a large scan crashed the JVM; scan pages render in about 197 ms; in-place edit works when the font has the glyphs but the cover-and-redraw fallback must redraw the whole line; OCR about 5 s per page at 300 dpi; compression 89% on the test scan. Architect stage marked done; open risks are in architecture.md section 4."
     }
   ]
 }
