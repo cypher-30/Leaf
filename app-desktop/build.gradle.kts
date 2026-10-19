@@ -30,3 +30,12 @@ tasks.register<JavaExec>("catalogueShots") {
     classpath = sourceSets["main"].runtimeClasspath
     args(layout.projectDirectory.dir("../replica/design/shots").asFile.absolutePath)
 }
+
+tasks.register<JavaExec>("readerShots") {
+    group = "verification"
+    mainClass.set("leaf.app.ReaderShotsKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs("-Xmx1g")
+    val pdf = (project.findProperty("pdf") as String?) ?: "spikes/testdata/text300.pdf"
+    args(layout.projectDirectory.dir("../replica/clone-screens").asFile.absolutePath, rootProject.file(pdf).absolutePath)
+}

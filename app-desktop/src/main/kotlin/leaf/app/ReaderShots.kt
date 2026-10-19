@@ -1,0 +1,27 @@
+package leaf.app
+
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import leaf.ui.theme.LeafTheme
+import leaf.ui.theme.ThemeChoice
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+
+/** Renders the reader offscreen for a given PDF: args = outputDir pdfFile [page]. Waits for page renders to land. */
+fun main(args: Array<String>) {
+    val dir = File(args[0]).also { it.mkdirs() }
+    val pdf = File(args[1])
+    for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+        val state = AppState().also { it.open(pdf); it.themeChoice = choice }
+        if (args.size > 2) state.goToPage(args[2].toInt())
+        val scene = ImageComposeScene(1280, 860, Density(1f)) {
+            LeafTheme(choice) { Reader(state, onOpen = {}, onSaveCopy = {}) }
+        }
+        var t = 0L
+        repeat(40) { scene.render(t); t += 50_000_000L; Thread.sleep(50) }
+        val img = scene.render(t)
+        File(dir, "reader-${choice.name.lowercase()}.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        scene.close(); state.doc?.close()
+    }
+    println("reader shots written to $dir")
+}

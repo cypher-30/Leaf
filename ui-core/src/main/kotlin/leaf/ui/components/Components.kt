@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -294,4 +295,34 @@ fun LeafSurfaceCard(modifier: Modifier = Modifier, content: @Composable () -> Un
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.lg.dp)
     Box(modifier.shadow(if (c.isDark) 0.dp else 2.dp, shape).clip(shape).background(c.surface).border(1.dp, c.border, shape).padding(LeafSpace.s6.dp)) { content() }
+}
+
+/** 36 dp icon button with a tooltip that doubles as the accessibility label. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun LeafIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val c = Leaf.colors
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val pressed by src.collectIsPressedAsState()
+    val focused by src.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    androidx.compose.foundation.TooltipArea(
+        tooltip = {
+            Box(Modifier.shadow(2.dp, RoundedCornerShape(LeafRadius.sm.dp)).background(c.surface, RoundedCornerShape(LeafRadius.sm.dp))
+                .border(1.dp, c.border, RoundedCornerShape(LeafRadius.sm.dp)).padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s2.dp)) {
+                Txt(label, Leaf.type.caption)
+            }
+        },
+        delayMillis = 500,
+    ) {
+        Box(
+            modifier.size(36.dp).focusRing(focused && enabled, c.accent, LeafRadius.md).clip(shape)
+                .background(if (!enabled) Color.Transparent else if (pressed) c.pressed else if (hovered) c.hover else Color.Transparent)
+                .hoverable(src).focusable(enabled, src)
+                .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) c.text else c.textDisabled) }
+    }
 }

@@ -1,0 +1,217 @@
+package leaf.app
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Icon
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import leaf.pdf.OutlineItem
+import leaf.ui.components.*
+import leaf.ui.icons.LeafIcons
+import leaf.ui.theme.Leaf
+import leaf.ui.theme.LeafRadius
+import leaf.ui.theme.LeafSpace
+
+/** One rendered page. Shows the page colour until the bitmap is ready; cached by revision, page and width. */
+@Composable
+fun PageImage(state: AppState, index: Int, widthPx: Int, modifier: Modifier = Modifier) {
+    val doc = state.doc ?: return
+    val view = doc.view
+    val key = "${state.revision}:$index:$widthPx"
+    val img by produceState(state.cache.get(key), key) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) {
+                try { view.render(index, widthPx).toImageBitmap() } catch (e: Exception) { null }
+            }?.also { state.cache.put(key, it) }
+        }
+    }
+    Box(modifier.background(Leaf.colors.page)) {
+        img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier = Modifier) {
+    val view = state.doc!!.view
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier.background(Leaf.colors.canvas).onPointerEvent(PointerEventType.Scroll) { ev ->
+            if (ev.keyboardModifiers.isCtrlPressed) {
+                val dy = ev.changes.first().scrollDelta.y
+                state.zoom = (state.zoom * (if (dy < 0) 1.1f else 1f / 1.1f)).coerceIn(0.25f, 5f)
+                ev.changes.forEach { it.consume() }
+            }
+        },
+    ) {
+        val pad = LeafSpace.s7.dp
+        val fitWidth = (maxWidth - pad * 2).coerceAtLeast(120.dp)
+        val pageW = fitWidth * state.zoom
+        val contentW = maxOf(maxWidth, pageW + pad * 2)
+        val hs = rememberScrollState()
+        Box(Modifier.fillMaxSize().horizontalScroll(hs)) {
+            LazyColumn(
+                Modifier.width(contentW).fillMaxHeight(), state = listState,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(vertical = pad),
+                verticalArrangement = Arrangement.spacedBy(LeafSpace.s6.dp),
+            ) {
+                itemsIndexed(List(view.pageCount) { it }) { i, _ ->
+                    val s = view.pageSize(i)
+                    val h = pageW * (s.heightPt / s.widthPt)
+                    PageImage(
+                        state, i, (pageW.value * density.density).toInt().coerceAtLeast(1),
+                        Modifier.width(pageW).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp))
+                            .border(1.dp, Leaf.colors.border),
+                    )
+                }
+            }
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }.collect { state.currentPage = it }
+    }
+    LaunchedEffect(state.scrollRequest) {
+        state.scrollRequest?.let { listState.scrollToItem(it.coerceIn(0, view.pageCount - 1)); state.scrollRequest = null }
+    }
+}
+
+@Composable
+fun ThumbnailPanel(state: AppState, modifier: Modifier = Modifier) {
+    val view = state.doc!!.view
+    val density = LocalDensity.current
+    val ls = rememberLazyListState()
+    LazyColumn(
+        modifier, state = ls, horizontalAlignment = Alignment.CenterHorizontally,
+        contentPadding = PaddingValues(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp),
+    ) {
+        itemsIndexed(List(view.pageCount) { it }) { i, _ ->
+            val sel = i == state.currentPage
+            val s = view.pageSize(i)
+            val w = 140.dp
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                PageImage(
+                    state, i, (w.value * density.density).toInt(),
+                    Modifier.width(w).height(w * (s.heightPt / s.widthPt))
+                        .border(if (sel) 2.dp else 1.dp, if (sel) Leaf.colors.accent else Leaf.colors.border, RoundedCornerShape(LeafRadius.xs.dp))
+                        .clickable { state.goToPage(i) },
+                )
+                Txt("${i + 1}", Leaf.type.caption, if (sel) Leaf.colors.text else Leaf.colors.textMuted)
+            }
+        }
+    }
+    LaunchedEffect(state.currentPage) { if (state.currentPage in 0 until view.pageCount) ls.animateScrollToItem(state.currentPage) }
+}
+
+@Composable
+fun ContentsPanel(state: AppState, modifier: Modifier = Modifier) {
+    val outline = remember(state.revision) { state.doc!!.view.outline() }
+    if (outline.isEmpty()) {
+        Box(modifier.padding(LeafSpace.s6.dp)) {
+            Txt("This PDF has no contents list.", Leaf.type.body, Leaf.colors.textMuted)
+        }
+        return
+    }
+    val expanded = remember(state.revision) { mutableStateMapOf<String, Boolean>() }
+    val rows = ArrayList<Triple<String, Int, OutlineItem>>()
+    fun walk(items: List<OutlineItem>, depth: Int, path: String) {
+        items.forEachIndexed { n, it ->
+            val p = "$path/$n"
+            rows += Triple(p, depth, it)
+            if (expanded[p] != false) walk(it.children, depth + 1, p)
+        }
+    }
+    walk(outline, 0, "")
+    LazyColumn(modifier, contentPadding = PaddingValues(LeafSpace.s3.dp)) {
+        itemsIndexed(rows) { _, (path, depth, item) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(LeafRadius.sm.dp))
+                    .clickable(enabled = item.pageIndex != null) { item.pageIndex?.let { state.goToPage(it) } }
+                    .padding(start = (LeafSpace.s3 + depth * LeafSpace.s6).dp, top = LeafSpace.s3.dp, bottom = LeafSpace.s3.dp, end = LeafSpace.s3.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+            ) {
+                if (item.children.isNotEmpty()) {
+                    val open = expanded[path] != false
+                    Icon(
+                        if (open) LeafIcons.ExpandMore else LeafIcons.ChevronRight, if (open) "Collapse" else "Expand",
+                        Modifier.size(18.dp).clickable { expanded[path] = !open }, tint = Leaf.colors.textMuted,
+                    )
+                } else Spacer(Modifier.size(18.dp))
+                Txt(item.title.ifBlank { "(untitled)" }, Leaf.type.body, modifier = Modifier.weight(1f))
+                item.pageIndex?.let { Txt("${it + 1}", Leaf.type.caption, Leaf.colors.textMuted) }
+            }
+        }
+    }
+}
+
+@Composable
+fun Reader(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
+    val c = Leaf.colors
+    val doc = state.doc ?: return
+    val listState = rememberLazyListState()
+    var tab by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        Row(
+            Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+        ) {
+            LeafIconButton(LeafIcons.FolderOpen, "Open a PDF (Ctrl+O)", onOpen)
+            LeafIconButton(LeafIcons.Save, "Save (Ctrl+S)", { state.save() }, enabled = doc.dirty)
+            LeafButton("Save a copy", onSaveCopy, kind = ButtonKind.Secondary)
+            Spacer(Modifier.width(LeafSpace.s4.dp))
+            LeafIconButton(LeafIcons.Undo, "Undo (Ctrl+Z)", { state.undo() }, enabled = doc.canUndo)
+            LeafIconButton(LeafIcons.Redo, "Redo (Ctrl+Y)", { state.redo() }, enabled = doc.canRedo)
+            Spacer(Modifier.width(LeafSpace.s4.dp))
+            LeafIconButton(LeafIcons.RotateRight, "Turn this page right", { state.rotate() })
+            LeafIconButton(LeafIcons.Delete, "Delete this page", { state.deletePage() }, enabled = doc.view.pageCount > 1)
+            Spacer(Modifier.width(LeafSpace.s4.dp))
+            LeafIconButton(LeafIcons.ZoomOut, "Zoom out (Ctrl+scroll)", { state.zoom = (state.zoom / 1.2f).coerceAtLeast(0.25f) })
+            Txt("${(state.zoom * 100).toInt()}%", Leaf.type.label, c.textMuted, Modifier.width(44.dp))
+            LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
+            LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
+            Spacer(Modifier.weight(1f))
+            Txt(doc.sourceName, Leaf.type.label)
+            if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
+            Txt("Page ${state.currentPage + 1} of ${doc.view.pageCount}", Leaf.type.caption, c.textMuted)
+            Spacer(Modifier.width(LeafSpace.s4.dp))
+            LeafSegmented(listOf("System", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = leaf.ui.theme.ThemeChoice.entries[it] })
+        }
+        state.message?.let { m ->
+            LeafBanner(m.title, m.body, if (m.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth().padding(LeafSpace.s4.dp))
+        }
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp)) {
+                    LeafTab("Pages", tab == 0) { tab = 0 }
+                    LeafTab("Contents", tab == 1) { tab = 1 }
+                }
+                if (tab == 0) ThumbnailPanel(state, Modifier.weight(1f).fillMaxWidth())
+                else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
+            }
+            PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
