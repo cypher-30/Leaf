@@ -39,6 +39,16 @@ internal object PdfiumNative {
     private val unsafe: sun.misc.Unsafe = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe")
         .also { it.isAccessible = true }.get(null) as sun.misc.Unsafe
 
+    private val openMem = m("nOpenDocumentFromMemory", Long::class.java, Long::class.java, String::class.java)
+    private val bufferAddressOffset = unsafe.objectFieldOffset(java.nio.Buffer::class.java.getDeclaredField("address"))
+
+    /** Open from native memory at [addr], [len] bytes, without copying (PDFium reads in place; the memory must outlive the document). */
+    fun openMemory(addr: Long, len: Long): Long = openMem.invoke(obj, addr, len, null) as Long
+    /** Native address of a direct or mapped buffer. */
+    fun addressOf(b: java.nio.ByteBuffer): Long = unsafe.getLong(b, bufferAddressOffset)
+    /** Unmap a mapped buffer now. Only after the document that reads it is closed: PDFium reading unmapped memory crashes the JVM. */
+    fun unmap(b: java.nio.ByteBuffer) { unsafe.invokeCleaner(b) }
+
     /** FPDF_ANNOT: draw annotations, which includes form widgets when a form environment is passed. */
     private const val FPDF_ANNOT = 1
 

@@ -1,23 +1,41 @@
 # Performance measurements
 
-Machine: Windows 11, 15.3 GB RAM, default JVM heap (25% of RAM, 3.9 GB). Date: 2026-10-20. Code: commit after `4916e7f` (form fields, links, icon).
-Method: engine numbers from `:app-desktop:bench -Ppdf=<file>` (one process, 1000 px wide renders, one at a time); app numbers from the packaged `Leaf.exe` launched with a PDF argument and `LEAF_TIMING=<file>` set (the app writes how long after process start the first page appeared), working set read 6-10 s later. Script kept outside the repo; rerun by launching the exe the same way.
+Machine: Windows 11, Ryzen 5 7530U, 15.3 GB RAM, default JVM heap (25% of RAM, 3.9 GB). The machine is noisy (other programs running): compare variants only in interleaved runs, never across minutes.
+Method: engine numbers from `:app-desktop:bench -Ppdf=<file>` (one process, 1000 px wide renders, one at a time); app numbers from the packaged `Leaf.exe` launched with a PDF argument and `LEAF_TIMING=<file>` set (the app writes how long after the launcher started the first page appeared), working set and private memory read 6-10 s later. Scripts are kept outside the repo; rerun by launching the exe the same way.
+
+## Latest run: 2026-10-20, after memory-mapped files, PDFBox page sizes and handle recycling
 
 | Threshold | Measured | Result |
 | --- | --- | --- |
-| Cold start under 2.5 s | Report (11 pages): 1.79, 1.82, 1.92 s to first page shown (3 runs). text300: 2.04, 2.19 s. Scan 409 MB: 2.69, 2.71 s. Measured from launcher start, files likely in the OS cache after the first run | **Pass, thin margin** (2.2 s on the 300-page file). Not measured: a truly cold OS cache after reboot |
-| 300-page first page under 1 s | Engine: open 118 ms + first page 31 ms = 152 ms. In the app the whole launch to first page is about 2.0-2.2 s, so if the threshold means "from double-click" it is **not met**; if it means "open a file in a running app" it is met | **Ambiguous, needs the user's reading of the threshold** |
-| 1 GB / 840-page scan open under 3 s | No 1 GB file exists here. Closest: `scan120.pdf` 409 MB, 120 pages: engine open 0.92 s, first page 120 ms; app launch to first page 2.7 s | **Not measured** at the agreed size; no claim made |
-| 60 fps scrolling | Not measurable without GUI automation. Engine render time per page at 1000 px: text300 median 9.1 ms (98% within one 16.7 ms frame); report median 8.1 ms (81%); 45 MB scan median 25 ms (0%); 409 MB scan median 82 ms (0%) | **Text pages likely fine; scans will drop frames** (known risk 3: no cancel, no low-resolution first pass). Real fps unmeasured |
-| Under 600 MB with 300 pages | text300 in the app: about 310 MB working set (peak 337 MB) | **Pass** |
-| Under 1.2 GB with the 1 GB scan | 409 MB scan in the app: **1.60-1.63 GB** working set. That is about 4x the file size, so a 1 GB file would need around 4 GB | **Fail by projection** (not run at 1 GB). Cause: the whole file is a byte array in the heap, PDFium keeps its own copy, plus the 256 MB page cache (known risk 1) |
+| Cold start under 2.5 s | Report (11 pages): about 2.0 s (interleaved A/B, 12 runs: 1.92-2.30 s). text300: 1.99, 1.99, 2.25 s. 409 MB scan: 2.13, 2.13, 2.25 s. Launcher start to first page shown | **Pass, thin margin.** Not measured: a cold OS cache after reboot |
+| 300-page first page under 1 s | Engine: open 0.3 s (includes loading PDFium once) + first page 43 ms. From double-click to first page: about 2.0 s | **Ambiguous**: met if it means "open a file in a running app", not if it means "from double-click" |
+| 1 GB / 840-page scan open under 3 s | No 1 GB file exists here. 409 MB / 120 pages: engine open 0.24 s; app first page 2.1-2.25 s from launch. Mapping and opening cost about 30 ms whatever the size; reading page sizes now costs about 2-5 ms per page through PDFBox | **Not measured at the agreed size**; expected to pass but not claimed |
+| 60 fps scrolling | Not measurable without GUI automation. Render time per page at 1000 px: text300 median 10.7 ms (98% within one 16.7 ms frame); 409 MB scan median 102 ms (0%) | **Text likely fine; scans will stutter.** Next fix: render queue with cancel and a low-resolution first pass |
+| Under 600 MB with 300 pages | text300 in the app: **282 MB** working set, 364 MB private | **Pass** |
+| Under 1.2 GB with the 1 GB scan | 409 MB scan in the app: **about 295 MB** working set, 370 MB private (idle at first page). Engine process after rendering 60 scan pages: 291 MB working set, 129 MB private | **Pass at 409 MB; the 1 GB file itself is not tested.** Memory no longer follows the file size |
 | Merge 2x100 pages under 5 s | Feature not built | Not measurable |
 | Compress a 50 MB scan under 30 s | Feature not built | Not measurable |
 | OCR under 6 s/page at 300 dpi | Not built in the app (spike: 4.8 s typical, 7.6 s dense page) | Not measurable in the app |
 | Edit one word under 1 s | Feature not built | Not measurable |
 
+Edits on the 409 MB scan (engine, one run): rotate one page **1.7-1.8 s** (writes a whole new 409 MB snapshot; runs on the UI thread, so the window freezes for that time; known gap), undo 10-310 ms, redo 10-350 ms, Save a copy 0.22-0.28 s. On a 45 MB scan: rotate 0.4 s. On a small file: about 0.13-0.16 s.
+
+## What changed since the first run (2026-10-20 earlier)
+| | Before | After |
+| --- | --- | --- |
+| 409 MB scan, working set in the app | 1.60-1.63 GB | about 295 MB |
+| 409 MB scan, Java heap after open | 412 MB | 2 MB |
+| 409 MB scan, launcher to first page | 2.7 s | 2.1-2.25 s |
+| Render median, 409 MB scan (engine) | 82 ms | 102 ms (the price of recycling PDFium's handle) |
+
+How: (1) the file is memory-mapped and PDFium reads it in place (a probe opened the 409 MB scan in 33 ms with no 409 MB copy); (2) undo history is snapshot files on disk (cap 20 steps and 2 GB), not byte arrays; (3) page sizes come from PDFBox, because PDFium's `loadPage` parses the page and on a scan keeps the whole image cached (reading all 120 sizes alone cost +820 MB working set); (4) the PDFium document handle is re-opened every 12 pages touched, which frees that cache (about 30 ms).
+
+## First run (before these changes), for the record
+Cold start 1.8-2.2 s; 300 pages 310 MB; 409 MB scan 1.6 GB working set; scan render median 82 ms.
+
 ## What this means for the next work
-1. Memory for big files is the clear failure: switch to a file-based PDFium open (no byte array, no native copy) and stop keeping the whole file in the heap. This is the first structural fix.
-2. Scans scroll slowly by design right now: add a render queue with cancel and a low-resolution first pass.
-3. Startup is close to the limit; preload PDFium during a splash before adding more work to launch.
-4. Re-measure every number above after each of those, and add a 1 GB test file (generator in `spikes`) before claiming the scan thresholds.
+1. Scrolling scans: render queue with cancel and a low-resolution first pass (render median 102 ms per page; 0% of frames in budget).
+2. Edits freeze the window on big files (rotate 1.7 s on 409 MB): run edits off the UI thread with a busy state, and consider incremental saves.
+3. Startup is close to the limit (about 2.0 s of 2.5 s): preload PDFium during a splash before adding more work to launch.
+4. Make a 1 GB / 840-page test file (generator in `spikes`) before claiming the scan thresholds, and re-measure everything above.
+5. Files over 2 GB cannot be mapped as one buffer; Leaf says so plainly instead of crashing. Windows also will not let another program replace or delete a PDF while Leaf has it open (normal for viewers).

@@ -13,6 +13,7 @@ fun main(args: Array<String>) {
     fun usedMb() = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
     println("file ${file.name} ${file.length() / (1024 * 1024)} MB, max heap ${rt.maxMemory() / (1024 * 1024)} MB")
 
+    println("process at start: ${processMemory()}")
     val t0 = System.nanoTime()
     val doc = try { Pdf.open(file) } catch (e: Throwable) { println("OPEN FAILED: ${e::class.simpleName}: ${e.message}"); return }
     val openMs = (System.nanoTime() - t0) / 1e6
@@ -31,6 +32,25 @@ fun main(args: Array<String>) {
         n, sorted[n / 2], sorted[(n * 95 / 100).coerceAtMost(n - 1)], sorted.last(), times.count { it <= 16.7 } * 100 / n))
 
     System.gc()
-    println("heap in use after: ${usedMb()} MB")
+    println("heap in use after: ${usedMb()} MB; process: ${processMemory()}")
+
+    // Edits write a whole new snapshot file; Save a copy goes to a temp folder so the test file is never changed.
+    fun timed(label: String, f: () -> Unit) { val s = System.nanoTime(); f(); println("%s: %.0f ms".format(label, (System.nanoTime() - s) / 1e6)) }
+    timed("rotate one page") { doc.rotatePage(0, 90) }
+    timed("render page 1 after the edit") { doc.view.render(0, 1000) }
+    timed("undo") { doc.undo() }
+    timed("redo") { doc.redo() }
+    val out = java.nio.file.Files.createTempDirectory("leaf-bench").toFile()
+    timed("save a copy") { doc.saveCopy(File(out, "copy.pdf")) }
+    println("heap in use after edits: ${usedMb()} MB")
     doc.close()
+    out.deleteRecursively()
+}
+
+/** Working set and private memory of this process, read with PowerShell (Windows only; this is a measuring tool). */
+private fun processMemory(): String {
+    val pid = ProcessHandle.current().pid()
+    val p = ProcessBuilder("powershell", "-NoProfile", "-Command", "\$p = Get-Process -Id $pid; '{0} {1}' -f [int](\$p.WorkingSet64/1MB), [int](\$p.PrivateMemorySize64/1MB)").start()
+    val (ws, priv) = p.inputStream.bufferedReader().readText().trim().split(" ")
+    return "working set $ws MB, private $priv MB"
 }

@@ -10,40 +10,115 @@ import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineNode
+import java.io.File
+import java.nio.MappedByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.Callable
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 /**
- * PDFium-backed view of one immutable snapshot of a PDF. All native calls run on a single dedicated thread:
- * spike 1 crashed the JVM with several handles rendering a large scan, so there is deliberately one.
+ * PDFium-backed view of one immutable snapshot file. The file is memory-mapped and PDFium reads it in place, so a
+ * 400 MB scan costs address space, not heap (a probe opened it in 33 ms with no 400 MB copy). All native calls run on a
+ * single dedicated thread: spike 1 crashed the JVM with several handles rendering a large scan, so there is deliberately one.
  * Page sizes are read once up front (cheap) so the UI can lay out the whole scroll area before anything renders.
+ * On Windows a mapped file cannot be replaced or deleted, so [close] unmaps it, and only after PDFium has let go.
  */
-internal class PdfiumView(private val bytes: ByteArray) : PdfView {
+internal class PdfiumView(private val file: File) : PdfView {
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "pdfium").apply { isDaemon = true } }
-    private fun <T> onPdfium(f: () -> T): T = exec.submit(Callable { f() }).get()
 
-    private val doc: Long = onPdfium { PdfiumNative.open(bytes) }.also {
-        require(it != 0L) { "PDFium could not open this file" }
+    @Volatile private var closed = false
+
+    /** Runs on the PDFium thread. After [close] every call fails with a plain error instead of touching freed native memory. */
+    private fun <T> onPdfium(f: () -> T): T = try {
+        exec.submit(Callable { check(!closed) { "This document was closed" }; f() }).get()
+    } catch (e: ExecutionException) { throw e.cause ?: e }
+
+    /** Crop box origin and size plus /Rotate for one page: gives the displayed size, and places links (PDFium reports link boxes in raw page space). */
+    private class Geometry(val x0: Float, val y0: Float, val w: Float, val h: Float, val rotation: Int) {
+        val turned get() = rotation == 90 || rotation == 270
     }
-    /** Form environment: without it PDFium draws page content but not form fields. Closed before the document. */
-    private val form: Long = onPdfium { PdfiumNative.initForm(doc) }
-    private val sizes: List<PageSize>
-    override val pageCount: Int
 
-    init {
-        pageCount = onPdfium { PdfiumNative.pageCount(doc) }
-        sizes = onPdfium {
-            List(pageCount) { i ->
+    private class Opened(val map: MappedByteBuffer, val geometry: List<Geometry>)
+
+    /** Only touched on the PDFium thread. */
+    private var doc = 0L
+    private var form = 0L
+    private var rendersSinceOpen = 0
+
+    private fun openHandles(map: MappedByteBuffer, size: Long) {
+        doc = PdfiumNative.openMemory(PdfiumNative.addressOf(map), size)
+        require(doc != 0L) { "PDFium could not open this file" }
+        // Form environment: without it PDFium draws page content but not form fields. Closed before the document.
+        form = PdfiumNative.initForm(doc)
+        rendersSinceOpen = 0
+    }
+
+    private fun closeHandles() {
+        if (form != 0L) PdfiumNative.closeForm(form)
+        if (doc != 0L) PdfiumNative.closeDoc(doc)
+        form = 0L; doc = 0L
+    }
+
+    private val opened: Opened = run {
+        val size = file.length()
+        require(size > 0) { "This file is empty" }
+        require(size <= Int.MAX_VALUE) { "This file is larger than 2 GB, which Leaf cannot open yet" }
+        val map = FileChannel.open(file.toPath(), StandardOpenOption.READ).use { it.map(FileChannel.MapMode.READ_ONLY, 0, size) }
+        // PDFBox reading the page boxes and PDFium starting up (loading its native library) are independent: do them side by side.
+        val boxes = CompletableFuture.supplyAsync { pdfBoxGeometry() }
+        try {
+            onPdfium { openHandles(map, size) }
+            val count = onPdfium { PdfiumNative.pageCount(doc) }
+            Opened(map, readGeometry(count, boxes.get()))
+        } catch (t: Throwable) {
+            // Same order as close(): form, document, then unmap.
+            try { exec.submit { closeHandles() }.get() } catch (_: Throwable) {}
+            exec.shutdown(); PdfiumNative.unmap(map)
+            throw t
+        }
+    }
+    private val geometry get() = opened.geometry
+    override val pageCount: Int get() = geometry.size
+
+    /**
+     * Page sizes come from PDFBox, which only reads the page dictionaries. PDFium's loadPage parses the page and, on a scan, loads
+     * the whole image into its cache for good (a 409 MB scan used 1.1 GB just from reading all 120 sizes). If PDFBox cannot read
+     * the file or disagrees on the page count, fall back to PDFium for the sizes.
+     */
+    private fun pdfBoxGeometry(): List<Geometry>? = try {
+        Loader.loadPDF(file).use { d ->
+            d.pages.map { pg -> val c = pg.cropBox; Geometry(c.lowerLeftX, c.lowerLeftY, c.width, c.height, ((pg.rotation % 360) + 360) % 360) }
+        }
+    } catch (_: Exception) { null }
+
+    private fun readGeometry(count: Int, viaPdfBox: List<Geometry>?): List<Geometry> {
+        if (viaPdfBox != null && viaPdfBox.size == count && viaPdfBox.all { it.w > 0f && it.h > 0f }) return viaPdfBox
+        return onPdfium {
+            List(count) { i ->
                 val p = PdfiumNative.loadPage(doc, i)
-                PageSize(PdfiumNative.width(p), PdfiumNative.height(p)).also { PdfiumNative.closePage(p) }
+                Geometry(0f, 0f, PdfiumNative.width(p), PdfiumNative.height(p), 0).also { PdfiumNative.closePage(p) }
             }
         }
     }
 
-    override fun pageSize(index: Int) = sizes[index]
+    /**
+     * PDFium keeps what it parsed for every page it has touched until the document handle is closed, which for scans means
+     * most of the file. Re-opening the handle is cheap (the file is already mapped), so do it every few renders.
+     */
+    private fun recycleIfNeeded() {
+        if (++rendersSinceOpen < RECYCLE_EVERY) return
+        closeHandles()
+        openHandles(opened.map, opened.map.capacity().toLong())
+    }
+
+    override fun pageSize(index: Int): PageSize = geometry[index].let { if (it.turned) PageSize(it.h, it.w) else PageSize(it.w, it.h) }
 
     override fun render(index: Int, widthPx: Int): PageBitmap = onPdfium {
-        val s = sizes[index]
+        recycleIfNeeded()
+        val s = pageSize(index)
         val h = maxOf(1, (widthPx * s.heightPt / s.widthPt).toInt())
         val p = PdfiumNative.loadPage(doc, index)
         val out = try { PdfiumNative.renderWithForm(p, form, widthPx, h) } finally { PdfiumNative.closePage(p) }
@@ -51,23 +126,14 @@ internal class PdfiumView(private val bytes: ByteArray) : PdfView {
     }
 
     override fun text(index: Int): String = onPdfium {
+        recycleIfNeeded()
         val p = PdfiumNative.loadPage(doc, index)
         try { PdfiumNative.text(p) ?: "" } finally { PdfiumNative.closePage(p) }
     }
 
-    /** Crop box origin and size plus /Rotate for every page, read once with PDFBox (PDFium reports link boxes in raw page space). */
-    private class Geometry(val x0: Float, val y0: Float, val w: Float, val h: Float, val rotation: Int)
-    private val geometry: List<Geometry> by lazy {
-        Loader.loadPDF(bytes).use { d ->
-            d.pages.map { pg ->
-                val c = pg.cropBox
-                Geometry(c.lowerLeftX, c.lowerLeftY, c.width, c.height, ((pg.rotation % 360) + 360) % 360)
-            }
-        }
-    }
-
     override fun links(index: Int): List<PageLink> {
         val raw = onPdfium {
+            recycleIfNeeded()
             val p = PdfiumNative.loadPage(doc, index)
             try { PdfiumNative.links(doc, p) } finally { PdfiumNative.closePage(p) }
         }
@@ -92,7 +158,7 @@ internal class PdfiumView(private val bytes: ByteArray) : PdfView {
     }
 
     /** Outline is read with PDFBox: PDFium's bookmark API is not exposed by the binding. */
-    override fun outline(): List<OutlineItem> = Loader.loadPDF(bytes).use { d ->
+    override fun outline(): List<OutlineItem> = Loader.loadPDF(file).use { d ->
         d.documentCatalog.documentOutline?.let { children(d, it) } ?: emptyList()
     }
 
@@ -111,10 +177,23 @@ internal class PdfiumView(private val bytes: ByteArray) : PdfView {
         return out
     }
 
+    /**
+     * Order matters: form, then document, on the PDFium thread (waited for), then stop the thread, and only then unmap.
+     * Unmapping while PDFium can still read the file would crash the JVM; any call arriving later fails with a plain error.
+     */
     override fun close() {
-        try { onPdfium { if (form != 0L) PdfiumNative.closeForm(form); PdfiumNative.closeDoc(doc) } } finally { exec.shutdown() }
+        if (closed) return
+        try {
+            exec.submit { closed = true; closeHandles() }.get()
+        } finally {
+            exec.shutdown()
+            PdfiumNative.unmap(opened.map)
+        }
     }
 }
+
+/** Pages touched before the PDFium document handle is re-opened to free what it cached (see recycleIfNeeded). */
+private const val RECYCLE_EVERY = 12
 
 /**
  * Turn a box in PDF user space (left, bottom, right, top) into fractions of the displayed page, origin top-left.
