@@ -10,7 +10,27 @@
       "accent": "#2F7A4A",
       "on-accent": "#FFFFFF",
       "danger": "#B4372B",
-      "success": "#2A6E3F"
+      "success": "#2A6E3F",
+      "text-disabled": "#9C978B",
+      "surface-disabled": "#ECE8DE",
+      "hover": "#F1EDE4",
+      "pressed": "#E7E2D7",
+      "accent-hover": "#286B40",
+      "accent-pressed": "#1F5A35",
+      "accent-soft": "#E3EFDF",
+      "danger-soft": "#F7E3E0",
+      "warning": "#8A5A00",
+      "warning-soft": "#F6EBD3",
+      "canvas": "#ECE8DE",
+      "selection": "#BFE0C2",
+      "search-highlight": "#F5E27A",
+      "leaf": "#B5DFA5",
+      "page": "#FFFFFF",
+      "page-text": "#2B2A26",
+      "page-text-muted": "#6B675E",
+      "page-dark": "#1E1F1B",
+      "page-dark-text": "#DAD6CB",
+      "scrim": "rgba(34,33,29,0.35)"
     },
     "dark": {
       "bg": "#171814",
@@ -22,8 +42,34 @@
       "accent": "#7CCB8E",
       "on-accent": "#102414",
       "danger": "#FF8A7A",
-      "success": "#9AD3A0"
+      "success": "#9AD3A0",
+      "text-disabled": "#6E7066",
+      "surface-disabled": "#2A2C25",
+      "hover": "#2A2C25",
+      "pressed": "#33362E",
+      "accent-hover": "#8ED59E",
+      "accent-pressed": "#6AB97C",
+      "accent-soft": "#26382B",
+      "danger-soft": "#3A2522",
+      "warning": "#E8B860",
+      "warning-soft": "#3A3020",
+      "canvas": "#121310",
+      "selection": "#BFE0C2",
+      "search-highlight": "#F5E27A",
+      "leaf": "#DDF1D3",
+      "page": "#F4F1E8",
+      "page-text": "#2B2A26",
+      "page-text-muted": "#6B675E",
+      "page-dark": "#1E1F1B",
+      "page-dark-text": "#DAD6CB",
+      "scrim": "rgba(0,0,0,0.55)"
     }
+  },
+  "document": {
+    "font": "Georgia, serif",
+    "background": "page",
+    "text": "page-text",
+    "note": "Document content renders in Georgia on the page token (white in light, off-white in dark). Only the optional Dark pages view (F006) switches to page-dark and page-dark-text."
   },
   "font": {
     "sans": "Atkinson Hyperlegible Next",
@@ -31,63 +77,16 @@
     "licence": "SIL OFL 1.1"
   },
   "type": {
-    "display": {
-      "size": 28,
-      "lineHeight": 36,
-      "weight": 700
-    },
-    "title": {
-      "size": 20,
-      "lineHeight": 28,
-      "weight": 600
-    },
-    "heading": {
-      "size": 16,
-      "lineHeight": 24,
-      "weight": 600
-    },
-    "body": {
-      "size": 14,
-      "lineHeight": 20,
-      "weight": 400
-    },
-    "label": {
-      "size": 13,
-      "lineHeight": 18,
-      "weight": 500
-    },
-    "caption": {
-      "size": 12,
-      "lineHeight": 16,
-      "weight": 400
-    },
-    "mono": {
-      "size": 12,
-      "lineHeight": 16,
-      "weight": 400
-    }
+    "display": { "size": 28, "lineHeight": 36, "weight": 700 },
+    "title": { "size": 20, "lineHeight": 28, "weight": 600 },
+    "heading": { "size": 16, "lineHeight": 24, "weight": 600 },
+    "body": { "size": 14, "lineHeight": 20, "weight": 400 },
+    "label": { "size": 13, "lineHeight": 18, "weight": 500 },
+    "caption": { "size": 12, "lineHeight": 16, "weight": 400 },
+    "mono": { "size": 12, "lineHeight": 16, "weight": 400 }
   },
-  "space": {
-    "0": 0,
-    "1": 2,
-    "2": 4,
-    "3": 8,
-    "4": 12,
-    "5": 16,
-    "6": 20,
-    "7": 24,
-    "8": 32,
-    "9": 40,
-    "10": 48
-  },
-  "radius": {
-    "xs": 4,
-    "sm": 6,
-    "md": 8,
-    "lg": 12,
-    "xl": 16,
-    "full": 999
-  },
+  "space": { "0": 0, "1": 2, "2": 4, "3": 8, "4": 12, "5": 16, "6": 20, "7": 24, "8": 32, "9": 40, "10": 48 },
+  "radius": { "xs": 4, "sm": 6, "md": 8, "lg": 12, "xl": 16, "full": 999 },
   "shadow": {
     "light": {
       "sm": "0 1px 2px rgba(34,33,29,0.06)",
@@ -101,22 +100,12 @@
     }
   },
   "motion": {
-    "duration": {
-      "fast": 120,
-      "base": 200,
-      "slow": 320,
-      "splash": 1750,
-      "splashReduced": 1300
-    },
+    "duration": { "fast": 120, "base": 200, "slow": 320, "splash": 1750, "splashReduced": 1300 },
     "easing": {
       "standard": "cubic-bezier(0.4, 0, 0.2, 1)",
       "decelerate": "cubic-bezier(0.2, 0, 0, 1)",
       "accelerate": "cubic-bezier(0.3, 0, 1, 1)"
     }
   },
-  "focus": {
-    "width": 2,
-    "offset": 2,
-    "color": "accent"
-  }
+  "focus": { "width": 2, "offset": 2, "color": "accent" }
 }
