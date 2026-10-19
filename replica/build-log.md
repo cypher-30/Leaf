@@ -25,3 +25,9 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - **Bug fixed (S2):** page colours were wrong (red and blue swapped) because PDFium returns RGBA bytes and the slice assumed BGRA. Black-and-white test pages hid it; the coloured report and the scan showed it. Fixed in `AppState.toImageBitmap` (RGBA_8888). Lesson: always test coloured pages.
 - **Open (S2, F029):** form fields are not drawn. The form PDF has 23 widgets with appearance streams, yet the page shows only the printed labels. The bridge has `nInitFormEnv` but no draw call; either find the right native call or draw widgets in Leaf from PDFBox data.
 - Not yet run in the UI: Contents tree (report has nested bookmarks), searching accented/Greek/Cyrillic, rotate/delete on each file, Save a copy on each.
+
+## Form fields drawn, 2026-10-20
+- **Bug fixed (S2):** form fields and their pre-filled values were not drawn. Cause: `nRenderPage` has no form handle. Leaf now opens a PDFium form environment per document view (`nInitFormEnv`, closed before the document) and renders with `nRenderPageToAddress(page, form, addr, w, h, FPDF_ANNOT)` into Unsafe-allocated native memory; PDFium writes BGRA there, so the engine swaps to RGBA once (`PdfiumNative.renderWithForm`).
+- Tests (`FormAndColourTest`): header bar of the report reads #2F7A4A (rejects red/blue swap); the pre-filled `full_name` value is drawn as dark pixels inside its widget rectangle. 7 engine tests pass.
+- Screenshots viewed in light and dark: `replica/clone-screens/test-2-form-light.png`, `test-2-form-dark.png` (text fields, values, a ticked checkbox).
+- **Not done:** F029 stays todo. Fields are drawn, not yet clickable or editable. Not checked: radio buttons, drop-down and list box on page 2 in a screenshot; the real window.

@@ -26,6 +26,24 @@ internal object PdfiumNative {
     private val closeD = m("nCloseDocument", Long::class.java)
     private val render = m("nRenderPage", Long::class.java, ByteBuffer::class.java, Int::class.java, Int::class.java, Boolean::class.java)
     private val text = m("nGetPageText", Long::class.java)
+    private val initForm = m("nInitFormEnv", Long::class.java)
+    private val closeForm = m("nCloseFormEnv", Long::class.java)
+    private val renderAddr = m("nRenderPageToAddress", Long::class.java, Long::class.java, Long::class.java, Int::class.java, Int::class.java, Int::class.java)
+    private val countLinks = m("nCountPageLinks", Long::class.java, Long::class.java)
+    private val extractLinks = m(
+        "nExtractPageLinks", Long::class.java, Long::class.java,
+        FloatArray::class.java, Array<String>::class.java, IntArray::class.java, BooleanArray::class.java,
+    )
+
+    /** Native scratch memory for address rendering. Unsafe avoids the --add-opens a DirectBuffer address would need. */
+    private val unsafe: sun.misc.Unsafe = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe")
+        .also { it.isAccessible = true }.get(null) as sun.misc.Unsafe
+
+    /** FPDF_ANNOT: draw annotations, which includes form widgets when a form environment is passed. */
+    private const val FPDF_ANNOT = 1
+
+    /** A link as PDFium reports it: box in PDF user space (left, bottom, right, top). */
+    class RawLink(val left: Float, val bottom: Float, val right: Float, val top: Float, val uri: String?, val destPage: Int, val isWeb: Boolean)
 
     fun open(bytes: ByteArray): Long = open.invoke(obj, bytes, null) as Long
     fun pageCount(d: Long) = count.invoke(obj, d) as Int
@@ -36,4 +54,36 @@ internal object PdfiumNative {
     fun closeDoc(d: Long) { closeD.invoke(obj, d) }
     fun render(p: Long, buf: ByteBuffer, w: Int, h: Int) = render.invoke(obj, p, buf, w, h, true) as Boolean
     fun text(p: Long) = text.invoke(obj, p) as String?
+
+    fun initForm(d: Long) = initForm.invoke(obj, d) as Long
+    /** Must be called before [closeDoc] for the same document. */
+    fun closeForm(f: Long) { closeForm.invoke(obj, f) }
+
+    /**
+     * Render with the form environment so form fields are drawn. Returns bytes in R,G,B,A order (the contract of
+     * PageBitmap): PDFium writes BGRA, so red and blue are swapped here once.
+     */
+    fun renderWithForm(p: Long, form: Long, w: Int, h: Int): ByteArray? {
+        val size = w.toLong() * h * 4
+        val addr = unsafe.allocateMemory(size)
+        try {
+            unsafe.setMemory(addr, size, 0xFF.toByte()) // white page background
+            if (!(renderAddr.invoke(obj, p, form, addr, w, h, FPDF_ANNOT) as Boolean)) return null
+            val out = ByteArray(size.toInt())
+            for (i in out.indices) out[i] = unsafe.getByte(addr + i)
+            var i = 0
+            while (i < out.size) { val b = out[i]; out[i] = out[i + 2]; out[i + 2] = b; i += 4 }
+            return out
+        } finally { unsafe.freeMemory(addr) }
+    }
+
+    fun links(d: Long, p: Long): List<RawLink> {
+        val n = countLinks.invoke(obj, d, p) as Int
+        if (n <= 0) return emptyList()
+        val boxes = FloatArray(n * 4); val uris = arrayOfNulls<String>(n); val dest = IntArray(n); val web = BooleanArray(n)
+        val got = extractLinks.invoke(obj, d, p, boxes, uris, dest, web) as Int
+        return List(minOf(got, n)) { i ->
+            RawLink(boxes[i * 4], boxes[i * 4 + 1], boxes[i * 4 + 2], boxes[i * 4 + 3], uris[i], dest[i], web[i])
+        }
+    }
 }

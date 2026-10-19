@@ -9,8 +9,6 @@ import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineNode
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
@@ -26,6 +24,8 @@ internal class PdfiumView(private val bytes: ByteArray) : PdfView {
     private val doc: Long = onPdfium { PdfiumNative.open(bytes) }.also {
         require(it != 0L) { "PDFium could not open this file" }
     }
+    /** Form environment: without it PDFium draws page content but not form fields. Closed before the document. */
+    private val form: Long = onPdfium { PdfiumNative.initForm(doc) }
     private val sizes: List<PageSize>
     override val pageCount: Int
 
@@ -44,12 +44,9 @@ internal class PdfiumView(private val bytes: ByteArray) : PdfView {
     override fun render(index: Int, widthPx: Int): PageBitmap = onPdfium {
         val s = sizes[index]
         val h = maxOf(1, (widthPx * s.heightPt / s.widthPt).toInt())
-        val buf = ByteBuffer.allocateDirect(widthPx * h * 4).order(ByteOrder.nativeOrder())
         val p = PdfiumNative.loadPage(doc, index)
-        try { PdfiumNative.render(p, buf, widthPx, h) } finally { PdfiumNative.closePage(p) }
-        val out = ByteArray(widthPx * h * 4)
-        buf.rewind(); buf.get(out)
-        PageBitmap(widthPx, h, out)
+        val out = try { PdfiumNative.renderWithForm(p, form, widthPx, h) } finally { PdfiumNative.closePage(p) }
+        PageBitmap(widthPx, h, out ?: ByteArray(widthPx * h * 4) { 0xFF.toByte() })
     }
 
     override fun text(index: Int): String = onPdfium {
@@ -78,6 +75,6 @@ internal class PdfiumView(private val bytes: ByteArray) : PdfView {
     }
 
     override fun close() {
-        try { onPdfium { PdfiumNative.closeDoc(doc) } } finally { exec.shutdown() }
+        try { onPdfium { if (form != 0L) PdfiumNative.closeForm(form); PdfiumNative.closeDoc(doc) } } finally { exec.shutdown() }
     }
 }

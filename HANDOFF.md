@@ -30,7 +30,7 @@ Seen so far in Leaf (offscreen renders only): all three open and render; screens
 | Bug | Sev | Status |
 | --- | --- | --- |
 | Page colours wrong (red/blue swapped): PDFium returns RGBA, slice assumed BGRA; hidden by black-and-white test pages | S2 | **Fixed** (`AppState.toImageBitmap` uses RGBA_8888). Always test coloured pages. |
-| Form fields (and their pre-filled values) are not drawn: file has 23 widgets with appearance streams, PDFium path via the bridge draws only page content. Bridge has `nInitFormEnv`/`nCloseFormEnv` and `nRenderPageToAddress(long,long,long,int,int,int)` but no obvious form-draw call | S2 | **Open** (blocks F029). Options: find the right native call, or draw widgets in Leaf from PDFBox AcroForm data. |
+| Form fields (and their pre-filled values) are not drawn | S2 | **Fixed for drawing** (2026-10-20: form env + `nRenderPageToAddress`, see build-log). Fields are still not editable (F029 todo). |
 | Links in documents are not clickable; Contents tree only unit-tested, not exercised in the UI | S3 | Open |
 
 ## How to run
