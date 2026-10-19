@@ -14,7 +14,8 @@ fun main(args: Array<String>) {
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
         val state = AppState().also { it.open(pdf); it.themeChoice = choice }
         if (args.size > 2) state.goToPage(args[2].toInt())
-        val scene = ImageComposeScene(1280, 860, Density(1f)) {
+        val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
+        val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) { Reader(state, onOpen = {}, onSaveCopy = {}) }
         }
         var t = 0L

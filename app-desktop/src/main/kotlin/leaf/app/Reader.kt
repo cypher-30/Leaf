@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,16 +171,21 @@ fun ContentsPanel(state: AppState, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun Reader(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
     val c = Leaf.colors
     val doc = state.doc ?: return
     val listState = rememberLazyListState()
     var tab by remember { mutableStateOf(0) }
+    // The file name is also in the window title, so it only shows when there is plenty of room.
+    val wide = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density >= 1180
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        Row(
+        // FlowRow: in a small window the toolbar wraps onto a second line instead of running off the right edge.
+        FlowRow(
             Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+            horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             LeafIconButton(LeafIcons.FolderOpen, "Open a PDF (Ctrl+O)", onOpen)
             LeafIconButton(LeafIcons.Save, "Save (Ctrl+S)", { state.save() }, enabled = doc.dirty)
@@ -196,7 +202,7 @@ fun Reader(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
             LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
             LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
             Spacer(Modifier.weight(1f))
-            Txt(doc.sourceName, Leaf.type.label)
+            if (wide) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.widthIn(max = 220.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
             Txt("Page ${state.currentPage + 1} of ${doc.view.pageCount}", Leaf.type.caption, c.textMuted)
             Spacer(Modifier.width(LeafSpace.s4.dp))

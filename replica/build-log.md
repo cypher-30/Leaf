@@ -44,3 +44,11 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - The Leaf logo is now the window icon (`leaf-icon.png`) and the exe icon (`app-desktop/icons/leaf.ico`, rendered from `leaf-icon-32-48.svg`). Temporary until Claude Design supplies the final icon.
 - **Bug found and fixed (S1 for the shortcut):** the packaged `Leaf.exe` showed no window because the jlink runtime lacked `jdk.unsupported` (needed by `sun.misc.Unsafe` in the new form render). Found only by launching the real exe. Fixed with `modules("jdk.unsupported")`. Build also now finds a JDK 17 with `jpackage` (the daemon JVM was Android Studio's JBR, which has none).
 - Added `:app-desktop:bench` and an opt-in `LEAF_TIMING` first-page log. Results and the threshold table are in `replica/tuning.md`: cold start and 300-page memory pass; big-scan memory fails by projection; scans will not hold 60 fps; four thresholds cannot be measured because the features are not built.
+
+## Window size and small windows, 2026-10-20
+- **Bug fixed (S2):** the window opened at a fixed 1280x860, bigger than the user's screen (1280x720 at 150% scaling), so the bottom-right was off screen. It now opens at 80% of the usable screen (at most 1280x860), centred, with a 640x460 minimum. Checked in the real exe with and without a PDF: 1536x864 px at (192,108) on a 1920x1080 display, fully visible.
+- The reader toolbar is a wrapping row: in a narrow window it moves to a second line instead of running off the right edge; the file name (already in the title bar) only shows in wide windows. Offscreen renders checked at 1024x540 and 660x480, light and dark.
+- The window now asks for keyboard focus at start so Ctrl+O works on the Home screen. Not verified in the real window.
+- Shortcut `Leaf.lnk` icon now points at `app-desktop/icons/leaf.ico`.
+- **Open question from the user:** "the shortcut says open pdf but it does not open the pdf". Not reproduced or understood yet; asked the user what they click and what happens.
+- My automated check tried Ctrl+O but the keystroke went to another window because Windows did not let Leaf take the foreground. Lesson: do not send keystrokes to the live desktop; check window geometry only.

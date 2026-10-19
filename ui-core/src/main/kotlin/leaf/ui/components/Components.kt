@@ -55,8 +55,10 @@ import leaf.ui.theme.LeafSpace
 import leaf.ui.theme.LocalReduceMotion
 
 @Composable
-fun Txt(text: String, style: TextStyle = Leaf.type.body, color: Color = Leaf.colors.text, modifier: Modifier = Modifier) =
-    BasicText(text, modifier, style.copy(color = color))
+fun Txt(
+    text: String, style: TextStyle = Leaf.type.body, color: Color = Leaf.colors.text, modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE, overflow: androidx.compose.ui.text.style.TextOverflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+) = BasicText(text, modifier, style.copy(color = color), maxLines = maxLines, overflow = overflow)
 
 /** A 2 px accent ring, 2 px outside the control, drawn only for keyboard focus. */
 fun Modifier.focusRing(focused: Boolean, color: Color, radius: Int): Modifier = if (!focused) this else

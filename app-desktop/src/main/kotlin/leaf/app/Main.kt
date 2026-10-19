@@ -4,7 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.rememberWindowState
+import java.awt.Dimension
+import java.awt.GraphicsEnvironment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.key.*
@@ -30,6 +41,17 @@ private fun pickFile(parent: Frame, title: String, save: Boolean, suggested: Str
     d.isVisible = true
     val name = d.file ?: return null
     return File(d.directory, if (save && !name.endsWith(".pdf", true)) "$name.pdf" else name)
+}
+
+private const val MIN_WINDOW_W = 640
+private const val MIN_WINDOW_H = 460
+
+/** About 80% of the usable screen (taskbar excluded), so there is breathing space and the whole window is visible. */
+private fun startSize(): DpSize {
+    val area = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    val w = (area.width * 0.8).toInt().coerceIn(MIN_WINDOW_W, 1280).coerceAtMost(area.width)
+    val h = (area.height * 0.8).toInt().coerceIn(MIN_WINDOW_H, 860).coerceAtMost(area.height)
+    return DpSize(w.dp, h.dp)
 }
 
 @Composable
@@ -84,6 +106,7 @@ private fun OpenLinkDialog(address: String, onCancel: () -> Unit, onOpen: () -> 
 fun main(args: Array<String>) = application {
     val state = AppState()
     val frameRef = arrayOfNulls<Frame>(1)
+    val windowState = rememberWindowState(position = WindowPosition.Aligned(Alignment.Center), size = startSize())
     args.firstOrNull()?.let { state.open(File(it)) }
     Window(
         onCloseRequest = {
@@ -91,7 +114,7 @@ fun main(args: Array<String>) = application {
         },
         title = state.doc?.let { "${if (it.dirty) "* " else ""}${it.sourceName} - Leaf" } ?: "Leaf",
         icon = BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)),
-        state = WindowState(width = 1280.dp, height = 860.dp),
+        state = windowState,
         onPreviewKeyEvent = { e ->
             if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.O -> { pickFile(frameRef[0]!!, "Open a PDF", false)?.let { state.open(it) }; true }
@@ -105,8 +128,12 @@ fun main(args: Array<String>) = application {
         },
     ) {
         frameRef[0] = window
+        SideEffect { window.minimumSize = Dimension(MIN_WINDOW_W, MIN_WINDOW_H) }
+        // Take keyboard focus at start so shortcuts such as Ctrl+O work on the Home screen before anything is clicked.
+        val rootFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { rootFocus.requestFocus() }
         LeafTheme(state.themeChoice, state.reduceMotion) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().focusRequester(rootFocus).focusable()) {
                 if (state.doc == null) {
                     Home { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }
                     state.message?.let {
