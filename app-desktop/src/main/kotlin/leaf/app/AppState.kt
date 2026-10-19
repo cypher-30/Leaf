@@ -65,6 +65,21 @@ class AppState {
 
     fun refresh() { revision = doc?.revision ?: 0 }
 
+    private var firstPageLogged = false
+    /**
+     * Only when the LEAF_TIMING environment variable names a file: appends how long after the process started the
+     * first page appeared. Local file, nothing sent anywhere; used to measure cold start.
+     */
+    fun noteFirstPage() {
+        if (firstPageLogged) return
+        firstPageLogged = true
+        val out = System.getenv("LEAF_TIMING") ?: return
+        val now = java.time.Instant.now()
+        val own = ProcessHandle.current()
+        fun since(h: ProcessHandle?) = h?.info()?.startInstant()?.orElse(null)?.let { java.time.Duration.between(it, now).toMillis() }
+        File(out).appendText("first page shown: ${since(own)} ms after JVM process start, ${since(own.parent().orElse(null))} ms after launcher start\n")
+    }
+
     fun open(file: File) {
         val go = {
             try {

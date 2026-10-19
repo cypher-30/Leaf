@@ -43,6 +43,13 @@ tasks.register<JavaExec>("catalogueShots") {
     args(layout.projectDirectory.dir("../replica/design/shots").asFile.absolutePath)
 }
 
+tasks.register<JavaExec>("bench") {
+    group = "verification"
+    mainClass.set("leaf.app.BenchKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    args(rootProject.file((project.findProperty("pdf") as String?) ?: "testdata/leaf-test-1-report.pdf").absolutePath)
+}
+
 tasks.register<JavaExec>("readerShots") {
     group = "verification"
     mainClass.set("leaf.app.ReaderShotsKt")

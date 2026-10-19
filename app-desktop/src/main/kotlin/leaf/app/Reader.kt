@@ -48,6 +48,7 @@ fun PageImage(state: AppState, index: Int, widthPx: Int, modifier: Modifier = Mo
             }?.also { state.cache.put(key, it) }
         }
     }
+    if (links && index == 0 && img != null) LaunchedEffect(Unit) { state.noteFirstPage() }
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         if (links) PageLinkLayer(state, index)

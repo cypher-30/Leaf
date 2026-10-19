@@ -12,6 +12,10 @@ The user's own Windows PDF editor (Kotlin + Compose Desktop) replacing PDFgear 2
 - Report honestly: say what was and was not checked (for example offscreen render vs real window), and keep known gaps in `replica/build-log.md`.
 - Android work (later): the user's global rules apply (transparent status/nav bars, `enableEdgeToEdge` with `SystemBarStyle.auto`, System/Light/Dark setting, light and dark screenshots with no grey band).
 
+## Testing hand-off (user rule, 2026-10-20)
+- Every time you ask the user to test, first run `:app-desktop:createDistributable` so the desktop shortcut `Leaf.lnk` (it points at `app-desktop\build\compose\binaries\main\app\Leaf\Leaf.exe`) opens the NEW build, then launch the exe once yourself to confirm a window appears. Tell the user to open Leaf from that shortcut.
+- The Leaf logo (`replica/design/assets/leaf-icon-32-48.svg`, rendered to `app-desktop/icons/leaf.ico` and `src/main/resources/leaf-icon.png`) is the app and window icon for now; Claude Design supplies the final one later.
+
 ## Layout
 - `pdf-core` interfaces only; `pdf-engine-jvm` is the only module allowed to import PDFBox/PDFium/Tess4J; `ui-core` theme + components + catalogue; `app-desktop` the app. Details in `HANDOFF.md` and `replica/architecture.md`.
 - PDFium: ONE native thread (multi-handle rendering crashed the JVM); called through `PdfiumNative` by reflection. Editing: PDFBox. Keep this separation so Android can reuse `pdf-core`.

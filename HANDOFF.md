@@ -71,6 +71,12 @@ Seen so far in Leaf (offscreen renders only): all three open and render; screens
 8. Icons are Material path strings and some (for example merge) are approximate; swap in the Claude Design SVGs when the toolbar is built.
 9. The real window's mouse interactions were only exercised by the user, not by automated tests; there are no UI tests yet.
 
+## Measured performance (2026-10-20, details in `replica/tuning.md`)
+Pass: cold start 1.8-2.2 s (limit 2.5), 300 pages 310 MB (limit 600). **Fail by projection: memory with big scans** (409 MB scan = 1.6 GB, about 4x the file; a 1 GB file would need about 4 GB). Scans will not scroll at 60 fps (82 ms per page for the 409 MB scan). Not measurable yet: merge, compress, OCR in the app, edit word. Not measured: real scroll fps (no GUI automation), the 1 GB / 840-page file (does not exist here). Run `:app-desktop:bench -Ppdf=<file>` for engine timings; set `LEAF_TIMING=<file>` before launching `Leaf.exe` to log time to first page.
+
+## Testing hand-off rule
+Before asking the user to test: `createDistributable`, then launch the exe once to confirm it opens. The shortcut `Leaf.lnk` on the Desktop already points at the exe and uses the logo icon. `createDistributable` needs a full JDK 17 with `jpackage`: the build finds `JAVA_HOME`, `leaf.jdk` in `local.properties`, or the Microsoft JDK 17 automatically (Android Studio's JBR has none). The packaged runtime must list `jdk.unsupported` (the form render uses `sun.misc.Unsafe`); without it the exe silently shows no window.
+
 ## Next steps (suggested order)
 0. Quick wins first: try Open, scroll, Contents, rotate, delete, undo, Save a copy on each test file in the real window and log what breaks; then fix the form-field drawing gap (blocks F029) and make links clickable.
 1. Measure the real app against the thresholds (cold start, scroll fps, memory) on `text300.pdf` and `scan120.pdf` (in `spikes/testdata/`, regenerate with `spikes` `GenPdfs` if missing). Record in `replica/tuning.md` / build-log.

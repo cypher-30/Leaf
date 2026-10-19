@@ -39,3 +39,8 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - Checked: offscreen render of the report in light and dark still correct (`replica/clone-screens/test-1-report-{light,dark}.png`); `:app-desktop:run` on the report for 40 s with no exceptions and no `hs_err` file.
 - **Not checked:** actually clicking a link, the hover tooltip, the confirm dialog and the blocked-link banner in the real window (no GUI automation). Contents tree is still not exercised in the UI.
 
+
+## Icon, packaging fix and first performance run, 2026-10-20
+- The Leaf logo is now the window icon (`leaf-icon.png`) and the exe icon (`app-desktop/icons/leaf.ico`, rendered from `leaf-icon-32-48.svg`). Temporary until Claude Design supplies the final icon.
+- **Bug found and fixed (S1 for the shortcut):** the packaged `Leaf.exe` showed no window because the jlink runtime lacked `jdk.unsupported` (needed by `sun.misc.Unsafe` in the new form render). Found only by launching the real exe. Fixed with `modules("jdk.unsupported")`. Build also now finds a JDK 17 with `jpackage` (the daemon JVM was Android Studio's JBR, which has none).
+- Added `:app-desktop:bench` and an opt-in `LEAF_TIMING` first-page log. Results and the threshold table are in `replica/tuning.md`: cold start and 300-page memory pass; big-scan memory fails by projection; scans will not hold 60 fps; four thresholds cannot be measured because the features are not built.
