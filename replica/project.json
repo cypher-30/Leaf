@@ -128,6 +128,11 @@
       "date": "2026-10-19",
       "by": "assistant",
       "decision": "Design updated by the user (Leaf Screens 2: screens 15-34, new components, tokens now include the extra colours). F055 conflict resolved in the design (Convert offers images, text, PDF/A; Word/Excel/PowerPoint stated out of scope). Remaining gaps filled with pages 35-41 in replica/design/pages; only page 3 uploaded so far."
+    },
+    {
+      "date": "2026-10-19",
+      "by": "assistant",
+      "decision": "Architecture drafted in replica/architecture.md: PDFBox 3.0.8 + PDFium (dev.nucleusframework:pdfium) + qpdf 12.4.2 + Tess4J 5.20 (Tesseract 5.5.3); no AGPL/commercial/paid dependencies. Stage stays todo until the user agrees thresholds and approves spikes. Design pages 3-5 (screens 35-41) uploaded to Claude Design on the user's instruction."
     }
   ]
 }
