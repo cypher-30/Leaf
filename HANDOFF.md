@@ -1,4 +1,4 @@
-# Leaf handoff (updated 2026-10-19, after the first working slice)
+# Leaf handoff (updated 2026-10-19, after the first slice, test files and the colour fix)
 
 Read this, then `CLAUDE.md`, then run `python -I "%USERPROFILE%\.claude\skills\replica\project.py" replica\project.json`.
 
@@ -18,6 +18,21 @@ Scope (user decision, 2026-10-19): every must/should/could feature in `replica/f
 
 Built so far (six matrix rows are `partial`: F001, F003, F006, F037, F076, F077): open a PDF, continuous scroll with PDFium, zoom (buttons, Ctrl+scroll, Fit width), Pages (thumbnails) and Contents panels with jump, rotate and delete the current page, Undo/Redo, Save (atomic) vs Save a copy, "Not saved" badge, discard prompt, System/Light/Dark switch, plain-language error banners. Details and gaps: `replica/build-log.md`.
 
+## Test files (use these for every check)
+`testdata/` (committed, made-up content, regenerate with `python -I tools/gen_testpdfs.py`; README there lists what each exercises):
+- `leaf-test-1-report.pdf`: 11 pages, Georgia/Calibri embedded, nested bookmarks, printed contents, internal + external links, 4 tables, JPEG picture, 2 vector charts, two-column glossary, accents/Greek/Cyrillic, edit-test lines. For reading, search, Contents, text editing.
+- `leaf-test-2-form.pdf`: 2 pages, 23 widgets (9 text, 13 check/radio, drop-down, multi-select list), typed-signature field, a non-field "office use" box. No certificate-signature field yet.
+- `leaf-test-3-scan.pdf`: 6 scan-look JPEG pages at 200 dpi, noise and tilt, **no text layer**. For OCR, compress, deskew. Expected OCR words include "Hosepipes", "Greenway", "beetroot".
+- Also in `spikes/testdata/` (git-ignored, regenerate with `spikes` `GenPdfs`): `text300.pdf` (300 text pages), `scan120.pdf` (409 MB, 120 scan pages), small edit-sample PDFs.
+Seen so far in Leaf (offscreen renders only): all three open and render; screenshots in `replica/clone-screens/test-*.png`. The user also opened the app and confirmed it works.
+
+## Bugs found and status (also in `replica/build-log.md`; `replica/bugs.csv` not created yet, create it when testing starts)
+| Bug | Sev | Status |
+| --- | --- | --- |
+| Page colours wrong (red/blue swapped): PDFium returns RGBA, slice assumed BGRA; hidden by black-and-white test pages | S2 | **Fixed** (`AppState.toImageBitmap` uses RGBA_8888). Always test coloured pages. |
+| Form fields (and their pre-filled values) are not drawn: file has 23 widgets with appearance streams, PDFium path via the bridge draws only page content. Bridge has `nInitFormEnv`/`nCloseFormEnv` and `nRenderPageToAddress(long,long,long,int,int,int)` but no obvious form-draw call | S2 | **Open** (blocks F029). Options: find the right native call, or draw widgets in Leaf from PDFBox AcroForm data. |
+| Links in documents are not clickable; Contents tree only unit-tested, not exercised in the UI | S3 | Open |
+
 ## How to run
 - **Android Studio** (user's choice; "it's updated"): File > Open > `C:\Users\Alvin\DEV\Leaf` (the Gradle project is at the root). Run `:app-desktop:run` from the Gradle tool window, or `:pdf-engine-jvm:test` for tests. Needs JDK 17 (Microsoft 17.0.20.1 is installed).
 - **Terminal**: `%USERPROFILE%\.gradle\wrapper\dists\gradle-9.7.1-bin\1w1c7tv4s851m17nbqdsro2tv\gradle-9.7.1\bin\gradle.bat <task>`. The wrapper in the repo points at 9.7.1 too.
@@ -25,6 +40,8 @@ Built so far (six matrix rows are `partial`: F001, F003, F006, F037, F076, F077)
   - The desktop shortcut `Leaf.lnk` points at `app-desktop\build\compose\binaries\main\app\Leaf\Leaf.exe`; rebuild with `createDistributable` to update it. There is no installer yet (the MSI needs WiX).
 - **Required file not in git:** `libs/pdfium-jvm-157.0.8100.0.jar` (22 MB; `dev.nucleusframework:pdfium-jvm:157.0.8100.0` from Maven Central; see `libs/README.md`). A copy also sits in `spikes/libs/`.
 - **Network:** big downloads drop ("Connection reset"). Use `--offline` when everything is cached. Compose 1.12.2 and Kotlin 2.3.20 are what the cache holds (Material 3 and the Material icon sets are NOT cached, so icons are path strings in `LeafIcons.kt`).
+- In PowerShell, quote Gradle properties: `& $g ":app-desktop:readerShots" "-Ppdf=testdata/leaf-test-1-report.pdf"` (unquoted, PowerShell splits at the dot and Gradle reports "Task '.pdf' not found"). `readerShots` needs the network the first time (runtime deps) and always writes `reader-light.png`/`reader-dark.png`; copy them before the next run.
+- Git: 9 commits on `main`, nothing pushed (push only when asked); the working tree was clean at the last commit `f275529`.
 - Shell notes: the Bash tool breaks on heredocs with quotes/apostrophes and Python escapes eat backslashes in paths; write files with the editor/Write tool and Python scripts from a file. Pass `encoding='utf-8'` in Python.
 
 ## Code map
@@ -55,6 +72,7 @@ Built so far (six matrix rows are `partial`: F001, F003, F006, F037, F076, F077)
 9. The real window's mouse interactions were only exercised by the user, not by automated tests; there are no UI tests yet.
 
 ## Next steps (suggested order)
+0. Quick wins first: try Open, scroll, Contents, rotate, delete, undo, Save a copy on each test file in the real window and log what breaks; then fix the form-field drawing gap (blocks F029) and make links clickable.
 1. Measure the real app against the thresholds (cold start, scroll fps, memory) on `text300.pdf` and `scan120.pdf` (in `spikes/testdata/`, regenerate with `spikes` `GenPdfs` if missing). Record in `replica/tuning.md` / build-log.
 2. Fix the structural issues: file-based PDFium loader, render queue with cancellation and progressive scans, incremental undo.
 3. Splash (read the Brand page in Claude Design for the 1750 ms keyframes; static 1300 ms version for reduce-motion), Home with recent files and drag-and-drop, Search (F005), command palette (F074), tabs (F004), Settings (F080).
