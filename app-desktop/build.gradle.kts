@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.util.Properties
 
 plugins {
     kotlin("jvm")
@@ -16,10 +17,21 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "leaf.app.MainKt"
+        // The daemon JVM can be Android Studio's JBR, which has no jpackage. Package with a full JDK 17 instead:
+        // JAVA_HOME, then leaf.jdk in local.properties, then an installed Microsoft JDK 17.
+        val localJdk = File(rootDir, "local.properties").takeIf { it.exists() }
+            ?.let { f -> Properties().also { p -> f.inputStream().use(p::load) }.getProperty("leaf.jdk") }
+        val msJdk = File("C:/Program Files/Microsoft").listFiles { f -> f.name.startsWith("jdk-17") }?.firstOrNull()?.path
+        listOfNotNull(System.getenv("JAVA_HOME"), localJdk, msJdk)
+            .firstOrNull { File(it, "bin/jpackage.exe").exists() || File(it, "bin/jpackage").exists() }
+            ?.let { javaHome = it }
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "Leaf"
             packageVersion = "0.1.0"
+            // jdk.unsupported: sun.misc.Unsafe (native render buffer in PdfiumNative).
+            modules("jdk.unsupported")
+            windows { iconFile.set(project.file("icons/leaf.ico")) }
         }
     }
 }

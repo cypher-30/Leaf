@@ -6,7 +6,10 @@ import androidx.compose.material.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.res.loadImageBitmap
+import androidx.compose.ui.res.useResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowState
@@ -87,6 +90,7 @@ fun main(args: Array<String>) = application {
             if (state.doc?.dirty == true) state.askDiscard = { exitApplication() } else exitApplication()
         },
         title = state.doc?.let { "${if (it.dirty) "* " else ""}${it.sourceName} - Leaf" } ?: "Leaf",
+        icon = BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)),
         state = WindowState(width = 1280.dp, height = 860.dp),
         onPreviewKeyEvent = { e ->
             if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
