@@ -10,6 +10,7 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     implementation(project(":ui-core"))
+    implementation(project(":pdf-engine-jvm"))
 }
 
 compose.desktop {

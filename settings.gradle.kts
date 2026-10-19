@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Leaf"
-include(":ui-core", ":app-desktop")
+include(":pdf-core", ":pdf-engine-jvm", ":ui-core", ":app-desktop")

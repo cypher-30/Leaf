@@ -10,3 +10,6 @@ spikes/_tmp/
 _tmp/
 out/
 .idea/
+# PDFium binding jar (dev.nucleusframework:pdfium-jvm 157.0.8100.0, MIT; bundles pdfium.dll BSD-3/Apache-2.0).
+# Not committed (22 MB). Download from Maven Central and place here; see libs/README.md
+*.jar
