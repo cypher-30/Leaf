@@ -102,6 +102,7 @@ private fun <T> Grid(items: List<T>, cols: Int, gap: Dp, cell: @Composable (T) -
 fun Home(state: AppState, onOpen: () -> Unit) {
     val c = Leaf.colors
     val logo = remember { BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { state.noteHomeShown() }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Row(
             Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),

@@ -7,7 +7,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.awtTransferable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
@@ -54,6 +62,22 @@ private fun startSize(): DpSize {
     return DpSize(w.dp, h.dp)
 }
 
+/** Shown over the whole window while a file is dragged above it, so it is clear that letting go will open it. */
+@Composable
+private fun DropOverlay() {
+    Box(Modifier.fillMaxSize().background(Leaf.colors.scrim), contentAlignment = Alignment.Center) {
+        LeafSurfaceCard(Modifier.widthIn(max = 420.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp)) {
+                Icon(LeafIcons.UploadFile, null, Modifier.size(32.dp), tint = Leaf.colors.accent)
+                Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
+                    Txt("Drop to open", Leaf.type.title)
+                    Txt("Let go and Leaf opens this PDF.", Leaf.type.body, Leaf.colors.textMuted)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Leaf.colors.scrim), contentAlignment = Alignment.Center) {
@@ -90,6 +114,7 @@ private fun OpenLinkDialog(address: String, onCancel: () -> Unit, onOpen: () -> 
 fun main(args: Array<String>) = leafApplication(args)
 
 /** The whole app. [onReady] hands the state to a checker (see OpenFlowCheck); the real main passes nothing. */
+@OptIn(ExperimentalComposeUiApi::class)
 fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.default(), onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
@@ -122,12 +147,34 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         val rootFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { rootFocus.requestFocus() }
         LeafTheme(state.themeChoice, state.reduceMotion) {
-            Box(Modifier.fillMaxSize().focusRequester(rootFocus).focusable()) {
+            var dropping by remember { mutableStateOf(false) }
+            val dropTarget = remember {
+                object : DragAndDropTarget {
+                    override fun onEntered(event: DragAndDropEvent) { dropping = true }
+                    override fun onExited(event: DragAndDropEvent) { dropping = false }
+                    override fun onEnded(event: DragAndDropEvent) { dropping = false }
+                    override fun onDrop(event: DragAndDropEvent): Boolean {
+                        dropping = false
+                        val files = runCatching {
+                            (event.awtTransferable.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>()
+                        }.getOrDefault(emptyList())
+                        state.openDropped(files)
+                        return files.isNotEmpty()
+                    }
+                }
+            }
+            Box(
+                Modifier.fillMaxSize().focusRequester(rootFocus).focusable().dragAndDropTarget(
+                    shouldStartDragAndDrop = { it.awtTransferable.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor) },
+                    target = dropTarget,
+                ),
+            ) {
                 if (state.doc == null) {
                     Home(state) { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }
                 } else {
                     Reader(state, onHome = { state.closeDoc() }, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
                 }
+                if (dropping) DropOverlay()
                 state.askOpenLink?.let { a ->
                     OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })
                 }

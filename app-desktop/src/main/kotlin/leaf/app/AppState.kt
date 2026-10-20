@@ -92,18 +92,21 @@ class AppState(private val recent: RecentFiles? = null) {
     fun refresh() { revision = doc?.revision ?: 0 }
 
     private var firstPageLogged = false
+    private var homeLogged = false
     /**
      * Only when the LEAF_TIMING environment variable names a file: appends how long after the process started the
-     * first page appeared. Local file, nothing sent anywhere; used to measure cold start.
+     * first page (or the Home screen) appeared. Local file, nothing sent anywhere; used to measure cold start.
      */
-    fun noteFirstPage() {
-        if (firstPageLogged) return
-        firstPageLogged = true
+    fun noteFirstPage() { if (!firstPageLogged) { firstPageLogged = true; logTiming("first page shown") } }
+    fun noteHomeShown() { if (!homeLogged) { homeLogged = true; logTiming("home shown") } }
+
+    private fun logTiming(what: String) {
         val out = System.getenv("LEAF_TIMING") ?: return
         val now = java.time.Instant.now()
         val own = ProcessHandle.current()
         fun since(h: ProcessHandle?) = h?.info()?.startInstant()?.orElse(null)?.let { java.time.Duration.between(it, now).toMillis() }
-        File(out).appendText("first page shown: ${since(own)} ms after JVM process start, ${since(own.parent().orElse(null))} ms after launcher start\n")
+        File(out).appendText("$what: ${since(own)} ms after JVM process start, ${since(own.parent().orElse(null))} ms after launcher start
+")
     }
 
     /**
@@ -160,6 +163,17 @@ class AppState(private val recent: RecentFiles? = null) {
             }
         }
         if (doc?.dirty == true) askDiscard = go else go()
+    }
+
+    /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
+    fun openDropped(files: List<File>) {
+        when {
+            files.isEmpty() -> return
+            files.size > 1 -> message = Message("Drop one PDF at a time", "You dropped ${files.size} files. Leaf opens one PDF at a time, so drop just the one you want to read.", false)
+            !files[0].isFile || !files[0].name.endsWith(".pdf", ignoreCase = true) ->
+                message = Message("That is not a PDF", "${files[0].name} is not a PDF file, so Leaf did not open it.", false)
+            else -> open(files[0])
+        }
     }
 
     /** Opens a file from the Home list; a file that was moved or deleted gets a plain message and leaves the list. */

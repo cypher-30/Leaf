@@ -118,3 +118,42 @@ class AppStateBackgroundTest {
     }
 }
 
+
+/** Dropping files on the window goes through the same open path, and wrong drops say why nothing opened. */
+class DropTest {
+    private val report = File("../testdata/leaf-test-1-report.pdf")
+    private val form = File("../testdata/leaf-test-2-form.pdf")
+    private fun waitIdle(s: AppState) { val end = System.nanoTime() + 30_000_000_000L; while (s.busy != null && System.nanoTime() < end) Thread.sleep(5) }
+
+    @Test fun onePdfOpens() {
+        val s = AppState(); s.openDropped(listOf(report)); waitIdle(s)
+        assertEquals("leaf-test-1-report.pdf", s.doc!!.sourceName); s.doc!!.close()
+    }
+    @Test fun severalFilesAreRefusedWithAReason() {
+        val s = AppState(); s.openDropped(listOf(report, form))
+        assertEquals("Drop one PDF at a time", s.message?.title); assertNull(s.doc)
+    }
+    @Test fun aNonPdfAndAFolderAreRefusedWithAReason() {
+        val s = AppState(); val txt = File.createTempFile("note", ".txt")
+        s.openDropped(listOf(txt)); assertEquals("That is not a PDF", s.message?.title)
+        s.message = null; s.openDropped(listOf(txt.parentFile)); assertEquals("That is not a PDF", s.message?.title)
+        assertNull(s.doc); txt.delete()
+    }
+    @Test fun aDropOverUnsavedEditsAsksFirst() {
+        val s = AppState(); s.open(report, wait = true); s.rotate(); waitIdle(s)
+        s.openDropped(listOf(form))
+        assertNotNull(s.askDiscard); assertEquals("leaf-test-1-report.pdf", s.doc!!.sourceName)
+        s.doc!!.close()
+    }
+    @Test fun aDropWhileBusyTellsTheUser() {
+        val big = File("../spikes/testdata/scan120-small.pdf") // a rotate here takes long enough to still be running; skipped where the file is missing
+        if (!big.exists()) return
+        val s = AppState(); s.open(big, wait = true); s.rotate()
+        assertEquals("Turning the page", s.busy)
+        s.openDropped(listOf(form))
+        assertEquals("Leaf is busy", s.message?.title)
+        waitIdle(s)
+        assertEquals("scan120-small.pdf", s.doc!!.sourceName, "the drop did not replace the document")
+        s.doc!!.close()
+    }
+}
