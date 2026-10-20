@@ -26,7 +26,7 @@ fun main(args: Array<String>) {
         println(if (ok) "PASS: window title is '$title' after choosing the PDF" else "FAIL: window title is '$title' after choosing the PDF (the opened file was lost)")
         exitProcess(if (ok) 0 else 1)
     }
-    leafApplication(emptyArray(), recent = null) { leafStateHook(it) }
+    leafApplication(emptyArray(), recent = null, splash = false) { leafStateHook(it) }
 }
 
 internal var leafStateHook: (AppState) -> Unit = {}

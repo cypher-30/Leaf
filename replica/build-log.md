@@ -93,3 +93,11 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - **Back to Home:** a "Home" button at the left of the reader toolbar (asks about unsaved changes).
 - Tests: `RecentFilesTest` 9, `HomeTextTest` 3 (time wording), `DropTest` 5. `:app-desktop:homeShots` renders empty / filled / one-file-missing, light and dark, at 640x460 and 1280x860 (viewed: nothing cut off, small window scrolls).
 - **Not checked / open:** a real drag from Explorer and real mouse clicks on Home (no safe automation; only the logic and offscreen renders); the small window scrolls to reach Recent files; no way yet to remove one file from the list by hand; Home hover/focus looks seen only in the catalogue; Windows "Recent" jump list is not touched.
+
+## Splash (F081, partial), 2026-10-20
+- Implemented from the Brand page timing table (2e): page grows in 0-400 ms, corner folds 350-750, flap turns into the leaf 700-950, midrib draws 900-1150, "leaf" rises 1000-1400, hold, fade into Home 1550-1750 (the fold uses the page's own reflection formula). Reduced motion: the finished logo fades in, holds and fades out, 1300 ms, nothing scales, folds or moves. Colours come from tokens (light and dark checked offscreen, `:app-desktop:splashShots`).
+- Plays only when Leaf starts with no file; a PDF given on the command line goes straight to the reader. It takes no clicks, so Home is usable underneath, and it vanishes if a file opens first.
+- While it plays, `Pdf.warmUp()` loads PDFium, PDFBox and the work folder on a background thread: first open plus first page in a fresh process 187-214 ms -> 36-40 ms (`:app-desktop:warmCheck`, 3 pairs).
+- Real exe check (LEAF_TIMING): Home shown at 1.25-1.31 s, "splash finished" 1.77-1.78 s later; launching with a PDF unchanged (1.7-2.3 s, no splash).
+- Tests: `SplashTest` 5 (lengths, order of the sequence, fold geometry, reduced motion).
+- **Not checked / open:** how the animation looks in the real window (I do not capture your desktop; only offscreen frames were viewed and the real run was timed); no Windows "show animations" detection and no Settings switch yet, so reduced motion is only used when the app state says so (Settings F080 will add it); the Windows app icon is still the placeholder logo until Claude Design supplies the final one (F081 stays partial for that reason).

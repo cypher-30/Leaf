@@ -115,10 +115,14 @@ fun main(args: Array<String>) = leafApplication(args)
 
 /** The whole app. [onReady] hands the state to a checker (see OpenFlowCheck); the real main passes nothing. */
 @OptIn(ExperimentalComposeUiApi::class)
-fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.default(), onReady: (AppState) -> Unit = {}) = application {
+fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.default(), splash: Boolean = true, onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
     val state = remember { AppState(recent).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
+    // The splash only plays when Leaf starts empty (a PDF given on the command line goes straight to the reader). While it plays,
+    // PDFium and PDFBox are loaded on a background thread so the first open is quick; the splash is cut short if a file opens first.
+    var splashDone by remember { mutableStateOf(!splash || args.isNotEmpty()) }
+    remember { if (!splashDone) Thread { leaf.pdf.jvm.Pdf.warmUp() }.apply { isDaemon = true; name = "leaf-warmup" }.start() }
     val frameRef = remember { arrayOfNulls<Frame>(1) }
     val windowState = rememberWindowState(position = WindowPosition.Aligned(Alignment.Center), size = startSize())
     Window(
@@ -174,6 +178,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 } else {
                     Reader(state, onHome = { state.closeDoc() }, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
                 }
+                if (!splashDone && state.doc == null) Splash(state.reduceMotion) { splashDone = true; state.noteSplashDone() }
                 if (dropping) DropOverlay()
                 state.askOpenLink?.let { a ->
                     OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })

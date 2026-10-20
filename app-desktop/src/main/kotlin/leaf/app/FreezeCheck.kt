@@ -46,5 +46,5 @@ fun main(args: Array<String>) {
         println("rotate: largest UI-thread gap (the freeze) ${worst / 1_000_000} ms")
         exitProcess(0)
     }
-    leafApplication(emptyArray(), recent = null) { leafStateHook(it) }
+    leafApplication(emptyArray(), recent = null, splash = false) { leafStateHook(it) }
 }

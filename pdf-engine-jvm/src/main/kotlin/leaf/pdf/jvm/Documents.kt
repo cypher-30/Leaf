@@ -9,6 +9,19 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 object Pdf {
+    /**
+     * Loads PDFium, PDFBox and the work-folder code with a throwaway one-page document, so the first real open (which the user is
+     * waiting for) does not pay for it. Meant for a background thread while the splash plays; never throws.
+     */
+    fun warmUp() {
+        try {
+            val bytes = java.io.ByteArrayOutputStream().also { out ->
+                org.apache.pdfbox.pdmodel.PDDocument().use { d -> d.addPage(org.apache.pdfbox.pdmodel.PDPage()); d.save(out) }
+            }.toByteArray()
+            open("warm-up.pdf", bytes).use { it.view.render(0, 64) }
+        } catch (_: Throwable) { /* the real open reports any real problem */ }
+    }
+
     /** Open a file. Throws if the file is not a readable PDF (the UI shows a plain-language error). */
     fun open(file: File): PdfDocument {
         WorkDir.sweepStale()

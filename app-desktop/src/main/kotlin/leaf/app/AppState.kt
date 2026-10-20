@@ -98,6 +98,7 @@ class AppState(private val recent: RecentFiles? = null) {
      * first page (or the Home screen) appeared. Local file, nothing sent anywhere; used to measure cold start.
      */
     fun noteFirstPage() { if (!firstPageLogged) { firstPageLogged = true; logTiming("first page shown") } }
+    fun noteSplashDone() = logTiming("splash finished")
     fun noteHomeShown() { if (!homeLogged) { homeLogged = true; logTiming("home shown") } }
 
     private fun logTiming(what: String) {

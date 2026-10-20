@@ -43,5 +43,5 @@ fun main(args: Array<String>) {
         println("${if (ready < 1500) "PASS" else "SLOW"}: stopped page ready in under 1.5 s")
         exitProcess(if (ready < 1500) 0 else 1)
     }
-    leafApplication(emptyArray(), recent = null) { leafStateHook(it) }
+    leafApplication(emptyArray(), recent = null, splash = false) { leafStateHook(it) }
 }
