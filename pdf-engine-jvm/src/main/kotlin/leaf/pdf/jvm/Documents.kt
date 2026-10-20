@@ -111,12 +111,18 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         old.close() // outside the lock: waits for PDFium
     }
 
-    private fun edit(change: (PDDocument) -> Unit) {
+    private fun edit(change: (PDDocument) -> Unit) = editWith { d, _ -> change(d) }
+
+    /** Like [edit], for changes that read from other documents: whatever is added to the list stays open until the new version is saved, then is closed. */
+    private fun editWith(change: (PDDocument, MutableList<AutoCloseable>) -> Unit) {
         val nextFile = work.newFile()
         val next = Snapshot(nextFile, owned = true)
         val before = current
         try {
-            Loader.loadPDF(before.file).use { d -> change(d); d.save(nextFile) }
+            val openUntilSaved = ArrayList<AutoCloseable>()
+            try {
+                Loader.loadPDF(before.file).use { d -> change(d, openUntilSaved); d.save(nextFile) }
+            } finally { openUntilSaved.forEach { runCatching { it.close() } } }
             val newView = PdfiumView(nextFile) // open first: if the edit produced something unreadable we keep the old state
             install(next, newView) {
                 undoStack.addLast(before)
@@ -147,6 +153,61 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         val page = d.getPage(from)
         d.removePage(from)
         if (to >= d.numberOfPages) d.pages.add(page) else d.pages.insertBefore(page, d.getPage(to))
+    }
+
+    override fun arrange(specs: List<leaf.pdf.PageSpec>) = edit { d ->
+        require(specs.isNotEmpty()) { "A PDF needs at least one page" }
+        val n = d.numberOfPages
+        val pages = (0 until n).map { d.getPage(it) }
+        val used = HashSet<Int>()
+        val built = specs.map { s ->
+            val src = s.source
+            val page = if (src == null) {
+                val like = pages[s.like.coerceIn(0, n - 1)]
+                org.apache.pdfbox.pdmodel.PDPage(org.apache.pdfbox.pdmodel.common.PDRectangle(like.mediaBox.lowerLeftX, like.mediaBox.lowerLeftY, like.mediaBox.width, like.mediaBox.height)).also { it.rotation = like.rotation }
+            } else {
+                require(src in 0 until n) { "Page ${src + 1} does not exist." }
+                // A page used twice becomes a second page dictionary that shares the same content (small, and the picture is the same).
+                if (used.add(src)) pages[src] else org.apache.pdfbox.pdmodel.PDPage(org.apache.pdfbox.cos.COSDictionary(pages[src].cosObject)).also { it.cosObject.removeItem(org.apache.pdfbox.cos.COSName.PARENT) }
+            }
+            if (s.turn != 0) page.rotation = ((page.rotation + s.turn) % 360 + 360) % 360
+            page
+        }
+        for (i in n - 1 downTo 0) d.removePage(i)
+        built.forEach { d.addPage(it) }
+    }
+
+    override fun extractPages(pages: List<Int>, target: File) {
+        require(pages.isNotEmpty()) { "No pages chosen." }
+        require(file == null || !sameFile(target, file)) { "Choose a different name: the new file cannot replace this one." }
+        val tmp = File(target.path + ".leaf-tmp")
+        try {
+            Loader.loadPDF(current.file).use { d ->
+                val keepSet = pages.toSet()
+                require(keepSet.all { it in 0 until d.numberOfPages }) { "Those pages do not exist." }
+                for (p in d.numberOfPages - 1 downTo 0) if (p !in keepSet) d.removePage(p)
+                d.documentCatalog.documentOutline = null
+                d.save(tmp)
+            }
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
+    }
+
+    override fun insertPagesFrom(source: File, pages: List<Int>, at: Int) = editWith { d, openUntilSaved ->
+        require(pages.isNotEmpty()) { "No pages chosen." }
+        val before = d.numberOfPages
+        require(at in 0..before) { "That place is not in this document." }
+        val src = Loader.loadPDF(source); openUntilSaved += src
+        val keepSet = pages.toSet()
+        require(keepSet.all { it in 0 until src.numberOfPages }) { "${source.name} has ${src.numberOfPages} pages, so those pages do not fit." }
+        for (p in src.numberOfPages - 1 downTo 0) if (p !in keepSet) src.removePage(p)
+        org.apache.pdfbox.multipdf.PDFMergerUtility().appendDocument(d, src)
+        // appendDocument adds the pages at the end; move them to where they were asked for.
+        repeat(d.numberOfPages - before) { k ->
+            val page = d.getPage(before + k)
+            d.removePage(before + k)
+            if (at + k >= d.numberOfPages) d.pages.add(page) else d.pages.insertBefore(page, d.getPage(at + k))
+        }
     }
 
     override fun undo() {

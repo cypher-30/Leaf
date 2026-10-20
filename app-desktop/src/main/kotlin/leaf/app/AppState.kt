@@ -187,6 +187,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
             val tab = DocTab(nextTabId++, file, d, defaultZoomState).also { it.refresh() }
             active?.releaseMemory()
             tabs.add(tab); activeId = tab.id; message = null
+            organiseOpen = organiseAfterOpen; organiseAfterOpen = false // a newly opened file is read first unless Organise was what was asked for
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
             saveThumbnailLater(file, d)
         }
@@ -195,12 +196,13 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Shows [tab]; the tab it replaces on screen lets go of its page pictures (they are drawn again when you come back). */
     fun show(tab: DocTab) {
         if (activeId == tab.id) return
+        organiseOpen = false
         active?.releaseMemory()
         activeId = tab.id
     }
 
     /** Shows the Home screen. Every tab stays open. */
-    fun showHome() { active?.releaseMemory(); activeId = null }
+    fun showHome() { organiseOpen = false; active?.releaseMemory(); activeId = null }
 
     /** Next or previous tab, wrapping around; with the Home screen showing, the first or last tab. */
     fun cycleTab(step: Int) {
@@ -216,6 +218,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
             val i = tabs.indexOf(tab)
             if (i >= 0) {
                 val wasActive = activeId == tab.id
+                if (wasActive) organiseOpen = false
                 tabs.removeAt(i)
                 if (wasActive) activeId = tabs.getOrNull(minOf(i, tabs.size - 1))?.id
                 tab.close()
@@ -234,7 +237,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     private var nextMergeId = 1
     private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
 
-    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false }
+    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; organiseOpen = false }
     fun closeMerge() { mergeOpen = false }
 
     /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
@@ -309,7 +312,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Split page, starting with the file in the tab being shown (if any). */
     fun openSplit() {
-        settingsOpen = false; mergeOpen = false; splitOpen = true; splitDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = true; splitDone = null
         val f = active?.file
         if (f != null && splitSource?.file != f) setSplitSource(f)
     }
@@ -356,6 +359,84 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         background("Splitting ${s.file.name} into ${plan.pieces.size} files", wait, onError = { message = Message("Could not split", it.message ?: "Unknown problem", true) }) {
             val made = tools.split(s.file, plan.pieces, names, folder)
             splitDone = SplitDone(folder, made.size); message = null
+        }
+    }
+
+    // ---- Organise pages (F037, F038, F040) ----
+    /** The Organise page (a grid of every page) covers the reader while true. */
+    var organiseOpen by mutableStateOf(false)
+    /** Set by the Home card when no file is open yet: the Organise page opens as soon as the chosen file is open. */
+    var organiseAfterOpen = false
+    val selection: Set<Int> get() = active?.let { t -> val n = t.doc.view.pageCount; t.selection.filter { it in 0 until n }.toSet() } ?: emptySet()
+
+    /** Opens the Organise page for the shown file; with no file open, [organiseAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openOrganise(): Boolean {
+        if (active == null) { organiseAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = true
+        return true
+    }
+    fun closeOrganise() { organiseOpen = false; organiseAfterOpen = false }
+
+    /** Click = just that page; Ctrl-click = add or remove it; Shift-click = everything from the last clicked page. */
+    fun selectPage(i: Int, ctrl: Boolean = false, shift: Boolean = false) {
+        val t = active ?: return
+        if (i !in 0 until t.doc.view.pageCount) return
+        t.selection = when {
+            shift -> (minOf(t.selectAnchor, i)..maxOf(t.selectAnchor, i)).toSet().let { if (ctrl) t.selection + it else it }
+            ctrl -> if (i in t.selection) t.selection - i else t.selection + i
+            else -> setOf(i)
+        }
+        if (!shift) t.selectAnchor = i
+    }
+    fun selectAllPages() { val t = active ?: return; t.selection = (0 until t.doc.view.pageCount).toSet() }
+    fun clearSelection() { active?.selection = emptySet() }
+
+    private fun arrange(what: String, label: String, plan: leaf.pdf.ArrangePlan?, tooFew: String? = null) {
+        if (plan == null) { message = Message("Could not $what", tooFew ?: "That would leave no pages.", false); return }
+        guarded(what, label) { t ->
+            t.doc.arrange(plan.specs)
+            t.selection = plan.selectAfter
+            t.currentPage = t.currentPage.coerceAtMost(t.doc.view.pageCount - 1)
+        }
+    }
+    private fun pageCountNow() = doc?.view?.pageCount ?: 0
+    fun turnSelection(degrees: Int) { val s = selection; if (s.isNotEmpty()) arrange("turn the pages", "Turning ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.rotate(pageCountNow(), s, degrees)) }
+    fun deleteSelection() {
+        val s = selection; if (s.isEmpty()) return
+        arrange("delete the pages", "Deleting ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.delete(pageCountNow(), s), "A PDF needs at least one page, so not every page can be deleted. Keep one, or close the file instead.")
+    }
+    fun duplicateSelection() { val s = selection; if (s.isNotEmpty()) arrange("copy the pages", "Copying ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.duplicate(pageCountNow(), s)) }
+    fun nudgeSelection(step: Int) { val s = selection; if (s.isNotEmpty()) arrange("move the pages", "Moving pages", leaf.pdf.Arrange.nudge(pageCountNow(), s, step)) }
+    /** Moves the selected pages so they sit just before page [before] (the page count puts them last). Used by dragging. */
+    fun moveSelectionBefore(before: Int) { val s = selection; if (s.isNotEmpty()) arrange("move the pages", "Moving pages", leaf.pdf.Arrange.move(pageCountNow(), s, before)) }
+    fun reversePages() { if (pageCountNow() > 1) arrange("reverse the pages", "Reversing the page order", leaf.pdf.Arrange.reverse(pageCountNow())) }
+    /** A blank page after the last selected page, or at the end when nothing is selected. */
+    fun insertBlank() { val n = pageCountNow(); if (n > 0) arrange("add a blank page", "Adding a blank page", leaf.pdf.Arrange.blankAfter(n, selection.maxOrNull() ?: (n - 1))) }
+
+    /** Saves the selected pages as a new PDF (the open file is not changed). */
+    fun extractSelection(target: File, wait: Boolean = false) {
+        val t = active ?: return
+        val pages = t.selection.sorted(); if (pages.isEmpty()) return
+        background("Saving ${pages.size} page${if (pages.size == 1) "" else "s"}", wait, onError = { message = Message("Could not save the pages", it.message ?: "Unknown problem", true) }) {
+            t.doc.extractPages(pages, target)
+            message = Message("Saved ${pages.size} page${if (pages.size == 1) "" else "s"}", "They are in ${target.name}. This file was not changed.", false)
+        }
+    }
+
+    /** Adds every page of another PDF after the last selected page (or at the end). */
+    fun insertFromFile(file: File, wait: Boolean = false) {
+        val t = active ?: return
+        if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so its pages were not added.", false); return }
+        if (sameFile(t.file, file)) { message = Message("That is this file", "Choose a different PDF to take pages from.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        val at = (t.selection.maxOrNull() ?: (t.doc.view.pageCount - 1)) + 1
+        background("Adding pages from ${file.name}", wait, onError = { message = Message("Could not add the pages", "${file.name} is damaged or protected by a password. (${it.message ?: "no detail"})", true) }) {
+            val before = t.doc.revision
+            val count = tools.pageCount(file)
+            t.doc.insertPagesFrom(file, (0 until count).toList(), at)
+            if (t.doc.revision != before) { t.cache.clear(); t.linkCache.clear() }
+            t.selection = (at until at + count).toSet(); message = null; t.refresh()
+            if (t.doc.revision != before) researchAfterEdit(t)
         }
     }
 

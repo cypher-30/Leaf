@@ -1,0 +1,103 @@
+import leaf.app.AppState
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** The Organise page's behaviour: choosing pages, each action's effect on the pages and on what stays chosen, saving and adding pages. */
+class OrganiseUiTest {
+    private val report = File("../testdata/leaf-test-1-report.pdf") // 11 pages
+    private val form = File("../testdata/leaf-test-2-form.pdf") // 2 pages
+    private fun idle(s: AppState) { val end = System.nanoTime() + 30_000_000_000L; while (s.busy != null && System.nanoTime() < end) Thread.sleep(5) }
+    private fun ready() = AppState().also { it.open(report, wait = true); it.openOrganise() }
+    private fun texts(s: AppState) = (0 until s.doc!!.view.pageCount).map { s.doc!!.view.text(it).trim() }
+    private fun done(s: AppState) = s.tabs.toList().forEach { it.close() }
+
+    @Test fun clickCtrlAndShiftChoosePages() {
+        val s = ready()
+        s.selectPage(2); assertEquals(setOf(2), s.selection)
+        s.selectPage(4, ctrl = true); assertEquals(setOf(2, 4), s.selection)
+        s.selectPage(2, ctrl = true); assertEquals(setOf(4), s.selection, "ctrl-click again lets go")
+        s.selectPage(6); s.selectPage(9, shift = true); assertEquals(setOf(6, 7, 8, 9), s.selection)
+        s.selectPage(1, shift = true); assertEquals(setOf(1, 2, 3, 4, 5, 6), s.selection, "the range runs from the last plain click")
+        s.selectAllPages(); assertEquals(11, s.selection.size); s.clearSelection(); assertTrue(s.selection.isEmpty())
+        s.selectPage(50); assertTrue(s.selection.isEmpty(), "a page that does not exist is ignored")
+        done(s)
+    }
+
+    @Test fun deleteRemovesTheChosenPagesAndKeepsAtLeastOne() {
+        val s = ready(); val orig = texts(s)
+        s.selectPage(0); s.selectPage(2, ctrl = true); s.deleteSelection(); idle(s)
+        assertEquals(9, s.doc!!.view.pageCount); assertEquals(orig[1], texts(s)[0]); assertTrue(s.selection.isEmpty())
+        s.selectAllPages(); s.deleteSelection(); idle(s)
+        assertEquals(9, s.doc!!.view.pageCount, "not every page can go"); assertTrue(s.message!!.body.contains("at least one page"))
+        s.undo(); idle(s); assertEquals(11, s.doc!!.view.pageCount)
+        done(s)
+    }
+
+    @Test fun copyTurnAndTheCopiesStayChosen() {
+        val s = ready(); val orig = texts(s)
+        s.selectPage(1); s.duplicateSelection(); idle(s)
+        assertEquals(12, s.doc!!.view.pageCount); assertEquals(orig[1], texts(s)[2]); assertEquals(setOf(2), s.selection)
+        s.turnSelection(90); idle(s); assertEquals(setOf(2), s.selection); assertTrue(s.doc!!.view.pageSize(2).widthPt > s.doc!!.view.pageSize(1).widthPt, "the copy is now turned, the original is not")
+        done(s)
+    }
+
+    @Test fun movingByDragAndByButtonsKeepsThePagesChosen() {
+        val s = ready(); val orig = texts(s)
+        s.selectPage(0); s.moveSelectionBefore(4); idle(s)
+        assertEquals(orig[0], texts(s)[3]); assertEquals(setOf(3), s.selection)
+        s.nudgeSelection(-1); idle(s); assertEquals(orig[0], texts(s)[2]); assertEquals(setOf(2), s.selection)
+        s.nudgeSelection(1); idle(s); s.nudgeSelection(1); idle(s); assertEquals(setOf(4), s.selection)
+        repeat(4) { s.undo(); idle(s) }; assertEquals(orig, texts(s)); assertFalse(s.doc!!.dirty)
+        done(s)
+    }
+
+    @Test fun reverseAndBlankPage() {
+        val s = ready(); val orig = texts(s)
+        s.reversePages(); idle(s); assertEquals(orig.reversed(), texts(s))
+        s.undo(); idle(s)
+        s.selectPage(4); s.insertBlank(); idle(s)
+        assertEquals(12, s.doc!!.view.pageCount); assertEquals("", texts(s)[5]); assertEquals(setOf(5), s.selection)
+        done(s)
+    }
+
+    @Test fun savingTheChosenPagesAsANewFileLeavesThisOneAlone() {
+        val s = ready(); s.selectPage(1); s.selectPage(2, ctrl = true)
+        val out = File.createTempFile("pages", ".pdf").also { it.delete(); it.deleteOnExit() }
+        s.extractSelection(out, wait = true)
+        assertTrue(out.isFile); assertEquals(2, leaf.pdf.jvm.PdfBoxTools.pageCount(out)); assertFalse(s.doc!!.dirty); assertEquals("Saved 2 pages", s.message?.title)
+        done(s)
+    }
+
+    @Test fun addingPagesFromAnotherFileGoesAfterTheLastChosenPage() {
+        val s = ready(); s.selectPage(3)
+        s.insertFromFile(form, wait = true)
+        assertEquals(13, s.doc!!.view.pageCount); assertEquals(setOf(4, 5), s.selection)
+        s.insertFromFile(report, wait = true); assertEquals("That is this file", s.message?.title); assertEquals(13, s.doc!!.view.pageCount)
+        s.insertFromFile(File("x.txt"), wait = true); assertEquals("That is not a PDF", s.message?.title)
+        done(s)
+    }
+
+    @Test fun homeCardWithNoFileAsksForOneThenOpensOrganise() {
+        val s = AppState(); assertFalse(s.openOrganise())
+        s.open(report, wait = true); assertTrue(s.organiseOpen, "it opens as soon as the file is open")
+        done(s)
+    }
+
+    @Test fun leavingTheFileLeavesOrganiseAndEachTabKeepsItsOwnChoice() {
+        val s = ready(); s.selectPage(2); s.open(form, wait = true); assertFalse(s.organiseOpen)
+        assertTrue(s.selection.isEmpty()); s.show(s.tabs[0]); assertEquals(setOf(2), s.selection)
+        s.openOrganise(); s.showHome(); assertFalse(s.organiseOpen)
+        done(s)
+    }
+
+    @Test fun organiseEditsMakeTheFileUnsavedAndSavingWritesThem() {
+        val f = File.createTempFile("org", ".pdf").also { report.copyTo(it, overwrite = true); it.deleteOnExit() }
+        val s = AppState(); s.open(f, wait = true); s.openOrganise(); s.selectPage(0); s.deleteSelection(); idle(s)
+        assertTrue(s.doc!!.dirty); s.save(); idle(s); assertFalse(s.doc!!.dirty); assertEquals(10, leaf.pdf.jvm.PdfBoxTools.pageCount(f))
+        done(s)
+    }
+}

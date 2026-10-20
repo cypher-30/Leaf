@@ -247,6 +247,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafIconButton(LeafIcons.Redo, "Redo (Ctrl+Y)", { state.redo() }, enabled = doc.canRedo && idle)
             Spacer(Modifier.width(LeafSpace.s4.dp))
             LeafIconButton(LeafIcons.RotateRight, "Turn this page right", { state.rotate() }, enabled = idle)
+            LeafIconButton(LeafIcons.GridView, "Organise pages: move, copy, delete and add pages", { state.openOrganise() })
             LeafIconButton(LeafIcons.Delete, "Delete this page", { state.deletePage() }, enabled = doc.view.pageCount > 1 && idle)
             Spacer(Modifier.width(LeafSpace.s4.dp))
             LeafIconButton(LeafIcons.ZoomOut, "Zoom out (Ctrl+scroll)", { state.zoom = (state.zoom / 1.2f).coerceAtLeast(0.25f) })

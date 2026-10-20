@@ -28,6 +28,11 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var scrollIndex = 0
     var scrollOffset = 0
 
+    /** Pages chosen on the Organise page (zero-based). */
+    var selection by mutableStateOf<Set<Int>>(emptySet())
+    /** The page a Shift-click range starts from. */
+    var selectAnchor = 0
+
     val name: String get() = doc.sourceName
 
     val cache = PageCache(128L * 1024 * 1024)

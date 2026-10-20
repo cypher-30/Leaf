@@ -52,6 +52,12 @@ interface PdfDocument : AutoCloseable {
     fun rotatePage(index: Int, degrees: Int)
     fun deletePage(index: Int)
     fun movePage(from: Int, to: Int)
+    /** Replaces the page list with [specs] in one undoable step: reorder, delete, duplicate, turn and new blank pages are all this. */
+    fun arrange(specs: List<PageSpec>)
+    /** Writes just [pages] (zero-based, document order) of the open version, including unsaved edits, to a new file. */
+    fun extractPages(pages: List<Int>, target: java.io.File)
+    /** Adds [pages] (zero-based) of another PDF so they start at page index [at] (the count puts them last). One undoable step. */
+    fun insertPagesFrom(source: java.io.File, pages: List<Int>, at: Int)
     fun undo()
     fun redo()
     fun save()
@@ -197,4 +203,66 @@ fun splitNames(original: String, pieces: List<List<Int>>, useName: Boolean, useN
     // Two files must never get the same name (a later one would replace an earlier one).
     val seen = HashMap<String, Int>()
     return names.map { n -> val k = n.lowercase(); val c = (seen[k] ?: 0) + 1; seen[k] = c; if (c == 1) n else "$n-$c" }
+}
+
+// ---- Organise pages ----
+
+/**
+ * One page of the new page list. [source] is a zero-based page of the current document, or null for a new blank page
+ * (sized like page [like]). [turn] is extra clockwise degrees (a multiple of 90) added to the page's own turn.
+ */
+class PageSpec(val source: Int?, val turn: Int = 0, val like: Int = 0)
+
+/** The new page list and which pages (zero-based, in the new list) should be selected afterwards. */
+class ArrangePlan(val specs: List<PageSpec>, val selectAfter: Set<Int>)
+
+object Arrange {
+    private fun keep(n: Int) = (0 until n).map { PageSpec(it) }
+
+    fun rotate(n: Int, sel: Set<Int>, degrees: Int): ArrangePlan =
+        ArrangePlan((0 until n).map { PageSpec(it, if (it in sel) degrees else 0) }, sel)
+
+    /** Null when that would remove every page (a PDF needs at least one). */
+    fun delete(n: Int, sel: Set<Int>): ArrangePlan? {
+        val left = (0 until n).filter { it !in sel }
+        if (left.isEmpty()) return null
+        return ArrangePlan(left.map { PageSpec(it) }, emptySet())
+    }
+
+    /** Each selected page gets a copy right after it; the copies are selected afterwards. */
+    fun duplicate(n: Int, sel: Set<Int>): ArrangePlan {
+        val specs = ArrayList<PageSpec>(); val after = sortedSetOf<Int>()
+        for (i in 0 until n) { specs += PageSpec(i); if (i in sel) { after += specs.size; specs += PageSpec(i) } }
+        return ArrangePlan(specs, after)
+    }
+
+    /** Moves the selected pages, keeping their order, so they sit just before page [before] of the original list ([n] = at the end). */
+    fun move(n: Int, sel: Set<Int>, before: Int): ArrangePlan {
+        val moving = sel.sorted()
+        val rest = (0 until n).filter { it !in sel }
+        val at = rest.count { it < before }
+        val order = rest.take(at) + moving + rest.drop(at)
+        return ArrangePlan(order.map { PageSpec(it) }, (at until at + moving.size).toSet())
+    }
+
+    /** One step earlier (-1) or later (+1) for the selection as a block; pages already at the edge stay. */
+    fun nudge(n: Int, sel: Set<Int>, step: Int): ArrangePlan {
+        val order = (0 until n).toMutableList()
+        val idx = if (step < 0) order.indices else order.indices.reversed()
+        for (i in idx) {
+            if (order[i] !in sel) continue
+            val j = i + step
+            if (j in order.indices && order[j] !in sel) { val t = order[i]; order[i] = order[j]; order[j] = t }
+        }
+        return ArrangePlan(order.map { PageSpec(it) }, order.withIndex().filter { it.value in sel }.map { it.index }.toSet())
+    }
+
+    fun reverse(n: Int): ArrangePlan = ArrangePlan((n - 1 downTo 0).map { PageSpec(it) }, emptySet())
+
+    /** A blank page after page [after] (-1 puts it first), the same size as the page before it (or the first page). */
+    fun blankAfter(n: Int, after: Int): ArrangePlan {
+        val specs = keep(n).toMutableList()
+        specs.add(after + 1, PageSpec(null, 0, like = after.coerceAtLeast(0).coerceAtMost(n - 1)))
+        return ArrangePlan(specs, setOf(after + 1))
+    }
 }
