@@ -1,0 +1,78 @@
+package leaf.app
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import leaf.pdf.PageLink
+import leaf.pdf.PdfDocument
+import java.io.File
+
+/**
+ * Everything that belongs to one open file: the document, where you were in it, its zoom, its page pictures, its Find results.
+ * Switching tabs just changes which one the window shows; nothing is shared between tabs except the one background worker
+ * (one edit or save at a time across the whole app) and PDFium's single thread.
+ */
+class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Float) {
+    /** Mirrors doc.revision; reading it in composables makes them refresh after an edit, undo or redo. */
+    var revision by mutableStateOf(0)
+    var zoom by mutableStateOf(startZoom)
+    var currentPage by mutableStateOf(0)
+    var scrollRequest by mutableStateOf<Int?>(0)
+    /** With a scroll request: how far down the page (0..1) to bring into view, so a search hit is visible and not just its page. */
+    var scrollFraction by mutableStateOf(0f)
+    /** Where the page list was scrolled to when this tab was left, so coming back puts you in the same place. */
+    var scrollIndex = 0
+    var scrollOffset = 0
+
+    val name: String get() = doc.sourceName
+
+    val cache = PageCache(128L * 1024 * 1024)
+    /** Links per "revision:page", loaded off the UI thread by the link layer; cleared with [cache]. */
+    val linkCache = java.util.concurrent.ConcurrentHashMap<String, List<PageLink>>()
+
+    private val scope = CoroutineScope(SupervisorJob())
+
+    /**
+     * Renders pages for this tab's reader and thumbnails, most important first (see [RenderQueue]). A request belongs to the
+     * document version in its key ("revision:page:width"); one for an older version than the current one is skipped.
+     */
+    val renderQueue = RenderQueue<ImageBitmap>(
+        scope,
+        cached = { cache.get(it) },
+        work = { key, index, widthPx ->
+            if (key.substringBefore(':').toIntOrNull() != doc.revision) null
+            else doc.view.render(index, widthPx).toImageBitmap().also { cache.put(key, it) }
+        },
+    )
+
+    // ---- Find in this document (F005), one set of results per tab ----
+    var searchOpen by mutableStateOf(false)
+    var query by mutableStateOf("")
+    var hits by mutableStateOf<List<AppState.Hit>>(emptyList())
+    /** Hits grouped by page, with each hit's position in [hits], for the highlight layer. */
+    var hitsByPage by mutableStateOf<Map<Int, List<Pair<Int, leaf.pdf.TextMatch>>>>(emptyMap())
+    var currentHit by mutableStateOf(-1)
+    var searching by mutableStateOf(false)
+    /** A plain sentence about the result ("No matches", "This PDF has no text...") or null. */
+    var searchNote by mutableStateOf<String?>(null)
+    /** Counts up each time the search box should grab the keyboard (Ctrl+F). */
+    var searchFocusTick by mutableStateOf(0)
+    val searchToken = java.util.concurrent.atomic.AtomicInteger()
+
+    fun refresh() { revision = doc.revision }
+
+    /** Lets go of this tab's pictures (used when another tab is shown, so many open files do not add up in memory). */
+    fun releaseMemory() { cache.clear() }
+
+    /** Stops background work for this tab and closes the document. */
+    fun close() {
+        searchToken.incrementAndGet()
+        scope.cancel()
+        cache.clear(); linkCache.clear()
+        doc.close()
+    }
+}

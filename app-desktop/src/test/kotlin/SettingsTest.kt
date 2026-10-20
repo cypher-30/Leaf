@@ -42,8 +42,9 @@ class SettingsTest {
         val s = AppState(settings = SettingsStore(dir()))
         s.defaultZoom = 1.25f
         s.open(report, wait = true); assertEquals(1.25f, s.zoom)
-        s.zoom = 2f; s.open(report, wait = true); assertEquals(1.25f, s.zoom, "a new file starts at the default again")
-        s.doc!!.close()
+        s.zoom = 2f; s.open(File("../testdata/leaf-test-2-form.pdf"), wait = true); assertEquals(1.25f, s.zoom, "a new file starts at the default again")
+        s.show(s.tabs[0]); assertEquals(2f, s.zoom, "and the first file kept its own zoom")
+        s.tabs.toList().forEach { it.close() }
     }
 
     @Test fun withoutAStoreNothingIsWritten() {

@@ -76,13 +76,14 @@ class AppStateSearchTest {
         s.doc!!.close()
     }
 
-    @Test fun openingAnotherFileResetsTheSearch() {
+    @Test fun eachTabKeepsItsOwnSearch() {
         val s = AppState(); s.open(report, wait = true)
         s.openSearch(); s.typeQuery("bee"); until("hits") { s.hits.isNotEmpty() }; finished(s)
-        s.deletePage(); waitIdle(s); s.undo(); waitIdle(s)
-        s.open(form); until("open") { s.doc?.sourceName == "leaf-test-2-form.pdf" || s.askDiscard != null }
-        if (s.askDiscard != null) { s.askDiscard!!.invoke(); until("open") { s.doc?.sourceName == "leaf-test-2-form.pdf" } }
-        assertFalse(s.searchOpen); assertEquals("", s.query); assertEquals(0, s.hits.size)
-        s.doc!!.close()
+        val n = s.hits.size
+        s.open(form); until("open") { s.doc?.sourceName == "leaf-test-2-form.pdf" }
+        assertFalse(s.searchOpen); assertEquals("", s.query); assertEquals(0, s.hits.size, "the new tab starts with no search")
+        s.show(s.tabs[0])
+        assertTrue(s.searchOpen); assertEquals("bee", s.query); assertEquals(n, s.hits.size, "the first tab still has its results")
+        s.tabs.toList().forEach { it.close() }
     }
 }

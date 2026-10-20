@@ -13,6 +13,13 @@ fun main(args: Array<String>) {
     val pdf = File(args[1])
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
         val state = AppState().also { it.open(pdf, wait = true); it.themeChoice = choice }
+        // LEAF_SHOT_TABS=1: open the other two test files in tabs too, give the first one an unsaved change, and show the first.
+        if (System.getenv("LEAF_SHOT_TABS") != null) {
+            val data = pdf.parentFile
+            state.rotate(); while (state.busy != null) Thread.sleep(10)
+            state.open(File(data, "leaf-test-2-form.pdf"), wait = true); state.open(File(data, "leaf-test-3-scan.pdf"), wait = true)
+            state.show(state.tabs[0])
+        }
         if (args.size > 2) state.goToPage(args[2].toInt())
         // LEAF_SHOT_FIND=word: open the find panel, search, and wait for the scan to finish before capturing.
         System.getenv("LEAF_SHOT_FIND")?.let { q ->
@@ -23,7 +30,10 @@ fun main(args: Array<String>) {
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) {
-                Reader(state, onHome = {}, onOpen = {}, onSaveCopy = {})
+                androidx.compose.foundation.layout.Column {
+                    if (state.tabs.size > 1) TabStrip(state, onOpen = {})
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { Reader(state, onHome = {}, onOpen = {}, onSaveCopy = {}) }
+                }
                 // LEAF_SHOT_PALETTE=words: draw the Ctrl+K window over the reader with those words already typed (use "-" for none).
                 System.getenv("LEAF_SHOT_PALETTE")?.let { q -> CommandPalette(state, paletteCommands(state, {}, {}), initialQuery = if (q == "-") "" else q) }
             }

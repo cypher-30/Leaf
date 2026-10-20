@@ -63,28 +63,31 @@ class AppStateBackgroundTest {
         s.doc!!.close(); bad.delete()
     }
 
-    @Test fun openingAnotherFileReplacesAndClosesTheOldOne() {
+    @Test fun openingAnotherFileGoesInANewTabAndKeepsTheOldOne() {
         val s = AppState()
         s.open(report, wait = true)
         val old = s.doc!!
         s.open(form); waitIdle(s)
         assertEquals("leaf-test-2-form.pdf", s.doc!!.sourceName)
-        assertEquals(0, s.revision)
-        assertFailsWith<Exception> { old.view.render(0, 100) } // the old document was closed
-        s.doc!!.close()
+        assertEquals(2, s.tabs.size)
+        assertEquals(100, old.view.render(0, 100).width, "the first file is still open and works")
+        s.open(report); assertEquals(2, s.tabs.size, "the same file is never opened twice"); assertEquals("leaf-test-1-report.pdf", s.doc!!.sourceName)
+        s.tabs.toList().forEach { it.close() }
     }
 
-    @Test fun unsavedEditsStillAskBeforeAnotherFileIsOpened() {
+    @Test fun unsavedEditsAreSafeWhenAnotherFileOpensAndAskingHappensOnClose() {
         val s = AppState()
         s.open(report, wait = true)
         s.rotate(); waitIdle(s)
-        s.open(form)
-        assertNotNull(s.askDiscard, "the discard prompt is raised instead of opening")
-        assertNull(s.busy)
-        assertEquals("leaf-test-1-report.pdf", s.doc!!.sourceName)
-        s.askDiscard!!.invoke(); waitIdle(s)
-        assertEquals("leaf-test-2-form.pdf", s.doc!!.sourceName)
-        s.doc!!.close()
+        s.open(form); waitIdle(s)
+        assertNull(s.askDiscard, "opening in a new tab loses nothing, so there is nothing to ask")
+        assertTrue(s.tabs[0].doc.dirty); assertEquals(2, s.tabs.size)
+        s.closeTab(s.tabs[0])
+        assertNotNull(s.askDiscard, "closing the tab with changes asks first")
+        assertEquals(2, s.tabs.size)
+        s.askDiscard!!.invoke(); s.askDiscard = null
+        assertEquals(1, s.tabs.size); assertEquals("leaf-test-2-form.pdf", s.doc!!.sourceName)
+        s.tabs.toList().forEach { it.close() }
     }
 
     /** Closing the window while a save or edit runs must not cut it off: the app exits once the work has finished. */
@@ -139,11 +142,11 @@ class DropTest {
         s.message = null; s.openDropped(listOf(txt.parentFile)); assertEquals("That is not a PDF", s.message?.title)
         assertNull(s.doc); txt.delete()
     }
-    @Test fun aDropOverUnsavedEditsAsksFirst() {
+    @Test fun aDropOverUnsavedEditsOpensANewTabAndLosesNothing() {
         val s = AppState(); s.open(report, wait = true); s.rotate(); waitIdle(s)
-        s.openDropped(listOf(form))
-        assertNotNull(s.askDiscard); assertEquals("leaf-test-1-report.pdf", s.doc!!.sourceName)
-        s.doc!!.close()
+        s.openDropped(listOf(form)); waitIdle(s)
+        assertNull(s.askDiscard); assertEquals(2, s.tabs.size); assertTrue(s.tabs[0].doc.dirty)
+        s.tabs.toList().forEach { it.close() }
     }
     @Test fun aDropWhileBusyTellsTheUser() {
         val big = File("../spikes/testdata/scan120-small.pdf") // a rotate here takes long enough to still be running; skipped where the file is missing
@@ -153,7 +156,8 @@ class DropTest {
         s.openDropped(listOf(form))
         assertEquals("Leaf is busy", s.message?.title)
         waitIdle(s)
-        assertEquals("scan120-small.pdf", s.doc!!.sourceName, "the drop did not replace the document")
+        assertEquals("scan120-small.pdf", s.doc!!.sourceName, "the drop did not open anything")
+        assertEquals(1, s.tabs.size)
         s.doc!!.close()
     }
 }

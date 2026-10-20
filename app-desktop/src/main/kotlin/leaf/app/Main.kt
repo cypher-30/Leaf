@@ -129,7 +129,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
     Window(
         onCloseRequest = {
             if (state.busy != null) state.runWhenIdle { exitApplication() } // let the running save or edit finish first
-            else if (state.doc?.dirty == true) state.askDiscard = { exitApplication() } else exitApplication()
+            else if (state.anyDirty) state.askDiscard = { exitApplication() } else exitApplication()
         },
         title = state.doc?.let { "${if (it.dirty) "* " else ""}${it.sourceName} - Leaf" } ?: "Leaf",
         icon = BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)),
@@ -138,6 +138,8 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.settingsOpen) { state.settingsOpen = false; true }
             else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }
+                Key.W -> { state.closeActiveTab(); true }
+                Key.Tab -> { state.cycleTab(if (e.isShiftPressed) -1 else 1); true }
                 Key.O -> { pickFile(frameRef[0]!!, "Open a PDF", false)?.let { state.open(it) }; true }
                 Key.S -> {
                     if (e.isShiftPressed) { saveCopyDialog(frameRef[0]!!, state) } else state.save(); true
@@ -178,15 +180,23 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     target = dropTarget,
                 ),
             ) {
-                if (state.doc == null) {
-                    Home(state) { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }
-                } else {
-                    Reader(state, onHome = { state.closeDoc() }, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
+                Column(Modifier.fillMaxSize()) {
+                    if (state.tabs.isNotEmpty()) TabStrip(state, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } })
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (state.doc == null) {
+                            Home(state) { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }
+                        } else {
+                            // key: switching tabs starts the reader afresh, so nothing remembered by the previous tab (picture, scroll) leaks into this one.
+                            androidx.compose.runtime.key(state.activeId) {
+                                Reader(state, onHome = { state.showHome() }, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
+                            }
+                        }
+                    }
                 }
                 if (!splashDone && state.doc == null) Splash(state.reduceMotion) { splashDone = true; state.noteSplashDone() }
                 if (state.settingsOpen) SettingsScreen(state, onShowFolder = { state.dataFolder?.let { f -> runCatching { f.mkdirs(); java.awt.Desktop.getDesktop().open(f) } } })
                 if (state.paletteOpen) {
-                    val commands = remember(state.doc, state.revision, state.busy, state.recentList, state.themeChoice, state.reduceMotion, state.paletteOpen) {
+                    val commands = remember(state.doc, state.revision, state.busy, state.recentList, state.themeChoice, state.reduceMotion, state.paletteOpen, state.tabs.toList(), state.activeId) {
                         paletteCommands(state, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
                     }
                     CommandPalette(state, commands)

@@ -50,8 +50,18 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
             listOf("smaller", "shrink", "reduce")) { state.zoom = (state.zoom / 1.2f).coerceAtLeast(0.25f) }
         out += PaletteCommand("fit", "Fit page to width", "Make the page exactly as wide as the window.", LeafIcons.ZoomIn, "Actions", null,
             listOf("reset", "zoom", "100")) { state.zoom = 1f }
-        out += PaletteCommand("home", "Back to Home", "Close this file and go to the Home screen.", LeafIcons.ArrowBack, "Actions", null,
-            listOf("close", "start", "main"), idle, busyNote) { state.closeDoc() }
+        out += PaletteCommand("home", "Back to Home", "Go to the Home screen. Your files stay open in their tabs.", LeafIcons.ArrowBack, "Actions", null,
+            listOf("start", "main", "tasks")) { state.showHome() }
+        out += PaletteCommand("closetab", "Close this tab", "Close this file. If it has unsaved changes Leaf asks first.", LeafIcons.Close, "Actions", "Ctrl+W",
+            listOf("close", "file", "shut", "quit"), idle, busyNote) { state.closeActiveTab() }
+    }
+    if (state.tabs.size > 1) {
+        out += PaletteCommand("nexttab", "Next tab", "Show the next open file.", LeafIcons.ChevronRight, "Open files", "Ctrl+Tab", listOf("switch", "forward")) { state.cycleTab(1) }
+        out += PaletteCommand("prevtab", "Previous tab", "Show the previous open file.", LeafIcons.ArrowBack, "Open files", "Ctrl+Shift+Tab", listOf("switch", "back")) { state.cycleTab(-1) }
+    }
+    for (t in state.tabs.filter { it.id != state.activeId }) {
+        out += PaletteCommand("tab-${t.id}", "Switch to ${t.name}", if (t.doc.dirty) "Has changes that are not saved." else "Show this open file.", LeafIcons.PictureAsPdf, "Open files", null,
+            listOf("tab", "open", "show")) { state.show(t) }
     }
     for (t in ThemeChoice.entries) {
         val (title, desc, syn) = when (t) {

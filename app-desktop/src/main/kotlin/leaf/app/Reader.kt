@@ -218,7 +218,10 @@ fun ContentsPanel(state: AppState, modifier: Modifier = Modifier) {
 fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
     val c = Leaf.colors
     val doc = state.doc ?: return
-    val listState = rememberLazyListState()
+    val docTab = state.active ?: return
+    // Each tab remembers where its page list was scrolled to, so coming back puts you in the same place.
+    val listState = rememberLazyListState(docTab.scrollIndex, docTab.scrollOffset)
+    LaunchedEffect(listState) { snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { (i, o) -> docTab.scrollIndex = i; docTab.scrollOffset = o } }
     var tab by remember { mutableStateOf(0) }
     // The file name is also in the window title, so it only shows when there is plenty of room.
     val widthDp = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density
