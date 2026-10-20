@@ -13,6 +13,7 @@ The user's own Windows PDF editor (Kotlin + Compose Desktop) replacing PDFgear 2
 - Android work (later): the user's global rules apply (transparent status/nav bars, `enableEdgeToEdge` with `SystemBarStyle.auto`, System/Light/Dark setting, light and dark screenshots with no grey band).
 
 ## Testing hand-off (user rule, 2026-10-20)
+- **Before packaging or launching, run `tasklist //FI "IMAGENAME eq Leaf.exe"`.** A running Leaf is the user's own session: ask them to close it; never stop Leaf by name (it did close their session once, 2026-10-20). Launch checks only when none is running, with a scratch `LEAF_DATA_DIR`, stopping only what you started.
 - Every time you ask the user to test, first run `:app-desktop:createDistributable` so the desktop shortcut `Leaf.lnk` (it points at `app-desktop\build\compose\binaries\main\app\Leaf\Leaf.exe`) opens the NEW build, then launch the exe once yourself to confirm a window appears. Tell the user to open Leaf from that shortcut.
 - The Leaf logo (`replica/design/assets/leaf-icon-32-48.svg`, rendered to `app-desktop/icons/leaf.ico` and `src/main/resources/leaf-icon.png`) is the app and window icon for now; Claude Design supplies the final one later.
 
@@ -23,8 +24,9 @@ The user's own Windows PDF editor (Kotlin + Compose Desktop) replacing PDFgear 2
 
 ## Build and run
 - Versions: Kotlin 2.3.20, Compose Multiplatform 1.12.2, Gradle 9.7.1, JDK 17. Open the repo root in Android Studio and run `:app-desktop:run`, or use the Gradle path in `HANDOFF.md` from a terminal.
-- Tests: `:pdf-engine-jvm:test`. Screenshots: `:app-desktop:catalogueShots`, `:app-desktop:readerShots -Ppdf=<file>`. Standalone exe: `:app-desktop:createDistributable` (desktop shortcut `Leaf.lnk` points at it).
+- Tests: `:pdf-engine-jvm:test` and `:app-desktop:test`. Screenshots: `:app-desktop:catalogueShots`, `readerShots -Ppdf=<file>`, `homeShots`, `splashShots`, `settingsShots`, `mergeShots`, `splitShots`, `organiseShots`. Real-window checks: `openFlowCheck`, `scrollCheck`, `freezeCheck`. Standalone exe: `:app-desktop:createDistributable` (desktop shortcut `Leaf.lnk` points at it).
 - The network drops large downloads; use `--offline` when cached. Material 3 and the Material icon sets are not cached, so icons are path strings in `LeafIcons.kt`.
+- Do not send keystrokes or screen captures to the user's live desktop; only offscreen renders and reading window titles. Real mouse and keyboard behaviour is verified by the user, so say so in every report.
 - Windows/Git Bash quirks: heredocs with apostrophes break; write files with the editor tool; Python escapes mangle backslash paths (put scripts in files, use raw strings); pass `encoding='utf-8'`.
 
 ## Performance thresholds (agreed; measure before claiming)

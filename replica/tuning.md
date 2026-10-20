@@ -51,3 +51,10 @@ Cold start 1.8-2.2 s; 300 pages 310 MB; 409 MB scan 1.6 GB working set; scan ren
 3. Startup is close to the limit (about 2.0 s of 2.5 s): preload PDFium during a splash before adding more work to launch.
 4. Make a 1 GB / 840-page test file (generator in `spikes`) before claiming the scan thresholds, and re-measure everything above.
 5. Files over 2 GB cannot be mapped as one buffer; Leaf says so plainly instead of crashing. Windows also will not let another program replace or delete a PDF while Leaf has it open (normal for viewers).
+
+## Tools: merge, split, organise (2026-10-20/21)
+JVM test runs on this laptop, warm JVM, daemon not stopped (indicative, not the packaged exe):
+- Merge 2 x 100 pages of `text300.pdf`: 35-53 ms. Merge 2 x 100 scanned pages of `scan120-small.pdf` (45 MB): 321 ms, 79 MB result. Threshold (under 5 s) met with a wide margin.
+- Split `scan120-small.pdf` into 120 one-page files: 1.1 s (each piece reloads the source and saves only its page).
+- Organise: reverse of 120 scanned pages 155 ms (one new file plus an undo snapshot).
+Not measured: any of these on the 409 MB scan, in the packaged exe, or with several big files open in tabs. Merge/split are not on the UI thread (busy label), so a slow run shows as "Merging/Splitting ..." and does not freeze the window; confirm that in the real window.
