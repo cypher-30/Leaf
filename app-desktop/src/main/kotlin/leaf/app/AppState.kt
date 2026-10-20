@@ -96,14 +96,51 @@ class AppState {
         File(out).appendText("first page shown: ${since(own)} ms after JVM process start, ${since(own.parent().orElse(null))} ms after launcher start\n")
     }
 
-    fun open(file: File) {
+    /**
+     * What Leaf is doing in the background, in plain words ("Turning the page"), or null when idle. Opening, editing, undoing
+     * and saving all run on one background worker so the window never freezes on a big file; while one is running the others are
+     * refused (their buttons are disabled), and the document stays readable: the old version is shown until the new one is ready.
+     */
+    var busy by mutableStateOf<String?>(null)
+        private set
+    private val idleLock = Any()
+    private var afterIdle: (() -> Unit)? = null
+
+    /**
+     * Runs [action] on the UI thread as soon as nothing is running: now if idle, else right after the current operation ends.
+     * Used when the window is closed mid-save so the save is never cut off. The check and the hand-over happen under one lock,
+     * so an operation finishing at that very moment cannot leave the action waiting forever.
+     */
+    fun runWhenIdle(action: () -> Unit) {
+        val now = synchronized(idleLock) { if (busy == null) true else { afterIdle = action; false } }
+        if (now) javax.swing.SwingUtilities.invokeLater(action)
+    }
+
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "leaf-edit").apply { isDaemon = true } }
+
+    /** Starts [work] on the worker, or runs it right here when [wait] (startup and offscreen checks). Ignored if something is already running. */
+    private fun background(label: String, wait: Boolean = false, onError: (Exception) -> Unit, work: () -> Unit) {
+        if (busy != null) return
+        busy = label
+        val run = {
+            try { work() } catch (e: Exception) { onError(e) } finally {
+                val next = synchronized(idleLock) { busy = null; afterIdle.also { afterIdle = null } }
+                next?.let { javax.swing.SwingUtilities.invokeLater(it) }
+            }
+        }
+        if (wait) run() else worker.execute(run)
+    }
+
+    fun open(file: File, wait: Boolean = false) {
         val go = {
-            try {
+            background("Opening ${file.name}", wait, onError = {
+                message = Message("Could not open this file", "${file.name} is not a PDF Leaf can read, or it is damaged. (${it.message ?: "no detail"})", true)
+            }) {
                 val d = Pdf.open(file)
-                doc?.close(); cache.clear(); linkCache.clear()
+                val old = doc
+                cache.clear(); linkCache.clear()
                 doc = d; zoom = 1f; currentPage = 0; scrollRequest = 0; message = null; refresh()
-            } catch (e: Exception) {
-                message = Message("Could not open this file", "${file.name} is not a PDF Leaf can read, or it is damaged. (${e.message ?: "no detail"})", true)
+                old?.close()
             }
         }
         if (doc?.dirty == true) askDiscard = go else go()
@@ -114,22 +151,26 @@ class AppState {
         if (doc?.dirty == true) askDiscard = go else go()
     }
 
-    private fun guarded(what: String, f: (PdfDocument) -> Unit) {
+    private fun guarded(what: String, label: String, f: (PdfDocument) -> Unit) {
         val d = doc ?: return
-        val before = d.revision
-        try { f(d); if (d.revision != before) { cache.clear(); linkCache.clear() }; message = null; refresh() } catch (e: Exception) {
-            message = Message("Could not $what", e.message ?: "Unknown problem", true)
+        background(label, onError = { message = Message("Could not $what", it.message ?: "Unknown problem", true) }) {
+            val before = d.revision
+            f(d)
+            if (d.revision != before) { cache.clear(); linkCache.clear() }
+            message = null; refresh()
         }
     }
 
-    fun rotate() = guarded("rotate the page") { it.rotatePage(currentPage, 90) }
-    fun deletePage() = guarded("delete the page") {
-        it.deletePage(currentPage); currentPage = currentPage.coerceAtMost(it.view.pageCount - 1)
+    /** The page the edit applies to is read now, on the UI thread, so a scroll while it runs cannot change the target. */
+    fun rotate() { val page = currentPage; guarded("rotate the page", "Turning the page") { it.rotatePage(page, 90) } }
+    fun deletePage() {
+        val page = currentPage
+        guarded("delete the page", "Deleting the page") { it.deletePage(page); currentPage = currentPage.coerceAtMost(it.view.pageCount - 1) }
     }
-    fun undo() = guarded("undo") { it.undo(); currentPage = currentPage.coerceAtMost(it.view.pageCount - 1) }
-    fun redo() = guarded("redo") { it.redo(); currentPage = currentPage.coerceAtMost(it.view.pageCount - 1) }
-    fun save() = guarded("save") { it.save() }
-    fun saveCopy(f: File) = guarded("save a copy") { it.saveCopy(f) }
+    fun undo() = guarded("undo", "Undoing") { it.undo(); currentPage = currentPage.coerceAtMost(it.view.pageCount - 1) }
+    fun redo() = guarded("redo", "Redoing") { it.redo(); currentPage = currentPage.coerceAtMost(it.view.pageCount - 1) }
+    fun save() = guarded("save", "Saving") { it.save() }
+    fun saveCopy(f: File) = guarded("save a copy", "Saving a copy") { it.saveCopy(f) }
     fun goToPage(i: Int) { scrollRequest = i }
 
     /** Only web and email addresses are ever opened, and only after the user confirms; other kinds are refused with a plain message. */

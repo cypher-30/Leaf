@@ -30,6 +30,10 @@ Edits on the 409 MB scan (engine, one run): rotate one page **1.7-1.8 s** (write
 
 How: (1) the file is memory-mapped and PDFium reads it in place (a probe opened the 409 MB scan in 33 ms with no 409 MB copy); (2) undo history is snapshot files on disk (cap 20 steps and 2 GB), not byte arrays; (3) page sizes come from PDFBox, because PDFium's `loadPage` parses the page and on a scan keeps the whole image cached (reading all 120 sizes alone cost +820 MB working set); (4) the PDFium document handle is re-opened every 12 pages touched, which frees that cache (about 30 ms).
 
+## Edits off the UI thread, 2026-10-20
+Open, rotate, delete, undo, redo, save and save-a-copy now run on one background worker; the old version stays readable until the new one is ready. `:app-desktop:freezeCheck` (real window, 5 ms heartbeat on the UI thread, rotate a page of the 409 MB scan, two runs each): old synchronous behaviour froze the window **1.92 s** (the call blocked the UI thread for 1.91-1.92 s); now the call takes **1 ms** and the largest UI-thread gap is **24-30 ms** (idle baseline 16-19 ms). The edit itself still takes about 1.9-3.2 s in the background (whole-file rewrite); incremental saves would shorten it.
+Cold start after this change, real exe, quiet machine: report 1.94, 1.98, 1.99, 2.12 s and one 3.3 s outlier (8 runs including a noisier batch: 2.0-2.8 s); 409 MB scan 2.1-2.2 s. Memory unchanged: report 293-323 MB, 409 MB scan 310-344 MB working set. Occasional slow starts happen on this machine, so the 2.5 s threshold is met typically but not every run.
+
 ## Scroll queue, 2026-10-20
 `RenderQueue` (app-desktop): one renderer, most important first (pages on screen, then two ahead and one behind, then thumbnails), and a request whose page scrolled away before its turn is dropped. Same check (`:app-desktop:scrollCheck`), same machine, two runs each: old behaviour 9.4 s / 133-139 renders; queue 0.47-0.48 s / 15 renders. After the change in the real exe: cold start 1.7-2.0 s, 409 MB scan 315 MB working set (look-ahead costs about 15-20 MB).
 A low-resolution first pass was measured and rejected: on a scan a 200 px render still costs 67 ms against 100 ms at 1600 px, because JPEG decoding dominates. PDFium's cheaper-scaling flag gave about 25% but blurs or aliases pages, so it is not used.
@@ -39,7 +43,7 @@ Cold start 1.8-2.2 s; 300 pages 310 MB; 409 MB scan 1.6 GB working set; scan ren
 
 ## What this means for the next work
 1. Scans still take about 0.1 s per page to appear after you stop (decode-bound). Ideas: cache decoded pages across the recycle, render only the visible part when zoomed in (tiles), and measure real scroll frame rate.
-2. Edits freeze the window on big files (rotate 1.7 s on 409 MB): run edits off the UI thread with a busy state, and consider incremental saves.
+2. Edits no longer freeze the window (done); they still take about 2 s on the 409 MB scan in the background: consider incremental saves.
 3. Startup is close to the limit (about 2.0 s of 2.5 s): preload PDFium during a splash before adding more work to launch.
 4. Make a 1 GB / 840-page test file (generator in `spikes`) before claiming the scan thresholds, and re-measure everything above.
 5. Files over 2 GB cannot be mapped as one buffer; Leaf says so plainly instead of crashing. Windows also will not let another program replace or delete a PDF while Leaf has it open (normal for viewers).

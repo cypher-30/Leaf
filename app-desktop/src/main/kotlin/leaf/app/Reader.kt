@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import leaf.pdf.OutlineItem
@@ -209,6 +210,10 @@ fun Reader(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     // The file name is also in the window title, so it only shows when there is plenty of room.
     val wide = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density >= 1180
+    // While Leaf works in the background the buttons that change the document are off; the notice only appears if it takes a while.
+    val idle = state.busy == null
+    var showBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(state.busy) { showBusy = false; if (state.busy != null) { delay(300); showBusy = true } }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         // FlowRow: in a small window the toolbar wraps onto a second line instead of running off the right edge.
         FlowRow(
@@ -216,15 +221,15 @@ fun Reader(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            LeafIconButton(LeafIcons.FolderOpen, "Open a PDF (Ctrl+O)", onOpen)
-            LeafIconButton(LeafIcons.Save, "Save (Ctrl+S)", { state.save() }, enabled = doc.dirty)
-            LeafButton("Save a copy", onSaveCopy, kind = ButtonKind.Secondary)
+            LeafIconButton(LeafIcons.FolderOpen, "Open a PDF (Ctrl+O)", onOpen, enabled = idle)
+            LeafIconButton(LeafIcons.Save, "Save (Ctrl+S)", { state.save() }, enabled = doc.dirty && idle)
+            LeafButton("Save a copy", onSaveCopy, kind = ButtonKind.Secondary, enabled = idle)
             Spacer(Modifier.width(LeafSpace.s4.dp))
-            LeafIconButton(LeafIcons.Undo, "Undo (Ctrl+Z)", { state.undo() }, enabled = doc.canUndo)
-            LeafIconButton(LeafIcons.Redo, "Redo (Ctrl+Y)", { state.redo() }, enabled = doc.canRedo)
+            LeafIconButton(LeafIcons.Undo, "Undo (Ctrl+Z)", { state.undo() }, enabled = doc.canUndo && idle)
+            LeafIconButton(LeafIcons.Redo, "Redo (Ctrl+Y)", { state.redo() }, enabled = doc.canRedo && idle)
             Spacer(Modifier.width(LeafSpace.s4.dp))
-            LeafIconButton(LeafIcons.RotateRight, "Turn this page right", { state.rotate() })
-            LeafIconButton(LeafIcons.Delete, "Delete this page", { state.deletePage() }, enabled = doc.view.pageCount > 1)
+            LeafIconButton(LeafIcons.RotateRight, "Turn this page right", { state.rotate() }, enabled = idle)
+            LeafIconButton(LeafIcons.Delete, "Delete this page", { state.deletePage() }, enabled = doc.view.pageCount > 1 && idle)
             Spacer(Modifier.width(LeafSpace.s4.dp))
             LeafIconButton(LeafIcons.ZoomOut, "Zoom out (Ctrl+scroll)", { state.zoom = (state.zoom / 1.2f).coerceAtLeast(0.25f) })
             Txt("${(state.zoom * 100).toInt()}%", Leaf.type.label, c.textMuted, Modifier.width(44.dp))
@@ -240,16 +245,22 @@ fun Reader(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
         state.message?.let { m ->
             LeafBanner(m.title, m.body, if (m.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth().padding(LeafSpace.s4.dp))
         }
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp)) {
-                    LeafTab("Pages", tab == 0) { tab = 0 }
-                    LeafTab("Contents", tab == 1) { tab = 1 }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp)) {
+                        LeafTab("Pages", tab == 0) { tab = 0 }
+                        LeafTab("Contents", tab == 1) { tab = 1 }
+                    }
+                    if (tab == 0) ThumbnailPanel(state, Modifier.weight(1f).fillMaxWidth())
+                    else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
                 }
-                if (tab == 0) ThumbnailPanel(state, Modifier.weight(1f).fillMaxWidth())
-                else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
+                PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
             }
-            PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
+            if (showBusy) state.busy?.let {
+                LeafBanner("$it...", "Leaf is working on this. You can keep reading while it finishes.", BannerKind.Info,
+                    Modifier.align(Alignment.TopCenter).padding(LeafSpace.s5.dp).widthIn(max = 520.dp))
+            }
         }
     }
 }

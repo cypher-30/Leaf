@@ -53,6 +53,14 @@ tasks.register<JavaExec>("openFlowCheck") {
     args(rootProject.file((project.findProperty("pdf") as String?) ?: "testdata/leaf-test-1-report.pdf").absolutePath)
 }
 
+tasks.register<JavaExec>("freezeCheck") {
+    group = "verification"
+    mainClass.set("leaf.app.FreezeCheckKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs("-Xmx1g")
+    args(rootProject.file((project.findProperty("pdf") as String?) ?: "spikes/testdata/scan120.pdf").absolutePath)
+}
+
 tasks.register<JavaExec>("scrollCheck") {
     group = "verification"
     mainClass.set("leaf.app.ScrollCheckKt")

@@ -22,12 +22,12 @@ import java.util.concurrent.Executors
 /**
  * PDFium-backed view of one immutable snapshot file. The file is memory-mapped and PDFium reads it in place, so a
  * 400 MB scan costs address space, not heap (a probe opened it in 33 ms with no 400 MB copy). All native calls run on a
- * single dedicated thread: spike 1 crashed the JVM with several handles rendering a large scan, so there is deliberately one.
+ * single thread shared by every view (see [PdfiumThread]): spike 1 crashed the JVM with several handles rendering a large scan.
  * Page sizes are read once up front (cheap) so the UI can lay out the whole scroll area before anything renders.
  * On Windows a mapped file cannot be replaced or deleted, so [close] unmaps it, and only after PDFium has let go.
  */
 internal class PdfiumView(private val file: File) : PdfView {
-    private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "pdfium").apply { isDaemon = true } }
+    private val exec get() = PdfiumThread.executor
 
     @Volatile private var closed = false
 
@@ -76,7 +76,7 @@ internal class PdfiumView(private val file: File) : PdfView {
         } catch (t: Throwable) {
             // Same order as close(): form, document, then unmap.
             try { exec.submit { closeHandles() }.get() } catch (_: Throwable) {}
-            exec.shutdown(); PdfiumNative.unmap(map)
+            PdfiumNative.unmap(map)
             throw t
         }
     }
@@ -186,7 +186,6 @@ internal class PdfiumView(private val file: File) : PdfView {
         try {
             exec.submit { closed = true; closeHandles() }.get()
         } finally {
-            exec.shutdown()
             PdfiumNative.unmap(opened.map)
         }
     }
@@ -219,4 +218,13 @@ internal fun normaliseLink(
         c(minOf(corners[0].first, corners[1].first)), c(minOf(corners[0].second, corners[1].second)),
         c(maxOf(corners[0].first, corners[1].first)), c(maxOf(corners[0].second, corners[1].second)), uri, dest,
     )
+}
+
+/**
+ * The one thread every PDFium call in the process runs on, shared by all views. PDFium is not safe to call from two threads at
+ * once even for different documents: during an edit the old and the new version are both alive, and giving each its own thread
+ * crashed the JVM inside pdfium.dll (found by a stress test that reads while editing).
+ */
+internal object PdfiumThread {
+    val executor: java.util.concurrent.ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "pdfium").apply { isDaemon = true } }
 }

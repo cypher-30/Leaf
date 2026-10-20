@@ -1,0 +1,120 @@
+import leaf.app.AppState
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Opening and editing run in the background: the caller (the UI thread) must come back at once and nothing may be lost or doubled. */
+class AppStateBackgroundTest {
+    private val report = File("../testdata/leaf-test-1-report.pdf")
+    private val form = File("../testdata/leaf-test-2-form.pdf")
+    private val bigger = File("../spikes/testdata/scan120-small.pdf") // 45 MB, git-ignored: the test is skipped where it is missing
+
+    private fun waitIdle(s: AppState) {
+        val end = System.nanoTime() + 60_000_000_000L
+        while (s.busy != null) { check(System.nanoTime() < end) { "still busy after 60 s: ${s.busy}" }; Thread.sleep(5) }
+    }
+
+    @Test fun anEditReturnsAtOnceRunsInTheBackgroundAndASecondClickIsIgnored() {
+        if (!bigger.exists()) return
+        val s = AppState()
+        s.open(bigger, wait = true)
+        val before = s.doc!!.revision
+        val t0 = System.nanoTime()
+        s.rotate()
+        val calledFor = (System.nanoTime() - t0) / 1_000_000
+        assertTrue(calledFor < 150, "rotate() should return at once, took $calledFor ms")
+        assertEquals("Turning the page", s.busy, "the work is still running when the call returns")
+        s.rotate(); s.deletePage(); s.undo() // clicks while busy are ignored, not queued and not doubled
+        waitIdle(s)
+        assertEquals(before + 1, s.doc!!.revision, "exactly one edit happened")
+        assertTrue(s.doc!!.dirty)
+        s.undo(); waitIdle(s)
+        assertFalse(s.doc!!.dirty, "undo went back to the saved state")
+        s.doc!!.close()
+    }
+
+    @Test fun editsApplyAndTheStateIsConsistentAfterwards() {
+        val s = AppState()
+        s.open(report, wait = true)
+        s.rotate(); waitIdle(s)
+        assertEquals(1, s.revision); assertTrue(s.doc!!.canUndo)
+        val pages = s.doc!!.view.pageCount
+        s.deletePage(); waitIdle(s)
+        assertEquals(pages - 1, s.doc!!.view.pageCount)
+        s.undo(); waitIdle(s)
+        assertEquals(pages, s.doc!!.view.pageCount)
+        assertNull(s.message)
+        s.doc!!.close()
+    }
+
+    @Test fun anUnreadableFileLeavesTheOpenDocumentAlone() {
+        val s = AppState()
+        s.open(report, wait = true)
+        val bad = File.createTempFile("not-a-pdf", ".pdf").also { it.writeText("this is not a pdf") }
+        s.open(bad); waitIdle(s)
+        assertEquals("Could not open this file", s.message?.title)
+        assertEquals("leaf-test-1-report.pdf", s.doc!!.sourceName, "the document that was open is still open")
+        assertTrue(s.doc!!.view.render(0, 100).width == 100, "and still works")
+        s.doc!!.close(); bad.delete()
+    }
+
+    @Test fun openingAnotherFileReplacesAndClosesTheOldOne() {
+        val s = AppState()
+        s.open(report, wait = true)
+        val old = s.doc!!
+        s.open(form); waitIdle(s)
+        assertEquals("leaf-test-2-form.pdf", s.doc!!.sourceName)
+        assertEquals(0, s.revision)
+        assertFailsWith<Exception> { old.view.render(0, 100) } // the old document was closed
+        s.doc!!.close()
+    }
+
+    @Test fun unsavedEditsStillAskBeforeAnotherFileIsOpened() {
+        val s = AppState()
+        s.open(report, wait = true)
+        s.rotate(); waitIdle(s)
+        s.open(form)
+        assertNotNull(s.askDiscard, "the discard prompt is raised instead of opening")
+        assertNull(s.busy)
+        assertEquals("leaf-test-1-report.pdf", s.doc!!.sourceName)
+        s.askDiscard!!.invoke(); waitIdle(s)
+        assertEquals("leaf-test-2-form.pdf", s.doc!!.sourceName)
+        s.doc!!.close()
+    }
+
+    /** Closing the window while a save or edit runs must not cut it off: the app exits once the work has finished. */
+    @Test fun closingTheWindowMidEditWaitsForTheEditToFinish() {
+        val s = AppState()
+        s.open(report, wait = true)
+        val exited = java.util.concurrent.CountDownLatch(1)
+        s.rotate()
+        s.runWhenIdle { exited.countDown() }
+        assertTrue(exited.await(10, java.util.concurrent.TimeUnit.SECONDS), "exit was never requested after the edit")
+        assertNull(s.busy)
+        assertEquals(1, s.doc!!.revision, "the edit completed before the exit request ran")
+        s.doc!!.close()
+    }
+
+    /** The race that matters: asking at every moment around the end of an edit must always run the action exactly once. */
+    @Test fun anExitRequestAtAnyMomentAroundTheEndOfAnEditIsNeverLost() {
+        val s = AppState()
+        s.open(report, wait = true)
+        repeat(25) { round ->
+            val ran = java.util.concurrent.atomic.AtomicInteger()
+            s.rotate()
+            Thread.sleep((round * 8).toLong()) // sweeps the request from "long before" to "after" the end of the edit
+            s.runWhenIdle { ran.incrementAndGet() }
+            val end = System.nanoTime() + 10_000_000_000L
+            while (ran.get() == 0 && System.nanoTime() < end) Thread.sleep(5)
+            assertEquals(1, ran.get(), "round $round: the action must run exactly once")
+            waitIdle(s)
+        }
+        s.doc!!.close()
+    }
+}
+

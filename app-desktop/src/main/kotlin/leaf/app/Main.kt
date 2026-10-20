@@ -109,12 +109,13 @@ fun main(args: Array<String>) = leafApplication(args)
 fun leafApplication(args: Array<String>, onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
-    val state = remember { AppState().also { s -> args.firstOrNull()?.let { s.open(File(it)) }; onReady(s) } }
+    val state = remember { AppState().also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
     val frameRef = remember { arrayOfNulls<Frame>(1) }
     val windowState = rememberWindowState(position = WindowPosition.Aligned(Alignment.Center), size = startSize())
     Window(
         onCloseRequest = {
-            if (state.doc?.dirty == true) state.askDiscard = { exitApplication() } else exitApplication()
+            if (state.busy != null) state.runWhenIdle { exitApplication() } // let the running save or edit finish first
+            else if (state.doc?.dirty == true) state.askDiscard = { exitApplication() } else exitApplication()
         },
         title = state.doc?.let { "${if (it.dirty) "* " else ""}${it.sourceName} - Leaf" } ?: "Leaf",
         icon = BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)),

@@ -12,14 +12,17 @@ fun main(args: Array<String>) {
     val dir = File(args[0]).also { it.mkdirs() }
     val pdf = File(args[1])
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
-        val state = AppState().also { it.open(pdf); it.themeChoice = choice }
+        val state = AppState().also { it.open(pdf, wait = true); it.themeChoice = choice }
         if (args.size > 2) state.goToPage(args[2].toInt())
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) { Reader(state, onOpen = {}, onSaveCopy = {}) }
         }
         var t = 0L
-        repeat(40) { scene.render(t); t += 50_000_000L; Thread.sleep(50) }
+        // LEAF_SHOT_BUSY=1: start a slow edit and capture while it is still running, to see the working notice.
+        val busyShot = System.getenv("LEAF_SHOT_BUSY") != null
+        if (busyShot) { repeat(10) { scene.render(t); t += 50_000_000L; Thread.sleep(50) }; state.rotate() }
+        repeat(if (busyShot) 16 else 40) { scene.render(t); t += 50_000_000L; Thread.sleep(50) }
         val img = scene.render(t)
         File(dir, "reader-${choice.name.lowercase()}.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close(); state.doc?.close()

@@ -74,18 +74,28 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     private var pdfView: PdfiumView = PdfiumView(initial.file)
     private var closed = false
 
-    override val view: PdfView get() = pdfView
-    override val canUndo get() = undoStack.isNotEmpty()
-    override val canRedo get() = redoStack.isNotEmpty()
-    override val dirty get() = current !== saved
-    override var revision = 0
-        private set
+    /**
+     * Edits run on one background thread while the UI keeps reading (view, dirty, canUndo, revision), so the state below is
+     * only changed under [lock] and only read under it. The slow work (PDFBox rewrite, mapping the new file) happens outside it.
+     */
+    private val lock = Any()
 
-    private fun swap(next: Snapshot) {
-        val newView = PdfiumView(next.file) // open first: if the edit produced something unreadable we keep the old state
-        val old = pdfView
-        pdfView = newView; current = next; revision++
-        old.close()
+    override val view: PdfView get() = synchronized(lock) { pdfView }
+    override val canUndo get() = synchronized(lock) { undoStack.isNotEmpty() }
+    override val canRedo get() = synchronized(lock) { redoStack.isNotEmpty() }
+    override val dirty get() = synchronized(lock) { current !== saved }
+    override val revision get() = synchronized(lock) { revisionCount }
+    private var revisionCount = 0
+
+    /** Makes [next] the open version with [newView] (already open), then lets go of the old view. [bookkeeping] edits the stacks. */
+    private fun install(next: Snapshot, newView: PdfiumView, bookkeeping: () -> Unit) {
+        val old = synchronized(lock) {
+            val o = pdfView
+            pdfView = newView; current = next; revisionCount++
+            bookkeeping()
+            o
+        }
+        old.close() // outside the lock: waits for PDFium
     }
 
     private fun edit(change: (PDDocument) -> Unit) {
@@ -93,14 +103,17 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         val next = Snapshot(nextFile, owned = true)
         val before = current
         try {
-            Loader.loadPDF(current.file).use { d -> change(d); d.save(nextFile) }
-            swap(next)
+            Loader.loadPDF(before.file).use { d -> change(d); d.save(nextFile) }
+            val newView = PdfiumView(nextFile) // open first: if the edit produced something unreadable we keep the old state
+            install(next, newView) {
+                undoStack.addLast(before)
+                redoStack.forEach { it.dispose() }; redoStack.clear()
+                trimHistory()
+            }
         } catch (t: Throwable) { next.dispose(); throw t }
-        undoStack.addLast(before)
-        redoStack.forEach { it.dispose() }; redoStack.clear()
-        trimHistory()
     }
 
+    /** Call with [lock] held. */
     private fun trimHistory() {
         fun bytes() = (undoStack + redoStack).filter { it.owned }.sumOf { it.size() }
         while (undoStack.size > MAX_HISTORY || (undoStack.isNotEmpty() && bytes() > HISTORY_BUDGET)) undoStack.removeFirst().dispose()
@@ -112,7 +125,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     }
 
     override fun deletePage(index: Int) {
-        require(pdfView.pageCount > 1) { "A PDF needs at least one page" }
+        require(view.pageCount > 1) { "A PDF needs at least one page" }
         edit { it.removePage(index) }
     }
 
@@ -124,17 +137,15 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     }
 
     override fun undo() {
-        val prev = undoStack.removeLastOrNull() ?: return
-        val cur = current
-        try { swap(prev) } catch (t: Throwable) { undoStack.addLast(prev); throw t }
-        redoStack.addLast(cur)
+        val (prev, cur) = synchronized(lock) { (undoStack.lastOrNull() ?: return) to current }
+        val newView = PdfiumView(prev.file)
+        install(prev, newView) { undoStack.removeLast(); redoStack.addLast(cur) }
     }
 
     override fun redo() {
-        val next = redoStack.removeLastOrNull() ?: return
-        val cur = current
-        try { swap(next) } catch (t: Throwable) { redoStack.addLast(next); throw t }
-        undoStack.addLast(cur)
+        val (next, cur) = synchronized(lock) { (redoStack.lastOrNull() ?: return) to current }
+        val newView = PdfiumView(next.file)
+        install(next, newView) { redoStack.removeLast(); undoStack.addLast(cur) }
     }
 
     private fun sameFile(a: File, b: File) = a.canonicalFile == b.canonicalFile
@@ -161,13 +172,13 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
             // Older versions that ARE the user's file (the original, still on disk under its own name) must keep their old
             // bytes after the replace. Keep them under another name first: a hard link (instant) or, across drives, a copy.
             // Without this, Undo back to the original would show the saved content, and on Windows a mapped file blocks the replace.
-            (undoStack + redoStack + current + saved).distinct().filter { sameFile(it.file, target) }.forEach { s ->
+            synchronized(lock) { (undoStack + redoStack + current + saved).distinct() }.filter { sameFile(it.file, target) }.forEach { s ->
                 val keep = work.newFile()
                 try { Files.createLink(keep.toPath(), target.toPath()) } catch (e: Exception) { Files.copy(target.toPath(), keep.toPath()) }
                 s.file = keep; s.owned = true
             }
         }
-        saved = current
+        synchronized(lock) { saved = current }
     }
 
     override fun saveCopy(target: File) {
@@ -178,7 +189,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun close() {
         if (closed) return
         closed = true
-        try { pdfView.close() } finally { work.delete() }
+        try { view.close() } finally { work.delete() }
     }
 
     private companion object {
