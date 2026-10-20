@@ -105,3 +105,10 @@ tasks.register<JavaExec>("warmCheck") {
     classpath = sourceSets["main"].runtimeClasspath
     args(rootProject.file("testdata/leaf-test-1-report.pdf").absolutePath, (project.findProperty("warm") as String?) ?: "no")
 }
+
+tasks.register<JavaExec>("settingsShots") {
+    group = "verification"
+    mainClass.set("leaf.app.SettingsShotsKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    args(layout.projectDirectory.dir("../replica/clone-screens").asFile.absolutePath, rootProject.file("testdata").absolutePath)
+}

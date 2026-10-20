@@ -115,10 +115,11 @@ fun main(args: Array<String>) = leafApplication(args)
 
 /** The whole app. [onReady] hands the state to a checker (see OpenFlowCheck); the real main passes nothing. */
 @OptIn(ExperimentalComposeUiApi::class)
-fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.default(), splash: Boolean = true, onReady: (AppState) -> Unit = {}) = application {
+fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.default(), splash: Boolean = true,
+    settings: SettingsStore? = if (recent == null) null else SettingsStore.default(), onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
-    val state = remember { AppState(recent).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
+    val state = remember { AppState(recent, settings).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
     // The splash only plays when Leaf starts empty (a PDF given on the command line goes straight to the reader). While it plays,
     // PDFium and PDFBox are loaded on a background thread so the first open is quick; the splash is cut short if a file opens first.
     var splashDone by remember { mutableStateOf(!splash || args.isNotEmpty()) }
@@ -134,7 +135,9 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         icon = BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)),
         state = windowState,
         onPreviewKeyEvent = { e ->
-            if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
+            if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.settingsOpen) { state.settingsOpen = false; true }
+            else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
+                Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }
                 Key.O -> { pickFile(frameRef[0]!!, "Open a PDF", false)?.let { state.open(it) }; true }
                 Key.S -> {
                     if (e.isShiftPressed) { saveCopyDialog(frameRef[0]!!, state) } else state.save(); true
@@ -181,8 +184,9 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     Reader(state, onHome = { state.closeDoc() }, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
                 }
                 if (!splashDone && state.doc == null) Splash(state.reduceMotion) { splashDone = true; state.noteSplashDone() }
+                if (state.settingsOpen) SettingsScreen(state, onShowFolder = { state.dataFolder?.let { f -> runCatching { f.mkdirs(); java.awt.Desktop.getDesktop().open(f) } } })
                 if (state.paletteOpen) {
-                    val commands = remember(state.doc, state.revision, state.busy, state.recentList, state.themeChoice, state.paletteOpen) {
+                    val commands = remember(state.doc, state.revision, state.busy, state.recentList, state.themeChoice, state.reduceMotion, state.paletteOpen) {
                         paletteCommands(state, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
                     }
                     CommandPalette(state, commands)

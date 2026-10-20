@@ -258,7 +258,8 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             Txt("Page ${state.currentPage + 1} of ${doc.view.pageCount}", Leaf.type.caption, c.textMuted)
             Spacer(Modifier.width(LeafSpace.s4.dp))
             PaletteButton(state, if (veryWide) Modifier.width(220.dp) else Modifier, compact = !veryWide)
-            LeafSegmented(listOf("System", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = leaf.ui.theme.ThemeChoice.entries[it] })
+            LeafIconButton(LeafIcons.Settings, "Settings (Ctrl+,)", { state.settingsOpen = true })
+            LeafSegmented(listOf("Windows", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = leaf.ui.theme.ThemeChoice.entries[it] })
         }
         state.message?.let { m ->
             LeafBanner(m.title, m.body, if (m.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth().padding(LeafSpace.s4.dp))

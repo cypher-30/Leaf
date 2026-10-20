@@ -62,6 +62,14 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         out += PaletteCommand("theme-$t", title, desc, if (t == ThemeChoice.Dark) LeafIcons.DarkMode else LeafIcons.LightMode, "Settings", null, syn,
             state.themeChoice != t, "Already in use.") { state.themeChoice = t }
     }
+    out += PaletteCommand("settings", "Open settings", "Colours, motion, page size, shortcuts and privacy.", LeafIcons.Settings, "Settings", "Ctrl+,",
+        listOf("preferences", "options", "configure", "language", "privacy", "shortcuts", "keyboard")) { state.settingsOpen = true }
+    out += PaletteCommand("motion", if (state.reduceMotion) "Allow animation" else "Reduce motion", if (state.reduceMotion) "Turn animation back on." else "Turn off animation, such as the start-up logo.", LeafIcons.Settings, "Settings", null,
+        listOf("animation", "animations", "accessibility", "still", "calm", "splash")) { state.reduceMotion = !state.reduceMotion }
+    if (state.recentList.isNotEmpty()) {
+        out += PaletteCommand("clear-recent", "Clear recent files", "Forget the list of recent files and their pictures. Your files are not touched.", LeafIcons.Delete, "Settings", null,
+            listOf("history", "privacy", "forget", "remove", "erase")) { state.clearRecent() }
+    }
     for (e in state.recentList.take(8)) {
         val f = File(e.path)
         out += PaletteCommand("recent-${e.path}", f.name, f.parentFile?.name?.let { "Recent file in $it" } ?: "Recent file", LeafIcons.PictureAsPdf, "Recent files", null,

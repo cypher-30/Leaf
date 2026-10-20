@@ -34,6 +34,14 @@ class RecentFiles(private val dir: File, private val max: Int = 12) {
         write(next.take(max))
     }
 
+    /** Forgets every recent file and deletes the page pictures. The files themselves are never touched. */
+    @Synchronized fun clear() {
+        write(emptyList())
+        File(dir, "thumbs").listFiles()?.forEach { it.delete() }
+    }
+
+    val folder: File get() = dir
+
     @Synchronized fun remove(path: String) { write(list().filter { it.path != path }) }
 
     private fun write(entries: List<Entry>) {
@@ -60,9 +68,10 @@ class RecentFiles(private val dir: File, private val max: Int = 12) {
 
     companion object {
         /** %APPDATA%\Leaf, or the folder named by LEAF_DATA_DIR (used by checks so they never touch the real list). */
-        fun default(): RecentFiles {
+        fun defaultDir(): File {
             val dir = System.getenv("LEAF_DATA_DIR") ?: (System.getenv("APPDATA")?.let { "$it\\Leaf" } ?: "${System.getProperty("user.home")}\\.leaf")
-            return RecentFiles(File(dir))
+            return File(dir)
         }
+        fun default(): RecentFiles = RecentFiles(defaultDir())
     }
 }

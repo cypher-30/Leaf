@@ -91,6 +91,16 @@ class PaletteTest {
         assertEquals(4, nextSelectable(a, 1, -1)); assertEquals(-1, nextSelectable(listOf(false, false), 0, 1))
     }
 
+    @Test fun settingsCommandsWork() {
+        val s = AppState()
+        cmds(s).first { it.id == "settings" }.run(); assertTrue(s.settingsOpen)
+        assertEquals("Reduce motion", cmds(s).first { it.id == "motion" }.title)
+        cmds(s).first { it.id == "motion" }.run(); assertTrue(s.reduceMotion)
+        assertEquals("Allow animation", cmds(s).first { it.id == "motion" }.title)
+        assertTrue("clear-recent" !in cmds(s).map { it.id }, "nothing to clear")
+        assertEquals("Open settings", titles(s, "preferences").first())
+    }
+
     @Test fun anEmptyQueryKeepsTheBuildOrder() {
         val s = AppState()
         assertEquals(cmds(s).map { it.id }, rankCommands(cmds(s), "").map { it.id })

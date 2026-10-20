@@ -112,7 +112,8 @@ fun Home(state: AppState, onOpen: () -> Unit) {
             Txt("leaf", Leaf.type.heading)
             Spacer(Modifier.weight(1f))
             PaletteButton(state, Modifier.widthIn(max = 280.dp))
-            LeafSegmented(listOf("System", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = ThemeChoice.entries[it] })
+            LeafIconButton(LeafIcons.Settings, "Settings (Ctrl+,)", { state.settingsOpen = true })
+            LeafSegmented(listOf("Windows", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = ThemeChoice.entries[it] })
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val gap = LeafSpace.s4.dp

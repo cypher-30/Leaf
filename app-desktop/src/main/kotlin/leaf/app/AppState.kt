@@ -54,15 +54,32 @@ class PageCache(private val maxBytes: Long = 256L * 1024 * 1024) {
 
 private const val MAX_HITS = 500
 
-class AppState(private val recent: RecentFiles? = null) {
+class AppState(private val recent: RecentFiles? = null, private val settings: SettingsStore? = null) {
     var doc: PdfDocument? by mutableStateOf(null)
         private set
     /** Mirrors doc.revision; reading it in composables makes them refresh after an edit, undo or redo. */
     var revision by mutableStateOf(0)
         private set
-    var themeChoice by mutableStateOf(ThemeChoice.System)
-    var reduceMotion by mutableStateOf(false)
-    var zoom by mutableStateOf(1f)
+    private val saved = settings?.load() ?: LeafSettings()
+    private var themeState by mutableStateOf(saved.theme)
+    private var reduceState by mutableStateOf(saved.reduceMotion)
+    private var defaultZoomState by mutableStateOf(saved.defaultZoom)
+    /** Light, dark or follow Windows. Changing it is remembered for next time. */
+    var themeChoice: ThemeChoice
+        get() = themeState
+        set(v) { themeState = v; persistSettings() }
+    /** Turns off animation (the splash becomes a still logo, controls change instantly). */
+    var reduceMotion: Boolean
+        get() = reduceState
+        set(v) { reduceState = v; persistSettings() }
+    /** How wide pages are when a file opens (1 = fills the window). */
+    var defaultZoom: Float
+        get() = defaultZoomState
+        set(v) { defaultZoomState = v; persistSettings() }
+    private fun persistSettings() { settings?.save(LeafSettings(themeState, reduceState, defaultZoomState)) }
+    var settingsOpen by mutableStateOf(false)
+    val dataFolder: File? get() = settings?.folder ?: recent?.folder
+    var zoom by mutableStateOf(saved.defaultZoom)
     var currentPage by mutableStateOf(0)
     var scrollRequest by mutableStateOf<Int?>(null)
     /** With a scroll request: how far down the page (0..1) to bring into view, so a search hit is visible and not just its page. */
@@ -162,7 +179,7 @@ class AppState(private val recent: RecentFiles? = null) {
                 val old = doc
                 cache.clear(); linkCache.clear()
                 resetSearch()
-                doc = d; zoom = 1f; currentPage = 0; scrollRequest = 0; message = null; refresh()
+                doc = d; zoom = defaultZoomState; currentPage = 0; scrollRequest = 0; message = null; refresh()
                 old?.close()
                 recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
                 saveThumbnailLater(file, d)
@@ -318,6 +335,9 @@ class AppState(private val recent: RecentFiles? = null) {
             } catch (_: Exception) { /* the document was closed or edited meanwhile: Home just shows its placeholder */ }
         }.apply { isDaemon = true; name = "leaf-thumbnail" }.start()
     }
+
+    /** Settings > Privacy: empties the recent list and deletes the page pictures. */
+    fun clearRecent() { recent?.let { it.clear(); recentList = it.list() } }
 
     fun thumbnailFor(entry: RecentFiles.Entry): File? = recent?.thumbnailFile(File(entry.path))?.takeIf { it.isFile }
 
