@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import leaf.pdf.PageBitmap
 import leaf.pdf.PageLink
 import leaf.pdf.PdfDocument
@@ -60,6 +62,20 @@ class AppState {
     val cache = PageCache()
     /** Links per "revision:page", loaded off the UI thread by the link layer; cleared with [cache]. */
     val linkCache = java.util.concurrent.ConcurrentHashMap<String, List<PageLink>>()
+
+    /**
+     * Renders pages for the reader and the thumbnails, most important first (see [RenderQueue]). A request belongs to the
+     * document version in its key ("revision:page:width"); one for an older version than the current one is skipped.
+     */
+    val renderQueue = RenderQueue<ImageBitmap>(
+        CoroutineScope(SupervisorJob()),
+        cached = { cache.get(it) },
+        work = { key, index, widthPx ->
+            val d = doc
+            if (d == null || key.substringBefore(':').toIntOrNull() != d.revision) null
+            else d.view.render(index, widthPx).toImageBitmap().also { cache.put(key, it) }
+        },
+    )
 
     class Message(val title: String, val body: String, val danger: Boolean)
 

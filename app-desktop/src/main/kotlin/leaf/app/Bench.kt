@@ -5,11 +5,12 @@ import java.io.File
 
 /**
  * Engine timings for the performance thresholds: `:app-desktop:bench -Ppdf=<file>`. Prints plain lines, one run per call.
- * Open = read file, start PDFium, read every page size. Renders are 1000 px wide, one at a time on the PDFium thread.
+ * Open = read file, start PDFium, read every page size. Renders are LEAF_BENCH_W (default 1000) px wide, one at a time on the PDFium thread.
  */
 fun main(args: Array<String>) {
     val file = File(args[0])
     val rt = Runtime.getRuntime()
+    val w = System.getenv("LEAF_BENCH_W")?.toInt() ?: 1000
     fun usedMb() = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
     println("file ${file.name} ${file.length() / (1024 * 1024)} MB, max heap ${rt.maxMemory() / (1024 * 1024)} MB")
 
@@ -21,12 +22,12 @@ fun main(args: Array<String>) {
     println("open: %.0f ms, %d pages".format(openMs, v.pageCount))
 
     val t1 = System.nanoTime()
-    v.render(0, 1000)
+    v.render(0, w)
     println("first page render (cold): %.0f ms; open + first page: %.0f ms".format((System.nanoTime() - t1) / 1e6, (System.nanoTime() - t0) / 1e6))
 
     val n = minOf(v.pageCount, 60)
     val times = DoubleArray(n)
-    for (i in 0 until n) { val s = System.nanoTime(); v.render(i, 1000); times[i] = (System.nanoTime() - s) / 1e6 }
+    for (i in 0 until n) { val s = System.nanoTime(); v.render(i, w); times[i] = (System.nanoTime() - s) / 1e6 }
     val sorted = times.sorted()
     println("render %d pages: median %.1f ms, p95 %.1f ms, max %.1f ms, within 16.7 ms: %d%%".format(
         n, sorted[n / 2], sorted[(n * 95 / 100).coerceAtMost(n - 1)], sorted.last(), times.count { it <= 16.7 } * 100 / n))
@@ -37,7 +38,7 @@ fun main(args: Array<String>) {
     // Edits write a whole new snapshot file; Save a copy goes to a temp folder so the test file is never changed.
     fun timed(label: String, f: () -> Unit) { val s = System.nanoTime(); f(); println("%s: %.0f ms".format(label, (System.nanoTime() - s) / 1e6)) }
     timed("rotate one page") { doc.rotatePage(0, 90) }
-    timed("render page 1 after the edit") { doc.view.render(0, 1000) }
+    timed("render page 1 after the edit") { doc.view.render(0, w) }
     timed("undo") { doc.undo() }
     timed("redo") { doc.redo() }
     val out = java.nio.file.Files.createTempDirectory("leaf-bench").toFile()

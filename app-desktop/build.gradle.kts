@@ -12,7 +12,10 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":ui-core"))
     implementation(project(":pdf-engine-jvm"))
+    testImplementation(kotlin("test"))
 }
+
+tasks.test { useJUnitPlatform() }
 
 compose.desktop {
     application {
@@ -48,6 +51,14 @@ tasks.register<JavaExec>("openFlowCheck") {
     mainClass.set("leaf.app.OpenFlowCheckKt")
     classpath = sourceSets["main"].runtimeClasspath
     args(rootProject.file((project.findProperty("pdf") as String?) ?: "testdata/leaf-test-1-report.pdf").absolutePath)
+}
+
+tasks.register<JavaExec>("scrollCheck") {
+    group = "verification"
+    mainClass.set("leaf.app.ScrollCheckKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs("-Xmx1g")
+    args(rootProject.file((project.findProperty("pdf") as String?) ?: "spikes/testdata/scan120.pdf").absolutePath)
 }
 
 tasks.register<JavaExec>("bench") {

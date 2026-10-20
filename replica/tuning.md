@@ -10,7 +10,7 @@ Method: engine numbers from `:app-desktop:bench -Ppdf=<file>` (one process, 1000
 | Cold start under 2.5 s | Report (11 pages): about 2.0 s (interleaved A/B, 12 runs: 1.92-2.30 s). text300: 1.99, 1.99, 2.25 s. 409 MB scan: 2.13, 2.13, 2.25 s. Launcher start to first page shown | **Pass, thin margin.** Not measured: a cold OS cache after reboot |
 | 300-page first page under 1 s | Engine: open 0.3 s (includes loading PDFium once) + first page 43 ms. From double-click to first page: about 2.0 s | **Ambiguous**: met if it means "open a file in a running app", not if it means "from double-click" |
 | 1 GB / 840-page scan open under 3 s | No 1 GB file exists here. 409 MB / 120 pages: engine open 0.24 s; app first page 2.1-2.25 s from launch. Mapping and opening cost about 30 ms whatever the size; reading page sizes now costs about 2-5 ms per page through PDFBox | **Not measured at the agreed size**; expected to pass but not claimed |
-| 60 fps scrolling | Not measurable without GUI automation. Render time per page at 1000 px: text300 median 10.7 ms (98% within one 16.7 ms frame); 409 MB scan median 102 ms (0%) | **Text likely fine; scans will stutter.** Next fix: render queue with cancel and a low-resolution first pass |
+| 60 fps scrolling | Frame rate itself is still not measurable without GUI automation. Render time per page at 1000 px: text300 median 10.7 ms (98% within one 16.7 ms frame); 409 MB scan median 102 ms (0%). **Fast-scroll check, real window, 409 MB scan** (50 jumps in 0.86 s, stop on page 101): page ready **0.47-0.63 s** after stopping with 15 renders; the old first-come queue took **9.4 s** with 133-139 renders and 60+ still waiting | **Scroll stalls fixed; pages on scans still pop in** (about 0.1 s each after you stop). Real frame rate unmeasured |
 | Under 600 MB with 300 pages | text300 in the app: **282 MB** working set, 364 MB private | **Pass** |
 | Under 1.2 GB with the 1 GB scan | 409 MB scan in the app: **about 295 MB** working set, 370 MB private (idle at first page). Engine process after rendering 60 scan pages: 291 MB working set, 129 MB private | **Pass at 409 MB; the 1 GB file itself is not tested.** Memory no longer follows the file size |
 | Merge 2x100 pages under 5 s | Feature not built | Not measurable |
@@ -30,11 +30,15 @@ Edits on the 409 MB scan (engine, one run): rotate one page **1.7-1.8 s** (write
 
 How: (1) the file is memory-mapped and PDFium reads it in place (a probe opened the 409 MB scan in 33 ms with no 409 MB copy); (2) undo history is snapshot files on disk (cap 20 steps and 2 GB), not byte arrays; (3) page sizes come from PDFBox, because PDFium's `loadPage` parses the page and on a scan keeps the whole image cached (reading all 120 sizes alone cost +820 MB working set); (4) the PDFium document handle is re-opened every 12 pages touched, which frees that cache (about 30 ms).
 
+## Scroll queue, 2026-10-20
+`RenderQueue` (app-desktop): one renderer, most important first (pages on screen, then two ahead and one behind, then thumbnails), and a request whose page scrolled away before its turn is dropped. Same check (`:app-desktop:scrollCheck`), same machine, two runs each: old behaviour 9.4 s / 133-139 renders; queue 0.47-0.48 s / 15 renders. After the change in the real exe: cold start 1.7-2.0 s, 409 MB scan 315 MB working set (look-ahead costs about 15-20 MB).
+A low-resolution first pass was measured and rejected: on a scan a 200 px render still costs 67 ms against 100 ms at 1600 px, because JPEG decoding dominates. PDFium's cheaper-scaling flag gave about 25% but blurs or aliases pages, so it is not used.
+
 ## First run (before these changes), for the record
 Cold start 1.8-2.2 s; 300 pages 310 MB; 409 MB scan 1.6 GB working set; scan render median 82 ms.
 
 ## What this means for the next work
-1. Scrolling scans: render queue with cancel and a low-resolution first pass (render median 102 ms per page; 0% of frames in budget).
+1. Scans still take about 0.1 s per page to appear after you stop (decode-bound). Ideas: cache decoded pages across the recycle, render only the visible part when zoomed in (tiles), and measure real scroll frame rate.
 2. Edits freeze the window on big files (rotate 1.7 s on 409 MB): run edits off the UI thread with a busy state, and consider incremental saves.
 3. Startup is close to the limit (about 2.0 s of 2.5 s): preload PDFium during a splash before adding more work to launch.
 4. Make a 1 GB / 840-page test file (generator in `spikes`) before claiming the scan thresholds, and re-measure everything above.

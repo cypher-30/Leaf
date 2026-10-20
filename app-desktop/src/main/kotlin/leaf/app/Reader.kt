@@ -27,8 +27,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import leaf.pdf.OutlineItem
 import leaf.ui.components.*
 import leaf.ui.icons.LeafIcons
@@ -36,19 +37,31 @@ import leaf.ui.theme.Leaf
 import leaf.ui.theme.LeafRadius
 import leaf.ui.theme.LeafSpace
 
-/** One rendered page. Shows the page colour until the bitmap is ready; cached by revision, page and width. */
+/** Widest page (in pixels) that is rendered ahead of time; beyond this only the visible page is rendered. */
+private const val MAX_PREFETCH_WIDTH_PX = 2400
+
+private class Shown(val revision: Int, val image: ImageBitmap)
+
+/**
+ * One rendered page, cached by revision, page and width. Renders go through the state's render queue: a page that scrolls
+ * out of sight before its turn is never rendered. While a new size is rendering (after zooming) the previous picture of the
+ * same document version stays on screen, stretched, instead of flashing empty.
+ */
 @Composable
-fun PageImage(state: AppState, index: Int, widthPx: Int, modifier: Modifier = Modifier, links: Boolean = false) {
-    val doc = state.doc ?: return
-    val view = doc.view
-    val key = "${state.revision}:$index:$widthPx"
-    val img by produceState(state.cache.get(key), key) {
-        if (value == null) {
-            value = withContext(Dispatchers.IO) {
-                try { view.render(index, widthPx).toImageBitmap() } catch (e: Exception) { null }
-            }?.also { state.cache.put(key, it) }
-        }
+fun PageImage(
+    state: AppState, index: Int, widthPx: Int, modifier: Modifier = Modifier, links: Boolean = false,
+    priority: RenderPriority = RenderPriority.Visible,
+) {
+    state.doc ?: return
+    val revision = state.revision
+    val key = "$revision:$index:$widthPx"
+    var shown by remember { mutableStateOf<Shown?>(null) }
+    LaunchedEffect(key) {
+        val hit = state.cache.get(key)
+        val img = hit ?: state.renderQueue.request(key, index, widthPx, priority)
+        if (img != null) shown = Shown(revision, img)
     }
+    val img = state.cache.get(key) ?: shown?.takeIf { it.revision == revision }?.image
     if (links && index == 0 && img != null) LaunchedEffect(Unit) { state.noteFirstPage() }
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
@@ -75,6 +88,21 @@ fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier =
         val pageW = fitWidth * state.zoom
         val contentW = maxOf(maxWidth, pageW + pad * 2)
         val hs = rememberScrollState()
+        val widthPx = (pageW.value * density.density).toInt().coerceAtLeast(1)
+        // Look-ahead: once the pages on screen are done, render two pages ahead and one behind, so the next step of scrolling is ready.
+        // Skipped when zoomed in far: those bitmaps are huge and the user is looking at one page.
+        val revision = state.revision
+        LaunchedEffect(listState, widthPx, revision) {
+            if (widthPx > MAX_PREFETCH_WIDTH_PX) return@LaunchedEffect
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.let { it.firstOrNull()?.index to it.lastOrNull()?.index } }
+                .collectLatest { (first, last) ->
+                    if (first == null || last == null) return@collectLatest
+                    val targets = listOf(last + 1, last + 2, first - 1).filter { it in 0 until view.pageCount }
+                    coroutineScope {
+                        targets.forEach { i -> launch { state.renderQueue.request("$revision:$i:$widthPx", i, widthPx, RenderPriority.Ahead) } }
+                    }
+                }
+        }
         Box(Modifier.fillMaxSize().horizontalScroll(hs)) {
             LazyColumn(
                 Modifier.width(contentW).fillMaxHeight(), state = listState,
@@ -86,7 +114,7 @@ fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier =
                     val s = view.pageSize(i)
                     val h = pageW * (s.heightPt / s.widthPt)
                     PageImage(
-                        state, i, (pageW.value * density.density).toInt().coerceAtLeast(1),
+                        state, i, widthPx,
                         Modifier.width(pageW).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp))
                             .border(1.dp, Leaf.colors.border),
                         links = true,
@@ -122,6 +150,7 @@ fun ThumbnailPanel(state: AppState, modifier: Modifier = Modifier) {
                     Modifier.width(w).height(w * (s.heightPt / s.widthPt))
                         .border(if (sel) 2.dp else 1.dp, if (sel) Leaf.colors.accent else Leaf.colors.border, RoundedCornerShape(LeafRadius.xs.dp))
                         .clickable { state.goToPage(i) },
+                    priority = RenderPriority.Thumbnail,
                 )
                 Txt("${i + 1}", Leaf.type.caption, if (sel) Leaf.colors.text else Leaf.colors.textMuted)
             }
