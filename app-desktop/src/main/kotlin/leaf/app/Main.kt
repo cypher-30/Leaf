@@ -106,10 +106,10 @@ private fun OpenLinkDialog(address: String, onCancel: () -> Unit, onOpen: () -> 
 fun main(args: Array<String>) = leafApplication(args)
 
 /** The whole app. [onReady] hands the state to a checker (see OpenFlowCheck); the real main passes nothing. */
-fun leafApplication(args: Array<String>, onReady: (AppState) -> Unit = {}) = application {
+fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.default(), onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
-    val state = remember { AppState().also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
+    val state = remember { AppState(recent).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
     val frameRef = remember { arrayOfNulls<Frame>(1) }
     val windowState = rememberWindowState(position = WindowPosition.Aligned(Alignment.Center), size = startSize())
     Window(

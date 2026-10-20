@@ -26,6 +26,13 @@ fun PageBitmap.toImageBitmap(): ImageBitmap {
 }
 
 /** A byte-budgeted cache of rendered pages. Keys carry the document revision so edits never show stale pages. */
+fun PageBitmap.toPng(): ByteArray {
+    val bmp = Bitmap()
+    bmp.allocPixels(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.OPAQUE))
+    bmp.installPixels(bgra)
+    return org.jetbrains.skia.Image.makeFromBitmap(bmp).encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
+}
+
 class PageCache(private val maxBytes: Long = 256L * 1024 * 1024) {
     private val map = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {}
     private var bytes = 0L
@@ -44,7 +51,7 @@ class PageCache(private val maxBytes: Long = 256L * 1024 * 1024) {
     @Synchronized fun clear() { map.clear(); bytes = 0 }
 }
 
-class AppState {
+class AppState(private val recent: RecentFiles? = null) {
     var doc: PdfDocument? by mutableStateOf(null)
         private set
     /** Mirrors doc.revision; reading it in composables makes them refresh after an edit, undo or redo. */
@@ -59,6 +66,9 @@ class AppState {
     var askDiscard by mutableStateOf<(() -> Unit)?>(null)
     /** Web address waiting for the user to say yes before it is opened in the browser. */
     var askOpenLink by mutableStateOf<String?>(null)
+    /** Recently opened files, newest first; empty unless a [RecentFiles] store was given (only the real app gives one). */
+    var recentList by mutableStateOf<List<RecentFiles.Entry>>(recent?.list() ?: emptyList())
+        private set
     val cache = PageCache()
     /** Links per "revision:page", loaded off the UI thread by the link layer; cleared with [cache]. */
     val linkCache = java.util.concurrent.ConcurrentHashMap<String, List<PageLink>>()
@@ -132,6 +142,10 @@ class AppState {
     }
 
     fun open(file: File, wait: Boolean = false) {
+        if (busy != null) { // a click or drop during another job must say why nothing happened
+            message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false)
+            return
+        }
         val go = {
             background("Opening ${file.name}", wait, onError = {
                 message = Message("Could not open this file", "${file.name} is not a PDF Leaf can read, or it is damaged. (${it.message ?: "no detail"})", true)
@@ -141,12 +155,48 @@ class AppState {
                 cache.clear(); linkCache.clear()
                 doc = d; zoom = 1f; currentPage = 0; scrollRequest = 0; message = null; refresh()
                 old?.close()
+                recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
+                saveThumbnailLater(file, d)
             }
         }
         if (doc?.dirty == true) askDiscard = go else go()
     }
 
+    /** Opens a file from the Home list; a file that was moved or deleted gets a plain message and leaves the list. */
+    fun openRecent(entry: RecentFiles.Entry) {
+        val f = File(entry.path)
+        if (f.isFile) { open(f); return }
+        recent?.let { it.remove(entry.path); recentList = it.list() }
+        message = Message("Leaf cannot find this file", "${f.name} was moved, renamed or deleted, so it was taken off the recent list.", true)
+    }
+
+    /**
+     * Saves a small picture of page 1 for the Home screen. It waits a moment so the page the user is waiting for is drawn first
+     * (PDFium handles one request at a time), and skips work when a picture for this exact file version already exists.
+     */
+    private fun saveThumbnailLater(file: File, d: PdfDocument) {
+        val r = recent ?: return
+        Thread {
+            try {
+                val target = r.thumbnailFile(file)
+                if (target.isFile) return@Thread
+                Thread.sleep(1500)
+                if (doc !== d || d.revision != 0) return@Thread
+                val png = d.view.render(0, 300).toPng()
+                if (d.revision != 0) return@Thread
+                target.parentFile.mkdirs()
+                val tmp = File(target.path + ".tmp")
+                tmp.writeBytes(png)
+                java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                r.tidyThumbnails()
+            } catch (_: Exception) { /* the document was closed or edited meanwhile: Home just shows its placeholder */ }
+        }.apply { isDaemon = true; name = "leaf-thumbnail" }.start()
+    }
+
+    fun thumbnailFor(entry: RecentFiles.Entry): File? = recent?.thumbnailFile(File(entry.path))?.takeIf { it.isFile }
+
     fun closeDoc() {
+        if (busy != null) return
         val go = { doc?.close(); doc = null; cache.clear(); linkCache.clear(); refresh() }
         if (doc?.dirty == true) askDiscard = go else go()
     }
