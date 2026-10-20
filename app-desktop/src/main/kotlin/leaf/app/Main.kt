@@ -141,6 +141,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 }
                 Key.Z -> { if (e.isShiftPressed) state.redo() else state.undo(); true }
                 Key.Y -> { state.redo(); true }
+                Key.K -> { if (state.paletteOpen) state.closePalette() else state.openPalette(); true }
                 Key.F -> { if (state.doc != null) { state.openSearch(); true } else false }
                 else -> false
             }
@@ -180,6 +181,12 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     Reader(state, onHome = { state.closeDoc() }, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
                 }
                 if (!splashDone && state.doc == null) Splash(state.reduceMotion) { splashDone = true; state.noteSplashDone() }
+                if (state.paletteOpen) {
+                    val commands = remember(state.doc, state.revision, state.busy, state.recentList, state.themeChoice, state.paletteOpen) {
+                        paletteCommands(state, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
+                    }
+                    CommandPalette(state, commands)
+                }
                 if (dropping) DropOverlay()
                 state.askOpenLink?.let { a ->
                     OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })

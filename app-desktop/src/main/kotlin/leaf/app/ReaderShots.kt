@@ -22,7 +22,11 @@ fun main(args: Array<String>) {
         }
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
-            LeafTheme(choice) { Reader(state, onHome = {}, onOpen = {}, onSaveCopy = {}) }
+            LeafTheme(choice) {
+                Reader(state, onHome = {}, onOpen = {}, onSaveCopy = {})
+                // LEAF_SHOT_PALETTE=words: draw the Ctrl+K window over the reader with those words already typed (use "-" for none).
+                System.getenv("LEAF_SHOT_PALETTE")?.let { q -> CommandPalette(state, paletteCommands(state, {}, {}), initialQuery = if (q == "-") "" else q) }
+            }
         }
         var t = 0L
         // LEAF_SHOT_BUSY=1: start a slow edit and capture while it is still running, to see the working notice.

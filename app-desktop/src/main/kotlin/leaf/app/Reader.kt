@@ -221,7 +221,9 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
     val listState = rememberLazyListState()
     var tab by remember { mutableStateOf(0) }
     // The file name is also in the window title, so it only shows when there is plenty of room.
-    val wide = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density >= 1180
+    val widthDp = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density
+    val wide = widthDp >= 1180
+    val veryWide = widthDp >= 1500
     // While Leaf works in the background the buttons that change the document are off; the notice only appears if it takes a while.
     val idle = state.busy == null
     var showBusy by remember { mutableStateOf(false) }
@@ -255,6 +257,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
             Txt("Page ${state.currentPage + 1} of ${doc.view.pageCount}", Leaf.type.caption, c.textMuted)
             Spacer(Modifier.width(LeafSpace.s4.dp))
+            PaletteButton(state, if (veryWide) Modifier.width(220.dp) else Modifier, compact = !veryWide)
             LeafSegmented(listOf("System", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = leaf.ui.theme.ThemeChoice.entries[it] })
         }
         state.message?.let { m ->

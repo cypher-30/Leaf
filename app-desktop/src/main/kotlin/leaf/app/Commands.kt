@@ -1,0 +1,83 @@
+package leaf.app
+
+import leaf.ui.icons.LeafIcons
+import leaf.ui.theme.ThemeChoice
+import java.io.File
+
+/** Other words people use for the tools that are not built yet, so a search for "combine" still finds Merge and says so plainly. */
+private val TOOL_SYNONYMS = mapOf(
+    "Edit text" to listOf("change", "words", "type", "rewrite", "typewriter", "replace"),
+    "Add notes" to listOf("highlight", "comment", "annotate", "underline", "draw", "stamp", "markup"),
+    "Fill and sign" to listOf("form", "signature", "sign", "initial", "complete"),
+    "Merge" to listOf("combine", "join", "append", "together", "unite"),
+    "Split" to listOf("divide", "separate", "extract", "cut", "break"),
+    "Convert" to listOf("export", "word", "image", "images", "jpg", "png", "text", "docx"),
+    "Compress" to listOf("shrink", "smaller", "reduce", "size", "optimise", "optimize", "email"),
+    "Protect" to listOf("password", "lock", "encrypt", "redact", "black", "private", "secure"),
+    "Scan to text" to listOf("ocr", "scanned", "recognise", "recognize", "searchable"),
+)
+
+/**
+ * Everything the palette can do right now, in the order it is shown when nothing is typed. What is offered depends on what is open:
+ * page tools only with a document, Save only when there is something to save. [onOpen] and [onSaveCopy] show the file pickers.
+ */
+fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit): List<PaletteCommand> {
+    val out = ArrayList<PaletteCommand>()
+    val doc = state.doc
+    val idle = state.busy == null
+    val busyNote = if (idle) null else "Leaf is busy. Try again in a moment."
+
+    out += PaletteCommand("open", "Open a PDF", "Choose a PDF file on this PC to read.", LeafIcons.FolderOpen, "Actions", "Ctrl+O",
+        listOf("file", "browse", "read", "load"), idle, busyNote) { onOpen() }
+    if (doc != null) {
+        out += PaletteCommand("find", "Find in this document", "Look for a word or phrase on every page.", LeafIcons.Search, "Actions", "Ctrl+F",
+            listOf("search", "locate", "text", "word")) { state.openSearch() }
+        out += PaletteCommand("save", "Save", "Save your changes into this file.", LeafIcons.Save, "Actions", "Ctrl+S",
+            listOf("keep", "write"), doc.dirty && idle, if (!doc.dirty) "No changes to save." else busyNote) { state.save() }
+        out += PaletteCommand("savecopy", "Save a copy", "Keep this file as it is and save your changes as a new file.", LeafIcons.Save, "Actions", "Ctrl+Shift+S",
+            listOf("save as", "export", "duplicate", "new file"), idle, busyNote) { onSaveCopy() }
+        out += PaletteCommand("undo", "Undo", "Take back your last change.", LeafIcons.Undo, "Actions", "Ctrl+Z",
+            listOf("revert", "back"), doc.canUndo && idle, if (!doc.canUndo) "Nothing to undo." else busyNote) { state.undo() }
+        out += PaletteCommand("redo", "Redo", "Put back the change you just took back.", LeafIcons.Redo, "Actions", "Ctrl+Y",
+            listOf("again", "forward"), doc.canRedo && idle, if (!doc.canRedo) "Nothing to redo." else busyNote) { state.redo() }
+        out += PaletteCommand("rotate", "Turn this page right", "Turn the page you are on a quarter turn clockwise.", LeafIcons.RotateRight, "Actions", null,
+            listOf("rotate", "sideways", "upside down", "orientation"), idle, busyNote) { state.rotate() }
+        out += PaletteCommand("delete", "Delete this page", "Remove the page you are on. You can undo it.", LeafIcons.Delete, "Actions", null,
+            listOf("remove", "discard", "erase"), doc.view.pageCount > 1 && idle, if (doc.view.pageCount <= 1) "A PDF needs at least one page." else busyNote) { state.deletePage() }
+        out += PaletteCommand("zoomin", "Zoom in", "Make the pages bigger.", LeafIcons.ZoomIn, "Actions", "Ctrl+scroll up",
+            listOf("bigger", "larger", "magnify", "enlarge")) { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) }
+        out += PaletteCommand("zoomout", "Zoom out", "Make the pages smaller.", LeafIcons.ZoomOut, "Actions", "Ctrl+scroll down",
+            listOf("smaller", "shrink", "reduce")) { state.zoom = (state.zoom / 1.2f).coerceAtLeast(0.25f) }
+        out += PaletteCommand("fit", "Fit page to width", "Make the page exactly as wide as the window.", LeafIcons.ZoomIn, "Actions", null,
+            listOf("reset", "zoom", "100")) { state.zoom = 1f }
+        out += PaletteCommand("home", "Back to Home", "Close this file and go to the Home screen.", LeafIcons.ArrowBack, "Actions", null,
+            listOf("close", "start", "main"), idle, busyNote) { state.closeDoc() }
+    }
+    for (t in ThemeChoice.entries) {
+        val (title, desc, syn) = when (t) {
+            ThemeChoice.Light -> Triple("Use light colours", "Light background with dark text.", listOf("theme", "day", "bright", "white"))
+            ThemeChoice.Dark -> Triple("Use dark colours", "Dark background, easier on the eyes at night.", listOf("theme", "night", "black"))
+            ThemeChoice.System -> Triple("Match Windows colours", "Follow the light or dark setting of Windows.", listOf("theme", "automatic", "system", "default"))
+        }
+        out += PaletteCommand("theme-$t", title, desc, if (t == ThemeChoice.Dark) LeafIcons.DarkMode else LeafIcons.LightMode, "Settings", null, syn,
+            state.themeChoice != t, "Already in use.") { state.themeChoice = t }
+    }
+    for (e in state.recentList.take(8)) {
+        val f = File(e.path)
+        out += PaletteCommand("recent-${e.path}", f.name, f.parentFile?.name?.let { "Recent file in $it" } ?: "Recent file", LeafIcons.PictureAsPdf, "Recent files", null,
+            listOf("recent", "file"), idle, busyNote) { state.openRecent(e) }
+    }
+    for (t in HOME_TASKS.filter { !it.live }) {
+        out += PaletteCommand("tool-${t.title}", t.title, t.description, t.icon, "Not in Leaf yet", null, TOOL_SYNONYMS[t.title].orEmpty(), false, "Not in Leaf yet.")
+    }
+    return out
+}
+
+/** "Go to page 12" when the query is a page number inside the open document, else null. */
+fun pageJumpCommand(state: AppState, query: String): PaletteCommand? {
+    val doc = state.doc ?: return null
+    val n = parsePageJump(query) ?: return null
+    val count = doc.view.pageCount
+    return if (n in 1..count) PaletteCommand("page-$n", "Go to page $n", "Jump to page $n of $count.", LeafIcons.ChevronRight, "Pages", null) { state.goToPage(n - 1) }
+    else PaletteCommand("page-$n", "Go to page $n", "Jump to page $n.", LeafIcons.ChevronRight, "Pages", null, available = false, note = "This document has $count pages.")
+}

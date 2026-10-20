@@ -171,6 +171,12 @@ class AppState(private val recent: RecentFiles? = null) {
         if (doc?.dirty == true) askDiscard = go else go()
     }
 
+    /** The Ctrl+K command window. */
+    var paletteOpen by mutableStateOf(false)
+        private set
+    fun openPalette() { paletteOpen = true }
+    fun closePalette() { paletteOpen = false }
+
     // ---- Find in this document (F005) ----
     class Hit(val page: Int, val match: TextMatch)
     var searchOpen by mutableStateOf(false)
