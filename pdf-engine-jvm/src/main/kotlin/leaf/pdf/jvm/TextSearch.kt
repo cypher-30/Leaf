@@ -23,15 +23,17 @@ internal fun findMatches(codes: IntArray, boxes: FloatArray, n: Int, query: Stri
     val q = normaliseQuery(query)
     if (q.isEmpty() || n <= 0) return emptyList()
     val hay = StringBuilder()
+    val shown = StringBuilder() // the same text with its original capitals, for the snippet; always the same length as [hay]
     val origin = ArrayList<Int>(n) // for each UTF-16 unit of [hay], the character it came from
     for (i in 0 until n) {
         val cp = codes[i]
         if (cp == 0xAD) continue
         if (isBlank(cp)) {
-            if (hay.isNotEmpty() && hay.last() != ' ') { hay.append(' '); origin.add(i) }
+            if (hay.isNotEmpty() && hay.last() != ' ') { hay.append(' '); shown.append(' '); origin.add(i) }
         } else {
             val s = String(Character.toChars(cp)).lowercase()
-            hay.append(s); repeat(s.length) { origin.add(i) }
+            val o = String(Character.toChars(cp))
+            hay.append(s); shown.append(if (o.length == s.length) o else s); repeat(s.length) { origin.add(i) }
         }
     }
     val out = ArrayList<RawMatch>()
@@ -40,7 +42,7 @@ internal fun findMatches(codes: IntArray, boxes: FloatArray, n: Int, query: Stri
         val at = hay.indexOf(q, from)
         if (at < 0) break
         val end = at + q.length
-        val (text, ms, me) = snippet(hay, at, end)
+        val (text, ms, me) = snippet(shown, at, end)
         out += RawMatch(text, ms, me, lineBoxes(codes, boxes, origin[at], origin[end - 1]))
         from = end
     }

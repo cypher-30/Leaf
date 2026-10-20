@@ -47,6 +47,10 @@ class SearchTest {
         assertEquals("vegetables", m.snippet.substring(m.matchStart, m.matchEnd))
         assertTrue(m.snippet.contains("fruit and") && m.snippet.endsWith("use only."))
     }
+    @Test fun theSnippetKeepsTheOriginalCapitals() {
+        val m = Fake("Order from Greenway Association today").find("greenway")
+        assertEquals("Greenway", m.single().snippet.substring(m.single().matchStart, m.single().matchEnd))
+    }
     @Test fun aLongPageGivesEllipsesInTheSnippet() {
         val m = Fake("x".repeat(100) + " needle " + "y".repeat(100)).find("needle").single()
         assertTrue(m.snippet.startsWith("…") && m.snippet.endsWith("…"))

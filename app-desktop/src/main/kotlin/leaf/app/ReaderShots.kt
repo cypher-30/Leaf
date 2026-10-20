@@ -14,6 +14,12 @@ fun main(args: Array<String>) {
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
         val state = AppState().also { it.open(pdf, wait = true); it.themeChoice = choice }
         if (args.size > 2) state.goToPage(args[2].toInt())
+        // LEAF_SHOT_FIND=word: open the find panel, search, and wait for the scan to finish before capturing.
+        System.getenv("LEAF_SHOT_FIND")?.let { q ->
+            state.openSearch(); state.typeQuery(q)
+            val end = System.nanoTime() + 20_000_000_000L
+            Thread.sleep(500); while ((state.searching || state.query != q) && System.nanoTime() < end) Thread.sleep(20)
+        }
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) { Reader(state, onHome = {}, onOpen = {}, onSaveCopy = {}) }

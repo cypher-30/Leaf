@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -56,7 +57,7 @@ fun SearchHighlightLayer(state: AppState, index: Int) {
         for ((i, m) in here) for (r in m.rects) {
             val x = r.left * size.width; val y = r.top * size.height
             val w = (r.right - r.left) * size.width; val h = (r.bottom - r.top) * size.height
-            drawRoundRect(c.searchHighlight, Offset(x - 1.dp.toPx(), y - 1.dp.toPx()), Size(w + 2.dp.toPx(), h + 2.dp.toPx()), CornerRadius(2.dp.toPx()), alpha = if (i == current) 0.85f else 0.5f)
+            drawRoundRect(c.searchHighlight, Offset(x - 1.dp.toPx(), y - 1.dp.toPx()), Size(w + 2.dp.toPx(), h + 2.dp.toPx()), CornerRadius(2.dp.toPx()), alpha = if (i == current) 1f else 0.6f, blendMode = BlendMode.Multiply)
             if (i == current) drawRoundRect(c.accent, Offset(x - 2.dp.toPx(), y - 2.dp.toPx()), Size(w + 4.dp.toPx(), h + 4.dp.toPx()), CornerRadius(3.dp.toPx()), style = Stroke(2.dp.toPx()))
         }
     }
@@ -96,6 +97,7 @@ fun FindPanel(state: AppState, modifier: Modifier = Modifier) {
                 LeafIconButton(LeafIcons.ExpandMore, "Next match (Enter)", { state.nextHit() }, enabled = state.hits.isNotEmpty())
             }
             state.searchNote?.let { Txt(it, Leaf.type.body, c.textMuted) }
+            if (state.query.isBlank()) Txt("Type a word or phrase. Every match is listed here and marked on the pages.", Leaf.type.body, c.textMuted)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s2.dp)) {
             itemsIndexed(state.hits) { i, h ->
