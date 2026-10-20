@@ -105,8 +105,7 @@ class AppState(private val recent: RecentFiles? = null) {
         val now = java.time.Instant.now()
         val own = ProcessHandle.current()
         fun since(h: ProcessHandle?) = h?.info()?.startInstant()?.orElse(null)?.let { java.time.Duration.between(it, now).toMillis() }
-        File(out).appendText("$what: ${since(own)} ms after JVM process start, ${since(own.parent().orElse(null))} ms after launcher start
-")
+        File(out).appendText("$what: ${since(own)} ms after JVM process start, ${since(own.parent().orElse(null))} ms after launcher start\n")
     }
 
     /**

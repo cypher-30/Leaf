@@ -38,6 +38,10 @@ Cold start after this change, real exe, quiet machine: report 1.94, 1.98, 1.99, 
 `RenderQueue` (app-desktop): one renderer, most important first (pages on screen, then two ahead and one behind, then thumbnails), and a request whose page scrolled away before its turn is dropped. Same check (`:app-desktop:scrollCheck`), same machine, two runs each: old behaviour 9.4 s / 133-139 renders; queue 0.47-0.48 s / 15 renders. After the change in the real exe: cold start 1.7-2.0 s, 409 MB scan 315 MB working set (look-ahead costs about 15-20 MB).
 A low-resolution first pass was measured and rejected: on a scan a 200 px render still costs 67 ms against 100 ms at 1600 px, because JPEG decoding dominates. PDFium's cheaper-scaling flag gave about 25% but blurs or aliases pages, so it is not used.
 
+## Home screen, 2026-10-20
+Cold start "to the Home screen" is now logged (`home shown`, same LEAF_TIMING file). Real exe, no arguments, quiet machine: **1.30-1.46 s** after launcher start (4 runs); Home does no PDFium work. Launch with a PDF argument, interleaved 8+8: 2.17 s median with the recent list, 2.09 s without (about 0.1 s for recording the file); individual runs 2.0-2.6 s, so the 2.5 s limit is met typically, not every run.
+**Measuring while a Gradle daemon was running gave 3.5-7 s** (Home 4.0-5.3 s, PDF 4.9-7.4 s): stop the daemon (`gradle --stop`) before any timing run. A leftover `python` process using about 70% of a core since 19:02 also sat on the machine; it is not Leaf's and was left alone.
+
 ## First run (before these changes), for the record
 Cold start 1.8-2.2 s; 300 pages 310 MB; 409 MB scan 1.6 GB working set; scan render median 82 ms.
 

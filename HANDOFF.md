@@ -16,7 +16,7 @@ Scope (user decision, 2026-10-19): every must/should/could feature in `replica/f
 | build | **in progress**: first slice works, user opened the app and confirmed it works |
 | test, diff | not started |
 
-Built so far (six matrix rows are `partial`: F001, F003, F006, F037, F076, F077): open a PDF, continuous scroll with PDFium, zoom (buttons, Ctrl+scroll, Fit width), Pages (thumbnails) and Contents panels with jump, rotate and delete the current page, Undo/Redo, Save (atomic) vs Save a copy, "Not saved" badge, discard prompt, System/Light/Dark switch, plain-language error banners. Details and gaps: `replica/build-log.md`.
+Built so far (seven matrix rows are `partial`: F001, F003, F006, F037, F073, F076, F077): open a PDF, continuous scroll with PDFium, zoom (buttons, Ctrl+scroll, Fit width), Pages (thumbnails) and Contents panels with jump, rotate and delete the current page, Undo/Redo, Save (atomic) vs Save a copy, "Not saved" badge, discard prompt, System/Light/Dark switch, plain-language error banners. Details and gaps: `replica/build-log.md`.
 
 ## Test files (use these for every check)
 `testdata/` (committed, made-up content, regenerate with `python -I tools/gen_testpdfs.py`; README there lists what each exercises):
@@ -48,7 +48,7 @@ Seen so far in Leaf (offscreen renders only): all three open and render; screens
 - `pdf-core`: `PdfApi.kt` interfaces (`PdfView` read side, `PdfDocument` edit side, `PageBitmap`, `OutlineItem`). Pure Kotlin. Only engine modules may import PDF libraries.
 - `pdf-engine-jvm`: `PdfiumNative` (reflection over the binding's JNI bridge, one place), `PdfiumView` (one dedicated PDFium thread, outline via PDFBox), `Documents.kt` (`Pdf.open`, snapshot-based edits with PDFBox 3.0.8, undo/redo up to 20, atomic save). Tests in `src/test/kotlin/DocumentTest.kt` (5 pass).
 - `ui-core`: `theme/Tokens.kt` is **generated** (`python -I tools/update_tokens.py` then `python -I tools/gen_theme.py` from `replica/design/claude-design-tokens.json`); `Theme.kt` (variable Atkinson fonts via Skia clones per weight), `components/Components.kt`, `icons/LeafIcons.kt`, `Catalogue.kt`, fonts + OFL texts in `resources/fonts/`.
-- `app-desktop`: `Main.kt` (window, Home, shortcuts, dialogs), `AppState.kt` (state, page cache), `Reader.kt` (scroller, thumbnails, Contents, toolbar), `Shots.kt`/`ReaderShots.kt` (offscreen renders).
+- `app-desktop`: `Main.kt` (window, shortcuts, dialogs, drag-and-drop), `Home.kt` (Home screen), `RecentFiles.kt` (recent list and page-1 pictures in %APPDATA%\Leaf), `AppState.kt` (state, page cache), `Reader.kt` (scroller, thumbnails, Contents, toolbar), `Shots.kt`/`ReaderShots.kt` (offscreen renders).
 - `spikes/`: throwaway spike code (git-tracked source; test data, libs, tessdata ignored).
 - `replica/`: project.json (stages, decisions, policy), features.csv, architecture.md, spikes.md, build-log.md, design/ (tokens, assets, components.md, motion.md, assets.md, pages/), clone-screens/, recon.md, feedback files.
 
@@ -81,7 +81,7 @@ Before asking the user to test: `createDistributable`, then launch the exe once 
 0. Quick wins first: try Open, scroll, Contents, rotate, delete, undo, Save a copy on each test file in the real window and log what breaks; then fix the form-field drawing gap (blocks F029) and make links clickable.
 1. Measure the real app against the thresholds (cold start, scroll fps, memory) on `text300.pdf` and `scan120.pdf` (in `spikes/testdata/`, regenerate with `spikes` `GenPdfs` if missing). Record in `replica/tuning.md` / build-log.
 2. Fix the remaining structural issues: render queue with cancellation and progressive scans (done), edits off the UI thread with a busy state (done), incremental saves. (File-based loading and snapshot history are done.)
-3. Splash (read the Brand page in Claude Design for the 1750 ms keyframes; static 1300 ms version for reduce-motion), Home with recent files and drag-and-drop, Search (F005), command palette (F074), tabs (F004), Settings (F080).
+3. Home is done as far as the app can do today (F073 partial: only Read and Organise pages work; the other cards are dimmed). Next: splash (read the Brand page in Claude Design for the 1750 ms keyframes; static 1300 ms version for reduce-motion), Search (F005), command palette (F074), tabs (F004), Settings (F080).
 4. Then feature by feature in the build order in `replica/architecture.md` (merge/split/organise, annotate, forms, sign, compress, OCR, convert, redact, batch...). Each feature: all states, light and dark screenshots, matrix row to `partial`/`implemented`, build-log line, commit. Never mark `verified` in build (that is `replica-test`).
 5. Ask the user to view Claude Design pages "Leaf Screens 3/4/5" (screens 35-41) once more if anything looks off; the user opened them and said "it's okay for now".
 
