@@ -87,6 +87,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
     }
     out += PaletteCommand("merge", "Merge PDFs", "Join several PDFs into one new file. The originals are not changed.", LeafIcons.CallMerge, "Tools", null,
         TOOL_SYNONYMS["Merge"].orEmpty() + listOf("merge", "concatenate", "combine files"), idle, busyNote) { state.openMerge() }
+    out += PaletteCommand("split", "Split a PDF", "Break one PDF into several smaller files. The original is not changed.", LeafIcons.CallSplit, "Tools", null,
+        TOOL_SYNONYMS["Split"].orEmpty() + listOf("split", "separate", "extract pages", "odd even"), idle, busyNote) { state.openSplit() }
     for (t in HOME_TASKS.filter { !it.live }) {
         out += PaletteCommand("tool-${t.title}", t.title, t.description, t.icon, "Not in Leaf yet", null, TOOL_SYNONYMS[t.title].orEmpty(), false, "Not in Leaf yet.")
     }

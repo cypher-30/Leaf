@@ -103,4 +103,98 @@ interface PdfTools {
      * so a failure never leaves a half-written [target]. Returns the number of pages written. [onProgress] gets (files done, files total).
      */
     fun merge(inputs: List<MergeInput>, options: MergeOptions, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): Int
+
+    /**
+     * Writes one new PDF per entry of [pieces] (zero-based pages of [source]) into [folder], named [names] + ".pdf". Never replaces a file
+     * that already exists there (a name is made unique) and never changes [source]. Returns the files written. [onProgress] gets (done, total).
+     */
+    fun split(source: java.io.File, pieces: List<List<Int>>, names: List<String>, folder: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<java.io.File>
+}
+
+// ---- Split ----
+
+enum class SplitMode { EveryFewPages, PageRanges, EverySinglePage, OddAndEven, AfterPages }
+
+/** What a split will make: [pieces] are zero-based page lists, one per new file, or a plain-words [problem]. */
+class SplitPlan(val pieces: List<List<Int>>, val problem: String?)
+
+const val MAX_SPLIT_FILES = 500
+
+/**
+ * Works out the new files for [mode] on a document of [pageCount] pages. [input] is the text the person typed for the mode:
+ * the number of pages per file, a list of ranges ("1-3, 5, 7-9": one file each), or the pages to split after ("3, 7").
+ */
+fun planSplit(mode: SplitMode, input: String, pageCount: Int): SplitPlan {
+    fun bad(m: String) = SplitPlan(emptyList(), m)
+    val pieces: List<List<Int>> = when (mode) {
+        SplitMode.EverySinglePage -> (0 until pageCount).map { listOf(it) }
+        SplitMode.OddAndEven -> {
+            if (pageCount < 2) return bad("This file has one page, so there is nothing to split into odd and even pages.")
+            listOf((0 until pageCount step 2).toList(), (1 until pageCount step 2).toList())
+        }
+        SplitMode.EveryFewPages -> {
+            val n = input.trim().toIntOrNull() ?: return bad("Type how many pages each file should have, for example 5.")
+            if (n < 1) return bad("Each file needs at least 1 page.")
+            if (n >= pageCount) return bad("This file has $pageCount page${if (pageCount == 1) "" else "s"}, so $n per file would make just one file. Type a smaller number.")
+            (0 until pageCount).chunked(n)
+        }
+        SplitMode.PageRanges -> {
+            if (input.isBlank()) return bad("Type the pages for each file, for example 1-3, 5, 7-9. Each comma makes a new file.")
+            val out = ArrayList<List<Int>>()
+            for (part in input.split(',')) {
+                when (val r = parsePageRange(part.trim().ifEmpty { "x" }, pageCount)) {
+                    is RangeResult.Problem -> return bad(r.message)
+                    is RangeResult.Pages -> out += listOf(r.pages)
+                }
+            }
+            out
+        }
+        SplitMode.AfterPages -> {
+            if (input.isBlank()) return bad("Type the pages to split after, for example 3, 7. A new file starts on the page after each one.")
+            val cuts = sortedSetOf<Int>()
+            for (part in input.split(',')) {
+                val n = part.trim().toIntOrNull() ?: return bad("\"${part.trim()}\" is not a page number. Write pages like 3, 7.")
+                if (n < 1 || n >= pageCount) return bad("Splitting after page $n does not work: this file has $pageCount pages, so choose a page from 1 to ${pageCount - 1}.")
+                cuts += n
+            }
+            val out = ArrayList<List<Int>>(); var start = 0
+            for (c in cuts) { out += listOf((start until c).toList()); start = c }
+            out += listOf((start until pageCount).toList()); out
+        }
+    }
+    if (pieces.size > MAX_SPLIT_FILES) return bad("That would make ${pieces.size} files. Leaf makes up to $MAX_SPLIT_FILES at once; choose fewer.")
+    if (pieces.size < 2 && mode != SplitMode.PageRanges) return bad("That would make only one file. Choose a way that makes two or more.")
+    return SplitPlan(pieces, null)
+}
+
+/** "pages 1-3", "page 4", "pages 1-3, 5" for a list of zero-based pages. */
+fun pagesLabel(pages: List<Int>): String {
+    if (pages.size == 1) return "page ${pages[0] + 1}"
+    val runs = ArrayList<String>(); var i = 0
+    while (i < pages.size) {
+        var j = i
+        while (j + 1 < pages.size && pages[j + 1] == pages[j] + 1) j++
+        runs += if (j == i) "${pages[i] + 1}" else if (j == i + 1) "${pages[i] + 1}, ${pages[j] + 1}" else "${pages[i] + 1}-${pages[j] + 1}"
+        i = j + 1
+    }
+    return "pages " + runs.joinToString(", ")
+}
+
+/**
+ * Names for the new files, without ".pdf". The pieces the person ticked are joined with "-": the original name, the number
+ * (padded so the files sort in order: 01, 02, ...) and the pages ("p1-3"). Nothing ticked falls back to the number so names never collide.
+ */
+fun splitNames(original: String, pieces: List<List<Int>>, useName: Boolean, useNumber: Boolean, usePages: Boolean): List<String> {
+    val width = pieces.size.toString().length
+    val clean = { s: String -> s.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.') }
+    val names = pieces.mapIndexed { i, p ->
+        val bits = ArrayList<String>()
+        if (useName) bits += original
+        if (useNumber || (!usePages && !useName)) bits += (i + 1).toString().padStart(width, '0')
+        if (usePages) bits += pagesLabel(p).replace("pages ", "p").replace("page ", "p").replace(", ", "_")
+        clean(bits.joinToString("-")).ifEmpty { "part" }
+    }
+    // Two files must never get the same name (a later one would replace an earlier one).
+    val seen = HashMap<String, Int>()
+    return names.map { n -> val k = n.lowercase(); val c = (seen[k] ?: 0) + 1; seen[k] = c; if (c == 1) n else "$n-$c" }
 }

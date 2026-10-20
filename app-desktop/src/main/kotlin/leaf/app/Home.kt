@@ -62,7 +62,7 @@ val HOME_TASKS = listOf(
     HomeTask("Fill and sign", "Type into forms and add your signature.", LeafIcons.Edit, false),
     HomeTask("Organise pages", "Turn or delete pages.", LeafIcons.GridView, true),
     HomeTask("Merge", "Join several PDFs into one file.", LeafIcons.CallMerge, true),
-    HomeTask("Split", "Break one PDF into smaller files.", LeafIcons.CallSplit, false),
+    HomeTask("Split", "Break one PDF into smaller files.", LeafIcons.CallSplit, true),
     HomeTask("Convert", "Turn a PDF into images or text, and back.", LeafIcons.SwapHoriz, false),
     HomeTask("Compress", "Make the file smaller for email.", LeafIcons.Compress, false),
     HomeTask("Protect", "Add a password or black out private details.", LeafIcons.Lock, false),
@@ -130,7 +130,7 @@ fun Home(state: AppState, onOpen: () -> Unit) {
                     }
                     Grid(HOME_TASKS + null, taskCols, gap) { task ->
                         if (task == null) DropCard(onOpen, Modifier.fillMaxSize())
-                        else LeafTaskCard(task.title, task.description, task.icon, if (task.title == "Merge") ({ state.openMerge() }) else onOpen, Modifier.fillMaxSize(), enabled = task.live, note = "Not in Leaf yet.")
+                        else LeafTaskCard(task.title, task.description, task.icon, when (task.title) { "Merge" -> ({ state.openMerge() }); "Split" -> ({ state.openSplit() }); else -> onOpen }, Modifier.fillMaxSize(), enabled = task.live, note = "Not in Leaf yet.")
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp), verticalAlignment = Alignment.Bottom) {

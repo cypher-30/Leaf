@@ -147,6 +147,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         onPreviewKeyEvent = { e ->
             if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.settingsOpen) { state.settingsOpen = false; true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.mergeOpen && !state.paletteOpen) { state.closeMerge(); true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.splitOpen && !state.paletteOpen) { state.closeSplit(); true }
             else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }
                 Key.W -> { state.closeActiveTab(); true }
@@ -213,6 +214,12 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                         val name = first?.name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.plus(" (merged).pdf") ?: "Merged.pdf"
                         pickFile(window, "Save the merged PDF as", true, name, first?.parentFile)?.let { state.merge(it) }
                     },
+                )
+                if (state.splitOpen) SplitScreen(
+                    state,
+                    onChooseFile = { pickFile(window, "Choose the PDF to split", false)?.let { state.setSplitSource(it) } },
+                    onSplit = { state.split() },
+                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
                 )
                 if (state.settingsOpen) SettingsScreen(state, onShowFolder = { state.dataFolder?.let { f -> runCatching { f.mkdirs(); java.awt.Desktop.getDesktop().open(f) } } })
                 if (state.paletteOpen) {

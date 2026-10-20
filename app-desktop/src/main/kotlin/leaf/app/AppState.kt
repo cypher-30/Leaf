@@ -234,7 +234,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     private var nextMergeId = 1
     private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
 
-    fun openMerge() { mergeOpen = true; settingsOpen = false }
+    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false }
     fun closeMerge() { mergeOpen = false }
 
     /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
@@ -287,6 +287,75 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
             tools.merge(inputs, options, target)
             mergeItems.clear(); mergeOpen = false; message = null
             runWhenIdle { open(target) }
+        }
+    }
+
+    // ---- Split (F049, F052) ----
+    class SplitSource(val file: File, val pageCount: Int)
+    /** What a finished split made: where, and how many files. */
+    class SplitDone(val folder: File, val count: Int)
+    var splitOpen by mutableStateOf(false)
+    var splitSource by mutableStateOf<SplitSource?>(null)
+        private set
+    var splitMode by mutableStateOf(leaf.pdf.SplitMode.EveryFewPages)
+    var splitFew by mutableStateOf("5")
+    var splitRanges by mutableStateOf("")
+    var splitAfter by mutableStateOf("")
+    var nameUseName by mutableStateOf(true)
+    var nameUseNumber by mutableStateOf(true)
+    var nameUsePages by mutableStateOf(false)
+    var splitDone by mutableStateOf<SplitDone?>(null)
+        private set
+
+    /** Opens the Split page, starting with the file in the tab being shown (if any). */
+    fun openSplit() {
+        settingsOpen = false; mergeOpen = false; splitOpen = true; splitDone = null
+        val f = active?.file
+        if (f != null && splitSource?.file != f) setSplitSource(f)
+    }
+    fun closeSplit() { splitOpen = false }
+
+    /** Chooses the PDF to split; its page count is read in the background. */
+    fun setSplitSource(file: File, wait: Boolean = false) {
+        if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be split.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        background("Reading ${file.name}", wait, onError = {
+            message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot split it.", true)
+        }) { splitSource = SplitSource(file, tools.pageCount(file)); splitDone = null; message = null }
+    }
+
+    private val splitInput: String get() = when (splitMode) {
+        leaf.pdf.SplitMode.EveryFewPages -> splitFew
+        leaf.pdf.SplitMode.PageRanges -> splitRanges
+        leaf.pdf.SplitMode.AfterPages -> splitAfter
+        else -> ""
+    }
+    /** The files the current choices would make, or the reason they cannot. Null until a file is chosen. */
+    val splitPlan: leaf.pdf.SplitPlan? get() = splitSource?.let { leaf.pdf.planSplit(splitMode, splitInput, it.pageCount) }
+    val splitNameList: List<String> get() {
+        val s = splitSource ?: return emptyList(); val p = splitPlan ?: return emptyList()
+        return leaf.pdf.splitNames(s.file.name.removeSuffix(".pdf").removeSuffix(".PDF"), p.pieces, nameUseName, nameUseNumber, nameUsePages)
+    }
+    /** The new folder: next to the original, named after it, and never one that already exists. */
+    fun splitFolder(): File? {
+        val s = splitSource ?: return null
+        val base = s.file.name.removeSuffix(".pdf").removeSuffix(".PDF") + " (split)"
+        var f = File(s.file.parentFile, base); var n = 2
+        while (f.exists()) f = File(s.file.parentFile, "$base $n").also { n++ }
+        return f
+    }
+    /** Open tabs whose unsaved changes the split will not see (it reads the saved file). */
+    val splitUnsaved: Boolean get() = splitSource?.let { s -> tabs.any { it.doc.dirty && sameFile(it.file, s.file) } } == true
+
+    /** Makes the files in the background. The original is never changed. */
+    fun split(wait: Boolean = false, folder: File? = splitFolder()) {
+        val s = splitSource ?: return
+        val plan = splitPlan ?: return
+        if (plan.problem != null || folder == null) return
+        val names = splitNameList
+        background("Splitting ${s.file.name} into ${plan.pieces.size} files", wait, onError = { message = Message("Could not split", it.message ?: "Unknown problem", true) }) {
+            val made = tools.split(s.file, plan.pieces, names, folder)
+            splitDone = SplitDone(folder, made.size); message = null
         }
     }
 
@@ -387,6 +456,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
         if (mergeOpen) { addMergeFiles(files); return }
+        if (splitOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Split works on one PDF. Drop just the one you want to split.", false) else files.firstOrNull()?.let { setSplitSource(it) }; return }
         when {
             files.isEmpty() -> return
             files.size > 1 -> message = Message("Drop one PDF at a time", "You dropped ${files.size} files. Leaf opens one PDF at a time, so drop just the one you want to read.", false)

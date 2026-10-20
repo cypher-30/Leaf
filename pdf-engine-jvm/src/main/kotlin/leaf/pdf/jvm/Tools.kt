@@ -58,4 +58,37 @@ object PdfBoxTools : PdfTools {
             if (tmp.exists()) tmp.delete()
         }
     }
+
+    override fun split(source: File, pieces: List<List<Int>>, names: List<String>, folder: File, onProgress: (Int, Int) -> Unit): List<File> {
+        require(pieces.isNotEmpty() && pieces.size == names.size) { "Nothing to split." }
+        val madeFolder = !folder.exists()
+        folder.mkdirs()
+        require(folder.isDirectory) { "Leaf could not create the folder ${folder.path}." }
+        val written = ArrayList<File>()
+        try {
+            pieces.forEachIndexed { i, pages ->
+                var target = File(folder, names[i] + ".pdf"); var n = 2
+                while (target.exists()) target = File(folder, names[i] + "-" + n++ + ".pdf")
+                val tmp = File(target.path + ".leaf-tmp")
+                try {
+                    // A fresh copy per piece keeps forms and links inside the piece; PDFBox saves only what the kept pages use.
+                    Loader.loadPDF(source).use { d ->
+                        val keep = pages.toSet()
+                        require(keep.all { it in 0 until d.numberOfPages }) { "${source.name} has ${d.numberOfPages} pages, so the chosen pages do not fit." }
+                        for (p in d.numberOfPages - 1 downTo 0) if (p !in keep) d.removePage(p)
+                        d.documentCatalog.documentOutline = null // bookmarks of the whole file would point at pages that are not here
+                        d.save(tmp)
+                    }
+                    Files.move(tmp.toPath(), target.toPath())
+                } finally { if (tmp.exists()) tmp.delete() }
+                written += target
+                onProgress(i + 1, pieces.size)
+            }
+        } catch (e: Exception) {
+            written.forEach { it.delete() } // a split that stops half way leaves nothing behind
+            if (madeFolder && folder.list()?.isEmpty() == true) folder.delete()
+            throw e
+        }
+        return written
+    }
 }
