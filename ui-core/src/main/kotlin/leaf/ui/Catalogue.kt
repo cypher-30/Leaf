@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -84,9 +86,14 @@ fun Catalogue() {
             }
             Column(Modifier.width(440.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s6.dp)) {
                 Section("Task cards") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
-                        LeafTaskCard("Combine", "Put several PDFs into one.", LeafIcons.CallMerge, {}, Modifier.width(210.dp))
-                        LeafTaskCard("Make smaller", "Shrink a big file.", LeafIcons.Compress, {}, Modifier.width(210.dp), forceHover = true)
+                    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
+                        LeafTaskCard("Read", "Open a PDF and move through it.", LeafIcons.MenuBook, {}, Modifier.fillMaxWidth())
+                        LeafTaskCard("Merge", "Join several PDFs into one file.", LeafIcons.CallMerge, {}, Modifier.fillMaxWidth(), forceHover = true)
+                        LeafTaskCard("Split", "Break one PDF into smaller files.", LeafIcons.CallSplit, {}, Modifier.fillMaxWidth(), enabled = false, note = "Not in Leaf yet.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                            listOf(LeafIcons.Edit, LeafIcons.Title, LeafIcons.ChatBubble, LeafIcons.GridView, LeafIcons.SwapHoriz, LeafIcons.Lock, LeafIcons.Subject, LeafIcons.UploadFile, LeafIcons.ArrowBack)
+                                .forEach { androidx.compose.material.Icon(it, null, Modifier.size(28.dp), tint = Leaf.colors.accent) }
+                        }
                     }
                 }
                 Section("Banners") {

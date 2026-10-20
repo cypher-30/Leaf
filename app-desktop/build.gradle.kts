@@ -84,3 +84,10 @@ tasks.register<JavaExec>("readerShots") {
     val pdf = (project.findProperty("pdf") as String?) ?: "spikes/testdata/text300.pdf"
     args(layout.projectDirectory.dir("../replica/clone-screens").asFile.absolutePath, rootProject.file(pdf).absolutePath)
 }
+
+tasks.register<JavaExec>("homeShots") {
+    group = "verification"
+    mainClass.set("leaf.app.HomeShotsKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    args(layout.projectDirectory.dir("../replica/clone-screens").asFile.absolutePath, rootProject.file("testdata").absolutePath)
+}

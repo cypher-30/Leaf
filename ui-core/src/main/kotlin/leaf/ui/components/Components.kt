@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -268,27 +269,40 @@ fun LeafTab(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * A Home task card: icon, name, one-line description. When [enabled] is false the card is dimmed, has no hover or click, and shows
+ * [note] (a plain "Not in Leaf yet.") so nobody clicks it and wonders why nothing happens.
+ */
 @Composable
-fun LeafTaskCard(title: String, description: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, forceHover: Boolean = false) {
+fun LeafTaskCard(
+    title: String, description: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier,
+    forceHover: Boolean = false, enabled: Boolean = true, note: String? = null,
+) {
     val c = Leaf.colors
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val focused by src.collectIsFocusedAsState()
-    val hov = hovered || forceHover
+    val hov = enabled && (hovered || forceHover)
     val shape = RoundedCornerShape(LeafRadius.lg.dp)
-    Column(
-        modifier.focusRing(focused, c.accent, LeafRadius.lg).clip(shape)
+    Row(
+        modifier.focusRing(focused && enabled, c.accent, LeafRadius.lg).clip(shape)
             .background(if (hov) c.hover else c.surface)
             .border(1.dp, if (hov) c.borderInput else c.border, shape)
-            .hoverable(src).focusable(true, src).clickable(src, null, role = Role.Button, onClick = onClick)
-            .padding(LeafSpace.s6.dp),
-        verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
+            .hoverable(src).focusable(enabled, src)
+            .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { if (!enabled) disabled() }
+            .padding(LeafSpace.s5.dp),
+        horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(LeafRadius.md.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = c.accent)
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(LeafRadius.lg.dp)).background(if (enabled) c.accentSoft else c.surfaceDisabled),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(22.dp), tint = if (enabled) c.accent else c.textDisabled) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
+            Txt(title, Leaf.type.heading, if (enabled) c.text else c.textMuted)
+            Txt(description, Leaf.type.label, if (enabled) c.textMuted else c.textDisabled)
+            if (!enabled && note != null) Txt(note, Leaf.type.caption, c.textMuted)
         }
-        Txt(title, Leaf.type.heading)
-        Txt(description, Leaf.type.body, c.textMuted)
     }
 }
 

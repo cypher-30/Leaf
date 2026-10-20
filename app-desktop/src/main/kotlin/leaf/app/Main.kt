@@ -55,22 +55,6 @@ private fun startSize(): DpSize {
 }
 
 @Composable
-private fun Home(onOpen: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(Leaf.colors.bg), verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(LeafIcons.PictureAsPdf, null, Modifier.size(56.dp), tint = Leaf.colors.accent)
-        Spacer(Modifier.height(LeafSpace.s6.dp))
-        Txt("Leaf", Leaf.type.display)
-        Spacer(Modifier.height(LeafSpace.s3.dp))
-        Txt("Open a PDF to read it, turn or delete pages, and save it safely.", Leaf.type.body, Leaf.colors.textMuted)
-        Spacer(Modifier.height(LeafSpace.s7.dp))
-        LeafButton("Open a PDF", onOpen, icon = LeafIcons.FolderOpen)
-    }
-}
-
-@Composable
 private fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Leaf.colors.scrim), contentAlignment = Alignment.Center) {
         LeafSurfaceCard(Modifier.width(420.dp)) {
@@ -140,12 +124,9 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         LeafTheme(state.themeChoice, state.reduceMotion) {
             Box(Modifier.fillMaxSize().focusRequester(rootFocus).focusable()) {
                 if (state.doc == null) {
-                    Home { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }
-                    state.message?.let {
-                        LeafBanner(it.title, it.body, BannerKind.Danger, Modifier.align(Alignment.TopCenter).padding(LeafSpace.s7.dp).widthIn(max = 640.dp))
-                    }
+                    Home(state) { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }
                 } else {
-                    Reader(state, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
+                    Reader(state, onHome = { state.closeDoc() }, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
                 }
                 state.askOpenLink?.let { a ->
                     OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })

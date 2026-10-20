@@ -203,7 +203,7 @@ fun ContentsPanel(state: AppState, modifier: Modifier = Modifier) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun Reader(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
+fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
     val c = Leaf.colors
     val doc = state.doc ?: return
     val listState = rememberLazyListState()
@@ -221,6 +221,7 @@ fun Reader(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            LeafButton("Home", onHome, kind = ButtonKind.Quiet, icon = LeafIcons.ArrowBack, enabled = idle)
             LeafIconButton(LeafIcons.FolderOpen, "Open a PDF (Ctrl+O)", onOpen, enabled = idle)
             LeafIconButton(LeafIcons.Save, "Save (Ctrl+S)", { state.save() }, enabled = doc.dirty && idle)
             LeafButton("Save a copy", onSaveCopy, kind = ButtonKind.Secondary, enabled = idle)

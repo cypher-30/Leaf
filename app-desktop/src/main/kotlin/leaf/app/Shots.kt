@@ -12,7 +12,7 @@ import java.io.File
 fun main(args: Array<String>) {
     val dir = File(args[0]).also { it.mkdirs() }
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
-        val scene = ImageComposeScene(1100, 900, Density(1f)) { LeafTheme(choice) { Catalogue() } }
+        val scene = ImageComposeScene(1100, 1000, Density(1f)) { LeafTheme(choice) { Catalogue() } }
         scene.render(0L)
         val img = scene.render(1_000_000_000L)
         File(dir, "catalogue-${choice.name.lowercase()}.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
