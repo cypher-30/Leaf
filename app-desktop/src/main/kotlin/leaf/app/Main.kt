@@ -42,8 +42,18 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
-private fun pickFile(parent: Frame, title: String, save: Boolean, suggested: String? = null): File? {
+/** Choose several PDFs at once (Merge). Empty when the dialog is cancelled. */
+private fun pickFiles(parent: Frame, title: String): List<File> {
+    val d = FileDialog(parent, title, FileDialog.LOAD)
+    d.isMultipleMode = true
+    d.setFilenameFilter { _, n -> n.endsWith(".pdf", ignoreCase = true) }
+    d.isVisible = true
+    return d.files.toList()
+}
+
+private fun pickFile(parent: Frame, title: String, save: Boolean, suggested: String? = null, folder: File? = null): File? {
     val d = FileDialog(parent, title, if (save) FileDialog.SAVE else FileDialog.LOAD)
+    if (folder != null) d.directory = folder.path
     if (!save) d.setFilenameFilter { _, n -> n.endsWith(".pdf", ignoreCase = true) }
     if (suggested != null) d.file = suggested
     d.isVisible = true
@@ -136,6 +146,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         state = windowState,
         onPreviewKeyEvent = { e ->
             if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.settingsOpen) { state.settingsOpen = false; true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.mergeOpen && !state.paletteOpen) { state.closeMerge(); true }
             else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }
                 Key.W -> { state.closeActiveTab(); true }
@@ -194,6 +205,15 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     }
                 }
                 if (!splashDone && state.doc == null) Splash(state.reduceMotion) { splashDone = true; state.noteSplashDone() }
+                if (state.mergeOpen) MergeScreen(
+                    state,
+                    onAddFiles = { state.addMergeFiles(pickFiles(window, "Add PDFs to merge")) },
+                    onMerge = {
+                        val first = state.mergeItems.firstOrNull()?.file
+                        val name = first?.name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.plus(" (merged).pdf") ?: "Merged.pdf"
+                        pickFile(window, "Save the merged PDF as", true, name, first?.parentFile)?.let { state.merge(it) }
+                    },
+                )
                 if (state.settingsOpen) SettingsScreen(state, onShowFolder = { state.dataFolder?.let { f -> runCatching { f.mkdirs(); java.awt.Desktop.getDesktop().open(f) } } })
                 if (state.paletteOpen) {
                     val commands = remember(state.doc, state.revision, state.busy, state.recentList, state.themeChoice, state.reduceMotion, state.paletteOpen, state.tabs.toList(), state.activeId) {

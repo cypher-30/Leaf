@@ -85,6 +85,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         out += PaletteCommand("recent-${e.path}", f.name, f.parentFile?.name?.let { "Recent file in $it" } ?: "Recent file", LeafIcons.PictureAsPdf, "Recent files", null,
             listOf("recent", "file"), idle, busyNote) { state.openRecent(e) }
     }
+    out += PaletteCommand("merge", "Merge PDFs", "Join several PDFs into one new file. The originals are not changed.", LeafIcons.CallMerge, "Tools", null,
+        TOOL_SYNONYMS["Merge"].orEmpty() + listOf("merge", "concatenate", "combine files"), idle, busyNote) { state.openMerge() }
     for (t in HOME_TASKS.filter { !it.live }) {
         out += PaletteCommand("tool-${t.title}", t.title, t.description, t.icon, "Not in Leaf yet", null, TOOL_SYNONYMS[t.title].orEmpty(), false, "Not in Leaf yet.")
     }

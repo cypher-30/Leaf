@@ -29,10 +29,15 @@ class PaletteTest {
 
     @Test fun otherWordsFindTheToolAndSayItIsNotThereYet() {
         val s = AppState()
-        for ((word, tool) in listOf("combine" to "Merge", "shrink" to "Compress", "ocr" to "Scan to text", "password" to "Protect", "divide" to "Split", "signature" to "Fill and sign")) {
+        for ((word, tool) in listOf("shrink" to "Compress", "ocr" to "Scan to text", "password" to "Protect", "divide" to "Split", "signature" to "Fill and sign")) {
             val hit = rankCommands(cmds(s), word).first { it.title == tool }
             assertFalse(hit.available, "$tool is not built"); assertEquals("Not in Leaf yet.", hit.note)
         }
+    }
+
+    @Test fun combineFindsMergeWhichIsBuilt() {
+        val hit = rankCommands(cmds(AppState()), "combine").first()
+        assertEquals("Merge PDFs", hit.title); assertTrue(hit.available)
     }
 
     @Test fun theTitleBeatsASynonymAndEveryWordMustMatch() {

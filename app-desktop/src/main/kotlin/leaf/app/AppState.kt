@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import leaf.pdf.PageBitmap
+import leaf.pdf.MergeInput
+import leaf.pdf.MergeOptions
 import leaf.pdf.PageLink
 import leaf.pdf.PdfDocument
 import leaf.pdf.TextMatch
@@ -224,6 +226,70 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     fun closeActiveTab() { active?.let { closeTab(it) } }
 
+    // ---- Merge (F044, F045) ----
+    /** The Merge screen covers the window while true; the file list is kept when you leave it and cleared after a merge. */
+    var mergeOpen by mutableStateOf(false)
+    val mergeItems = androidx.compose.runtime.mutableStateListOf<MergeItem>()
+    var mergeBookmarks by mutableStateOf(true)
+    private var nextMergeId = 1
+    private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
+
+    fun openMerge() { mergeOpen = true; settingsOpen = false }
+    fun closeMerge() { mergeOpen = false }
+
+    /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
+    fun addMergeFiles(files: List<File>, wait: Boolean = false) {
+        val pdfs = files.filter { it.isFile && it.name.endsWith(".pdf", ignoreCase = true) }
+        val skipped = files.size - pdfs.size
+        if (pdfs.isEmpty()) {
+            if (files.isNotEmpty()) message = Message("That is not a PDF", "${files[0].name} is not a PDF file, so it was not added.", false)
+            return
+        }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        val bad = ArrayList<String>()
+        background("Reading the files", wait, onError = { message = Message("Could not add the files", it.message ?: "Unknown problem", true) }) {
+            val found = ArrayList<MergeItem>()
+            for (f in pdfs) {
+                try { found += MergeItem(nextMergeId++, f, tools.pageCount(f)) } catch (e: Exception) { bad += f.name }
+            }
+            mergeItems.addAll(found)
+            val problems = ArrayList<String>()
+            if (bad.isNotEmpty()) problems += "Could not read ${bad.joinToString(", ")}. ${if (bad.size == 1) "It is" else "They are"} damaged or protected by a password, so ${if (bad.size == 1) "it was" else "they were"} not added."
+            if (skipped > 0) problems += "$skipped file${if (skipped == 1) " was" else "s were"} not PDFs and ${if (skipped == 1) "was" else "were"} left out."
+            message = if (problems.isEmpty()) null else Message("Some files were not added", problems.joinToString(" "), bad.isNotEmpty())
+        }
+    }
+
+    fun moveMergeItem(from: Int, to: Int) {
+        if (from !in mergeItems.indices) return
+        val t = to.coerceIn(0, mergeItems.size - 1)
+        if (t == from) return
+        mergeItems.add(t, mergeItems.removeAt(from))
+    }
+    fun removeMergeItem(item: MergeItem) { mergeItems.remove(item) }
+
+    /** Pages that will be in the result, or null while any file's page range is not valid. */
+    val mergePageTotal: Int? get() {
+        var n = 0
+        for (i in mergeItems) { val r = i.result; if (r is leaf.pdf.RangeResult.Pages) n += r.pages.size else return null }
+        return n
+    }
+
+    /** Open tabs whose unsaved changes the merge will not see (it reads the saved files). */
+    val mergeUnsavedNames: List<String> get() = mergeItems.filter { item -> tabs.any { it.doc.dirty && sameFile(it.file, item.file) } }.map { it.file.name }.distinct()
+
+    /** Writes the merged file to [target] in the background, then opens it in a tab. The files being merged are never changed. */
+    fun merge(target: File, wait: Boolean = false) {
+        if (mergeItems.isEmpty() || mergePageTotal == null) return
+        val inputs = mergeItems.map { MergeInput(it.file, (it.result as leaf.pdf.RangeResult.Pages).pages) }
+        val options = MergeOptions(bookmarkPerFile = mergeBookmarks)
+        background("Merging ${inputs.size} files", wait, onError = { message = Message("Could not merge", it.message ?: "Unknown problem", true) }) {
+            tools.merge(inputs, options, target)
+            mergeItems.clear(); mergeOpen = false; message = null
+            runWhenIdle { open(target) }
+        }
+    }
+
     /** The Ctrl+K command window. */
     var paletteOpen by mutableStateOf(false)
         private set
@@ -320,6 +386,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
+        if (mergeOpen) { addMergeFiles(files); return }
         when {
             files.isEmpty() -> return
             files.size > 1 -> message = Message("Drop one PDF at a time", "You dropped ${files.size} files. Leaf opens one PDF at a time, so drop just the one you want to read.", false)

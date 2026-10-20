@@ -57,3 +57,50 @@ interface PdfDocument : AutoCloseable {
     fun save()
     fun saveCopy(target: java.io.File)
 }
+
+/**
+ * Reads page ranges the way people write them: "all" or blank for every page, "3" for one, "2-5" for a run, "1,4,7-9" for a mix.
+ * Returns zero-based pages in document order without repeats, or a plain-words problem.
+ */
+sealed class RangeResult {
+    class Pages(val pages: List<Int>) : RangeResult()
+    class Problem(val message: String) : RangeResult()
+}
+
+fun parsePageRange(text: String, pageCount: Int): RangeResult {
+    val t = text.trim()
+    if (t.isEmpty() || t.equals("all", ignoreCase = true)) return RangeResult.Pages((0 until pageCount).toList())
+    val out = sortedSetOf<Int>()
+    for (raw in t.split(',')) {
+        val part = raw.trim()
+        if (part.isEmpty()) return RangeResult.Problem("There is an extra comma. Write pages like 1-3, 5.")
+        val bits = part.split('-').map { it.trim() }
+        val nums = bits.map { it.toIntOrNull() }
+        if (bits.size > 2 || nums.any { it == null }) return RangeResult.Problem("\"$part\" is not a page or a range. Write pages like 1-3, 5.")
+        val a = nums[0]!!; val b = nums.getOrNull(1) ?: a
+        if (a < 1 || b < 1) return RangeResult.Problem("Pages start at 1.")
+        if (a > b) return RangeResult.Problem("\"$part\" runs backwards. Write the smaller page first, like ${b}-${a}.")
+        if (b > pageCount) return RangeResult.Problem("This file has only $pageCount page${if (pageCount == 1) "" else "s"}, so \"$part\" is too far.")
+        for (p in a..b) out += p - 1
+    }
+    return RangeResult.Pages(out.toList())
+}
+
+/** One file going into a merge, with the zero-based pages to take from it (document order). */
+class MergeInput(val file: java.io.File, val pages: List<Int>)
+
+class MergeOptions(
+    /** Adds one bookmark per file (named after the file) pointing at its first page, so the result has a clickable outline. */
+    val bookmarkPerFile: Boolean = true,
+)
+
+/** Operations that make a new file from other files. They never change the files they read. */
+interface PdfTools {
+    /** Page count of [file], or throws if it is not a readable PDF. */
+    fun pageCount(file: java.io.File): Int
+    /**
+     * Joins [inputs] in order into [target] (which must not be one of the inputs). Writes to a temporary file first and renames it,
+     * so a failure never leaves a half-written [target]. Returns the number of pages written. [onProgress] gets (files done, files total).
+     */
+    fun merge(inputs: List<MergeInput>, options: MergeOptions, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): Int
+}
