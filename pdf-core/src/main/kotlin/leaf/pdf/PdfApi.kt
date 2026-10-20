@@ -13,6 +13,15 @@ class OutlineItem(val title: String, val pageIndex: Int?, val children: List<Out
  */
 class PageLink(val left: Float, val top: Float, val right: Float, val bottom: Float, val uri: String?, val destPage: Int?)
 
+/** A box on a page as fractions (0..1) of the page as displayed, origin top-left. */
+class PageRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+/** One place where searched text occurs: a short [snippet] of the words around it (the match is [matchStart] until [matchEnd] in the snippet) and one box per line it covers. */
+class TextMatch(val snippet: String, val matchStart: Int, val matchEnd: Int, val rects: List<PageRect>)
+
+/** Result of searching one page. [hasText] is false when the page has no text at all (for example a scanned image). */
+class PageSearch(val hasText: Boolean, val matches: List<TextMatch>)
+
 /** Read side of a document. Implementations own native resources and must be closed. */
 interface PdfView : AutoCloseable {
     val pageCount: Int
@@ -23,6 +32,8 @@ interface PdfView : AutoCloseable {
     fun outline(): List<OutlineItem>
     /** Links on page [index]. Blocks; call off the UI thread. */
     fun links(index: Int): List<PageLink>
+    /** Finds [query] on page [index] (case and line breaks do not matter). Blocks; call off the UI thread. */
+    fun search(index: Int, query: String): PageSearch
 }
 
 /**

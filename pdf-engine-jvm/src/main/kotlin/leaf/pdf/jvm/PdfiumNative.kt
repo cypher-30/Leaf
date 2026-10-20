@@ -29,6 +29,8 @@ internal object PdfiumNative {
     private val initForm = m("nInitFormEnv", Long::class.java)
     private val closeForm = m("nCloseFormEnv", Long::class.java)
     private val renderAddr = m("nRenderPageToAddress", Long::class.java, Long::class.java, Long::class.java, Int::class.java, Int::class.java, Int::class.java)
+    private val countChars = m("nCountPageChars", Long::class.java)
+    private val extractChars = m("nExtractCharBoxes", Long::class.java, IntArray::class.java, FloatArray::class.java)
     private val countLinks = m("nCountPageLinks", Long::class.java, Long::class.java)
     private val extractLinks = m(
         "nExtractPageLinks", Long::class.java, Long::class.java,
@@ -95,5 +97,16 @@ internal object PdfiumNative {
         return List(minOf(got, n)) { i ->
             RawLink(boxes[i * 4], boxes[i * 4 + 1], boxes[i * 4 + 2], boxes[i * 4 + 3], uris[i], dest[i], web[i])
         }
+    }
+
+    /** One character of a page's text: its code point and its box in PDF user space (left, bottom, right, top). */
+    class RawChars(val codes: IntArray, val boxes: FloatArray, val count: Int)
+
+    fun chars(p: Long): RawChars {
+        val n = countChars.invoke(obj, p) as Int
+        if (n <= 0) return RawChars(IntArray(0), FloatArray(0), 0)
+        val codes = IntArray(n); val boxes = FloatArray(n * 4)
+        val got = extractChars.invoke(obj, p, codes, boxes) as Int
+        return RawChars(codes, boxes, minOf(got, n))
     }
 }

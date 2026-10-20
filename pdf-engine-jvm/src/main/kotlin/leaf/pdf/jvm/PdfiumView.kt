@@ -3,6 +3,9 @@ package leaf.pdf.jvm
 import leaf.pdf.OutlineItem
 import leaf.pdf.PageBitmap
 import leaf.pdf.PageLink
+import leaf.pdf.PageRect
+import leaf.pdf.PageSearch
+import leaf.pdf.TextMatch
 import leaf.pdf.PageSize
 import leaf.pdf.PdfView
 import org.apache.pdfbox.Loader
@@ -129,6 +132,24 @@ internal class PdfiumView(private val file: File) : PdfView {
         recycleIfNeeded()
         val p = PdfiumNative.loadPage(doc, index)
         try { PdfiumNative.text(p) ?: "" } finally { PdfiumNative.closePage(p) }
+    }
+
+    override fun search(index: Int, query: String): PageSearch {
+        val chars = onPdfium {
+            recycleIfNeeded()
+            val p = PdfiumNative.loadPage(doc, index)
+            try { PdfiumNative.chars(p) } finally { PdfiumNative.closePage(p) }
+        }
+        val hasText = (0 until chars.count).any { chars.codes[it] > 32 }
+        if (!hasText) return PageSearch(false, emptyList())
+        val g = geometry[index]
+        val matches = findMatches(chars.codes, chars.boxes, chars.count, query).map { m ->
+            TextMatch(m.snippet, m.matchStart, m.matchEnd, m.lines.map { b ->
+                val l = normaliseLink(b[0], b[1], b[2], b[3], g.x0, g.y0, g.w, g.h, g.rotation, null, null)
+                PageRect(l.left, l.top, l.right, l.bottom)
+            })
+        }
+        return PageSearch(true, matches)
     }
 
     override fun links(index: Int): List<PageLink> {
