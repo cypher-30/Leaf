@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -121,6 +122,7 @@ fun LeafButton(
 fun LeafTextInput(
     value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "",
     error: String? = null, enabled: Boolean = true, forceFocus: Boolean = false,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     val c = Leaf.colors
     val src = remember { MutableInteractionSource() }
@@ -139,7 +141,8 @@ fun LeafTextInput(
             BasicTextField(
                 value, onChange, enabled = enabled, singleLine = true, interactionSource = src,
                 textStyle = Leaf.type.body.copy(color = if (enabled) c.text else c.textDisabled),
-                cursorBrush = SolidColor(c.accent), modifier = Modifier.fillMaxWidth(),
+                cursorBrush = SolidColor(c.accent),
+                modifier = if (focusRequester != null) Modifier.fillMaxWidth().focusRequester(focusRequester) else Modifier.fillMaxWidth(),
             )
             if (value.isEmpty()) Txt(placeholder, Leaf.type.body, c.textMuted)
         }

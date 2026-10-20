@@ -43,7 +43,8 @@ class RenderQueueTest {
         return j
     }
 
-    private fun CoroutineScope.ask(key: String, p: RenderPriority, index: Int = 1) = scope.launch { queue.request(key, index, 100, p) }
+    /** Launches the request and gives it a moment to reach the queue, so requests are queued in the order they are asked (launch order alone is not guaranteed on a busy machine). */
+    private fun CoroutineScope.ask(key: String, p: RenderPriority, index: Int = 1) = scope.launch { queue.request(key, index, 100, p) }.also { Thread.sleep(30) }
 
     @Test fun onScreenPagesGoBeforePrefetchAndThumbnails() = runBlocking {
         val first = blockWorker()

@@ -141,6 +141,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 }
                 Key.Z -> { if (e.isShiftPressed) state.redo() else state.undo(); true }
                 Key.Y -> { state.redo(); true }
+                Key.F -> { if (state.doc != null) { state.openSearch(); true } else false }
                 else -> false
             }
         },

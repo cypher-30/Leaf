@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import leaf.pdf.PageBitmap
 import leaf.pdf.PageLink
 import leaf.pdf.PdfDocument
+import leaf.pdf.TextMatch
 import leaf.pdf.jvm.Pdf
 import leaf.ui.theme.ThemeChoice
 import org.jetbrains.skia.ColorAlphaType
@@ -51,6 +52,8 @@ class PageCache(private val maxBytes: Long = 256L * 1024 * 1024) {
     @Synchronized fun clear() { map.clear(); bytes = 0 }
 }
 
+private const val MAX_HITS = 500
+
 class AppState(private val recent: RecentFiles? = null) {
     var doc: PdfDocument? by mutableStateOf(null)
         private set
@@ -62,6 +65,8 @@ class AppState(private val recent: RecentFiles? = null) {
     var zoom by mutableStateOf(1f)
     var currentPage by mutableStateOf(0)
     var scrollRequest by mutableStateOf<Int?>(null)
+    /** With a scroll request: how far down the page (0..1) to bring into view, so a search hit is visible and not just its page. */
+    var scrollFraction by mutableStateOf(0f)
     var message by mutableStateOf<Message?>(null)
     var askDiscard by mutableStateOf<(() -> Unit)?>(null)
     /** Web address waiting for the user to say yes before it is opened in the browser. */
@@ -156,6 +161,7 @@ class AppState(private val recent: RecentFiles? = null) {
                 val d = Pdf.open(file)
                 val old = doc
                 cache.clear(); linkCache.clear()
+                resetSearch()
                 doc = d; zoom = 1f; currentPage = 0; scrollRequest = 0; message = null; refresh()
                 old?.close()
                 recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -164,6 +170,106 @@ class AppState(private val recent: RecentFiles? = null) {
         }
         if (doc?.dirty == true) askDiscard = go else go()
     }
+
+    // ---- Find in this document (F005) ----
+    class Hit(val page: Int, val match: TextMatch)
+    var searchOpen by mutableStateOf(false)
+        private set
+    var query by mutableStateOf("")
+        private set
+    var hits by mutableStateOf<List<Hit>>(emptyList())
+        private set
+    /** Hits grouped by page, with each hit's position in [hits], for the highlight layer. */
+    var hitsByPage by mutableStateOf<Map<Int, List<Pair<Int, TextMatch>>>>(emptyMap())
+        private set
+    var currentHit by mutableStateOf(-1)
+        private set
+    var searching by mutableStateOf(false)
+        private set
+    /** A plain sentence about the result ("No matches", "This PDF has no text...") or null. */
+    var searchNote by mutableStateOf<String?>(null)
+        private set
+    /** Counts up each time the search box should grab the keyboard (Ctrl+F). */
+    var searchFocusTick by mutableStateOf(0)
+        private set
+    private val searchToken = java.util.concurrent.atomic.AtomicInteger()
+
+    fun openSearch() { if (doc == null) return; searchOpen = true; searchFocusTick++ }
+    fun closeSearch() { searchOpen = false; searchToken.incrementAndGet(); searching = false }
+
+    /** Typing: waits a quarter of a second after the last key so every letter does not start a new scan of the document. */
+    fun typeQuery(q: String) {
+        query = q
+        val t = searchToken.incrementAndGet()
+        if (q.isBlank()) { clearHits(); return }
+        searching = true
+        Thread { Thread.sleep(250); if (searchToken.get() == t) runSearch(t, q, jump = true) }.apply { isDaemon = true; name = "leaf-search-wait" }.start()
+    }
+
+    private fun clearHits() { hits = emptyList(); hitsByPage = emptyMap(); currentHit = -1; searchNote = null; searching = false }
+
+    /** Scans the pages one by one on its own thread (PDFium still handles one request at a time), showing hits as they are found. */
+    private fun runSearch(token: Int, q: String, jump: Boolean) {
+        val d = doc ?: return
+        val startRevision = d.revision
+        searching = true; searchNote = null
+        if (jump) currentHit = -1
+        val found = ArrayList<Hit>()
+        var anyText = false
+        var capped = false
+        try {
+            val view = d.view
+            for (page in 0 until view.pageCount) {
+                if (searchToken.get() != token || d.revision != startRevision) return
+                val r = view.search(page, q)
+                if (r.hasText) anyText = true
+                for (m in r.matches) { if (found.size >= MAX_HITS) { capped = true; break }; found += Hit(page, m) }
+                if (r.matches.isNotEmpty() && (found.size <= 3 || page % 10 == 0)) publish(token, found)
+                if (capped) break
+            }
+            if (searchToken.get() != token) return
+            publish(token, found)
+            searchNote = when {
+                !anyText -> "This PDF has no text Leaf can search. It may be a scan; reading text from scans (OCR) is not in Leaf yet."
+                found.isEmpty() -> "No matches for \"$q\"."
+                capped -> "Showing the first $MAX_HITS matches. Type more of the word to narrow it down."
+                else -> null
+            }
+        } catch (e: Exception) {
+            // The document was closed or replaced while scanning: whoever did that starts a new search if one is needed.
+        } finally {
+            if (searchToken.get() == token) searching = false
+        }
+    }
+
+    private fun publish(token: Int, found: List<Hit>) {
+        if (searchToken.get() != token) return
+        val list = found.toList()
+        hits = list
+        hitsByPage = list.mapIndexed { i, h -> Triple(h.page, i, h.match) }.groupBy({ it.first }, { it.second to it.third })
+        if (list.isEmpty()) currentHit = -1
+        else if (currentHit < 0) selectHit(0)
+        else currentHit = currentHit.coerceAtMost(list.size - 1)
+    }
+
+    fun selectHit(i: Int) {
+        val h = hits.getOrNull(i) ?: return
+        currentHit = i
+        scrollFraction = h.match.rects.firstOrNull()?.top ?: 0f
+        scrollRequest = h.page
+    }
+    fun nextHit() { if (hits.isNotEmpty()) selectHit((currentHit + 1) % hits.size) }
+    fun previousHit() { if (hits.isNotEmpty()) selectHit((currentHit - 1 + hits.size) % hits.size) }
+
+    /** After an edit or undo the pages may have changed, so scan again (keeping the chosen hit's place where possible). */
+    private fun researchAfterEdit() {
+        if (!searchOpen || query.isBlank()) return
+        val t = searchToken.incrementAndGet()
+        searching = true // set here, not on the new thread, so a caller never sees a gap between the edit and the new scan
+        Thread { runSearch(t, query, jump = false) }.apply { isDaemon = true; name = "leaf-search" }.start()
+    }
+
+    private fun resetSearch() { searchToken.incrementAndGet(); query = ""; clearHits(); searchOpen = false }
 
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
@@ -211,7 +317,7 @@ class AppState(private val recent: RecentFiles? = null) {
 
     fun closeDoc() {
         if (busy != null) return
-        val go = { doc?.close(); doc = null; cache.clear(); linkCache.clear(); refresh() }
+        val go = { resetSearch(); doc?.close(); doc = null; cache.clear(); linkCache.clear(); refresh() }
         if (doc?.dirty == true) askDiscard = go else go()
     }
 
@@ -222,6 +328,7 @@ class AppState(private val recent: RecentFiles? = null) {
             f(d)
             if (d.revision != before) { cache.clear(); linkCache.clear() }
             message = null; refresh()
+            if (d.revision != before) researchAfterEdit()
         }
     }
 
@@ -235,7 +342,7 @@ class AppState(private val recent: RecentFiles? = null) {
     fun redo() = guarded("redo", "Redoing") { it.redo(); currentPage = currentPage.coerceAtMost(it.view.pageCount - 1) }
     fun save() = guarded("save", "Saving") { it.save() }
     fun saveCopy(f: File) = guarded("save a copy", "Saving a copy") { it.saveCopy(f) }
-    fun goToPage(i: Int) { scrollRequest = i }
+    fun goToPage(i: Int) { scrollFraction = 0f; scrollRequest = i }
 
     /** Only web and email addresses are ever opened, and only after the user confirms; other kinds are refused with a plain message. */
     fun followLink(l: PageLink) {

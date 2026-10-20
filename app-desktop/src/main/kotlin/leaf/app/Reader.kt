@@ -66,6 +66,7 @@ fun PageImage(
     if (links && index == 0 && img != null) LaunchedEffect(Unit) { state.noteFirstPage() }
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        if (links) SearchHighlightLayer(state, index)
         if (links) PageLinkLayer(state, index)
     }
 }
@@ -128,7 +129,18 @@ fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier =
         snapshotFlow { listState.firstVisibleItemIndex }.collect { state.currentPage = it }
     }
     LaunchedEffect(state.scrollRequest) {
-        state.scrollRequest?.let { listState.scrollToItem(it.coerceIn(0, view.pageCount - 1)); state.scrollRequest = null }
+        state.scrollRequest?.let { request ->
+            val page = request.coerceIn(0, view.pageCount - 1)
+            val fraction = state.scrollFraction
+            listState.scrollToItem(page)
+            if (fraction > 0f) {
+                // Bring the part of the page the request points at (a search hit) into the upper third of the window.
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.index == page }
+                if (item != null) listState.scrollToItem(page, (fraction * item.size - info.viewportSize.height / 3f).toInt().coerceAtLeast(0))
+            }
+            state.scrollRequest = null
+        }
     }
 }
 
@@ -236,6 +248,8 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             Txt("${(state.zoom * 100).toInt()}%", Leaf.type.label, c.textMuted, Modifier.width(44.dp))
             LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
             LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
+            Spacer(Modifier.width(LeafSpace.s4.dp))
+            LeafIconButton(LeafIcons.Search, "Find in this document (Ctrl+F)", { state.openSearch() })
             Spacer(Modifier.weight(1f))
             if (wide) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.widthIn(max = 220.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
@@ -257,6 +271,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
                 }
                 PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
+                if (state.searchOpen) FindPanel(state)
             }
             if (showBusy) state.busy?.let {
                 LeafBanner("$it...", "Leaf is working on this. You can keep reading while it finishes.", BannerKind.Info,
