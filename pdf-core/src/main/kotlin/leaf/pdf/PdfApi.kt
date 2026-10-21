@@ -201,7 +201,40 @@ interface PdfTools {
      * Writes one new PDF per entry of [pieces] (zero-based pages of [source]) into [folder], named [names] + ".pdf". Never replaces a file
      * that already exists there (a name is made unique) and never changes [source]. Returns the files written. [onProgress] gets (done, total).
      */
+    /** What could be shrunk in [file] (its pictures). Blocks; reads the file's structure only, not the pictures. */
+    fun survey(file: java.io.File): CompressSurvey
+    /**
+     * Writes a smaller copy of [source] to [target] (never [source] itself) by redrawing oversized pictures and packing the file's structure.
+     * Text, links, notes and forms are left as they are. If the copy would not be at least a little smaller, nothing is written and
+     * [CompressResult.written] is false. [onProgress] gets (step, steps).
+     */
+    fun compress(source: java.io.File, preset: CompressPreset, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): CompressResult
+
     fun split(source: java.io.File, pieces: List<List<Int>>, names: List<String>, folder: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<java.io.File>
+}
+
+// ---- Compress ----
+
+/** How hard to squeeze the pictures in a PDF: pictures drawn sharper than [dpi] dots per inch are redrawn at [dpi] and saved as JPEG at [quality] (0 to 1). */
+enum class CompressPreset(val label: String, val help: String, val dpi: Int, val quality: Float) {
+    Light("Light", "Keeps pictures sharp. Makes a smaller file, but not by much.", 220, 0.82f),
+    Balanced("Balanced", "A good size for email. Pictures stay clear on screen and on paper.", 150, 0.65f),
+    Strong("Strong", "The smallest file. Pictures look softer, fine for reading on screen.", 100, 0.5f),
+}
+
+/** What is in a PDF that compressing could shrink: its [images] (counted once each) take [imageBytes] of the file's [fileBytes]. */
+class CompressSurvey(val pages: Int, val images: Int, val imageBytes: Long, val fileBytes: Long)
+
+/** What a compression did. When [written] is false nothing was saved because the copy would not have been smaller. */
+class CompressResult(val beforeBytes: Long, val afterBytes: Long, val imagesChanged: Int, val imagesTotal: Int, val written: Boolean) {
+    val savedPercent: Int get() = if (beforeBytes <= 0 || !written) 0 else (100 - (100.0 * afterBytes / beforeBytes)).toInt().coerceIn(0, 100)
+}
+
+/** A file size in plain words: "812 KB", "4.3 MB", "1.2 GB". */
+fun sizeLabel(bytes: Long): String = when {
+    bytes < 1024 * 1024 -> "${maxOf(1, (bytes + 512) / 1024)} KB"
+    bytes < 1024L * 1024 * 1024 -> "${"%.1f".format(bytes / 1048576.0)} MB"
+    else -> "${"%.1f".format(bytes / 1073741824.0)} GB"
 }
 
 // ---- Split ----

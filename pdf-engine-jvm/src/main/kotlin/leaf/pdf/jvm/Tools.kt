@@ -18,6 +18,13 @@ import java.nio.file.StandardCopyOption
 object PdfBoxTools : PdfTools {
     override fun pageCount(file: File): Int = Loader.loadPDF(file).use { it.numberOfPages }
 
+    override fun survey(file: File): leaf.pdf.CompressSurvey = PdfCompressor.survey(file)
+
+    override fun compress(source: File, preset: leaf.pdf.CompressPreset, target: File, onProgress: (Int, Int) -> Unit): leaf.pdf.CompressResult {
+        require(source.canonicalFile != target.canonicalFile) { "The smaller copy cannot replace the original. Choose a different name." }
+        return PdfCompressor.compress(source, preset, target, onProgress)
+    }
+
     override fun merge(inputs: List<MergeInput>, options: MergeOptions, target: File, onProgress: (Int, Int) -> Unit): Int {
         require(inputs.isNotEmpty()) { "Nothing to merge." }
         val targetPath = target.canonicalFile
