@@ -126,6 +126,7 @@ fun Home(state: AppState, onOpen: () -> Unit) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.width(width).padding(top = LeafSpace.s9.dp, bottom = LeafSpace.s9.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s8.dp)) {
                     state.message?.let { LeafBanner(it.title, it.body, if (it.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth()) }
+                    RecoveryCard(state)
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
                         Txt("What do you want to do?", Leaf.type.display)
                         Txt("Pick a task. You can also drop a PDF anywhere on this window.", Leaf.type.body, c.textMuted)

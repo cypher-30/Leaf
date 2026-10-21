@@ -149,7 +149,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
     settings: SettingsStore? = if (recent == null) null else SettingsStore.default(), onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
-    val state = remember { AppState(recent, settings, SignatureStore.default(), PrintPresetStore.default()).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
+    val state = remember { AppState(recent, settings, SignatureStore.default(), PrintPresetStore.default(), recoveryStore = RecoveryStore.default()).also { s -> s.startRecovery(); args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
     // The splash only plays when Leaf starts empty (a PDF given on the command line goes straight to the reader). While it plays,
     // PDFium and PDFBox are loaded on a background thread so the first open is quick; the splash is cut short if a file opens first.
     var splashDone by remember { mutableStateOf(!splash || args.isNotEmpty()) }
@@ -158,8 +158,9 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
     val windowState = rememberWindowState(position = WindowPosition.Aligned(Alignment.Center), size = startSize())
     Window(
         onCloseRequest = {
-            if (state.busy != null) state.runWhenIdle { exitApplication() } // let the running save or edit finish first
-            else if (state.anyDirty) state.askDiscard = { exitApplication() } else exitApplication()
+            val quit = { state.endRecoverySession(); exitApplication() } // ending on purpose: the safety copies are not needed
+            if (state.busy != null) state.runWhenIdle { quit() } // let the running save or edit finish first
+            else if (state.anyDirty) state.askDiscard = { quit() } else quit()
         },
         title = state.doc?.let { "${if (it.dirty) "* " else ""}${it.sourceName} - Leaf" } ?: "Leaf",
         icon = BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)),

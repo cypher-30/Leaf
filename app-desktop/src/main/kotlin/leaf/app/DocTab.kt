@@ -81,6 +81,9 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** Where a picture is being moved to, drawn until the new page picture shows it. */
     var pictureGhost by mutableStateOf<PictureGhost?>(null)
 
+    /** The document revision a safety copy was last kept for, or -1 when there is none (read and written by the recovery timer). */
+    @Volatile var keptRevision = -1
+
     // ---- Redact (F065), one set per tab ----
     /** The "Redact" panel is shown beside the pages while true. */
     var redactOpen by mutableStateOf(false)

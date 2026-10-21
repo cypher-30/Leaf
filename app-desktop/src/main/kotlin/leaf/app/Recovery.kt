@@ -85,8 +85,9 @@ class RecoveryStore(private val root: File) {
                 val pdf = File(dir, meta.name.removeSuffix(".properties") + ".pdf")
                 val r = runCatching {
                     val p = Properties().also { pr -> meta.inputStream().use { pr.load(it) } }
-                    Recoverable(p.getProperty("name") ?: pdf.name, p.getProperty("original")?.takeIf { it.isNotBlank() }?.let { File(it) },
-                        p.getProperty("originalModified")?.toLongOrNull() ?: 0L, p.getProperty("savedAt")?.toLongOrNull() ?: 0L, pdf, meta)
+                    // a description without a name and a time is not one of ours (half written, damaged): it is cleaned up, not offered
+                    Recoverable(p.getProperty("name")?.takeIf { it.isNotBlank() } ?: error("no name"), p.getProperty("original")?.takeIf { it.isNotBlank() }?.let { File(it) },
+                        p.getProperty("originalModified")?.toLongOrNull() ?: 0L, p.getProperty("savedAt")?.toLongOrNull() ?: error("no time"), pdf, meta)
                 }.getOrNull()
                 if (r == null || !pdf.isFile || r.savedAt in 1 until cutoff) { meta.delete(); pdf.delete() } else out += r
             }

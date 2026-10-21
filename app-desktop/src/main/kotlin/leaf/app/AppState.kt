@@ -57,6 +57,7 @@ private const val MAX_HITS = 500
 class AppState(
     private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null,
     private val printStore: PrintPresetStore? = null, private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools,
+    private val recoveryStore: RecoveryStore? = null,
 ) {
     /** Every open file, in the order of the tab strip. */
     val tabs = androidx.compose.runtime.mutableStateListOf<DocTab>()
@@ -231,6 +232,7 @@ class AppState(
                 if (wasActive) organiseOpen = false
                 tabs.removeAt(i)
                 if (wasActive) activeId = tabs.getOrNull(minOf(i, tabs.size - 1))?.id
+                recoveryStore?.drop(tab.id)
                 tab.close()
             }
         }
@@ -420,6 +422,65 @@ class AppState(
             compressDone = CompressDone(r, preset, to); message = null
         }
     }
+
+    // ---- Recovery: safety copies of unsaved work (F078) ----
+    /** Unsaved work found from a Leaf that did not end normally, offered on Home. */
+    var recoverables by mutableStateOf<List<Recoverable>>(emptyList())
+        private set
+
+    /**
+     * Looks for safety copies left by a Leaf that did not end normally, then keeps new ones: every [everyMillis] milliseconds each open
+     * file with unsaved changes gets a fresh safety copy (a hard link, so it costs nothing), and a file that is saved or closed loses it.
+     * Files with no file of their own (a protected file opened with its password) get none, so their password-free content is never left on disk.
+     */
+    fun startRecovery(wait: Boolean = false, everyMillis: Long = 3000) {
+        val store = recoveryStore ?: return
+        val scan = { recoverables = try { store.orphans() } catch (_: Exception) { emptyList() } }
+        if (wait) scan() else Thread(scan, "leaf-recovery-scan").apply { isDaemon = true }.start()
+        if (everyMillis > 0) Thread {
+            while (true) { try { Thread.sleep(everyMillis) } catch (_: InterruptedException) { return@Thread }; keepSafetyCopies() }
+        }.apply { isDaemon = true; name = "leaf-recovery" }.start()
+    }
+
+    /** One round of the safety copies (the timer calls this; tests call it directly). */
+    fun keepSafetyCopies() {
+        val store = recoveryStore ?: return
+        for (t in tabs.toList()) {
+            val original = t.file ?: continue
+            try {
+                val d = t.doc
+                if (d.dirty) { val rev = d.revision; if (t.keptRevision != rev) { store.keep(t.id, d.sourceName, original, d); t.keptRevision = rev } }
+                else if (t.keptRevision != -1) { store.drop(t.id); t.keptRevision = -1 }
+            } catch (_: Exception) { /* the file was closed meanwhile, or the disk is full: the next round tries again */ }
+        }
+    }
+
+    /** Leaf is ending on purpose: the safety copies of this run are no longer needed. */
+    fun endRecoverySession() { recoveryStore?.endSession() }
+
+    /** Opens the safety copy with its unsaved changes back. When the original has changed or moved since, or is already open, it opens as a separate copy so nothing is overwritten. */
+    fun restoreRecoverable(r: Recoverable, wait: Boolean = false) {
+        val store = recoveryStore ?: return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        background("Getting ${r.name} back", wait, onError = {
+            message = Message("Could not get ${r.name} back", "The safety copy could not be opened. (${it.message ?: "no detail"})", true)
+        }) {
+            val unchanged = r.original?.takeIf { it.isFile && it.lastModified() == r.originalModified }
+            val original = unchanged?.takeIf { f -> tabs.none { sameFile(it.file, f) } }
+            val d = leaf.pdf.jvm.Pdf.openRecovered(original, r.copy, r.name)
+            val tab = DocTab(nextTabId++, original, d, defaultZoomState).also { it.refresh() }
+            active?.releaseMemory()
+            tabs.add(tab); activeId = tab.id
+            if (original != null) { store.keep(tab.id, r.name, original, d); tab.keptRevision = d.revision }
+            store.discard(r); recoverables = recoverables - r
+            message = if (original != null) Message("Your changes are back", "${r.name} is open with the changes Leaf kept. They are not saved yet: press Save to keep them, or Undo to go back to the file as it was.", false)
+                      else Message("Opened as a separate copy", "The original ${r.name} was changed, moved or is already open, so Leaf did not write over it. Your changes are in this copy: use Save a copy to keep it.", false)
+        }
+    }
+
+    fun discardRecoverable(r: Recoverable) { recoveryStore?.discard(r); recoverables = recoverables - r }
+    fun discardAllRecoverables() { recoverables.forEach { recoveryStore?.discard(it) }; recoverables = emptyList() }
+    internal fun previewRecoverables(list: List<Recoverable>) { recoverables = list }
 
     // ---- Print (F010) ----
     class PrintDone(val printer: String, val pages: Int, val copies: Int)
