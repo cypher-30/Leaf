@@ -149,6 +149,11 @@ interface PdfDocument : AutoCloseable {
     fun redo()
     fun save()
     fun saveCopy(target: java.io.File)
+    /**
+     * Keeps a copy of the open version (including unsaved changes) at [target], replacing what is there. Instant on the same drive (a hard
+     * link to the version Leaf already holds), a normal copy otherwise. Used for the safety copies that let work survive a crash.
+     */
+    fun keepCopy(target: java.io.File)
 }
 
 /**

@@ -35,6 +35,21 @@ object Pdf {
      */
     fun openProtected(file: File, password: String): PdfDocument = open(file.name, PdfProtect.unlockedBytes(file, password))
 
+    /**
+     * Opens the safety copy [recovered] of [original] (the file as it is on disk now) as that file with its unsaved changes back: the open
+     * version is [recovered], the saved version is [original], so Save writes the changes into it and Undo goes back to what is on disk.
+     * With [original] null it opens as a working copy with no file (Save a copy only).
+     */
+    fun openRecovered(original: File?, recovered: File, name: String): PdfDocument {
+        WorkDir.sweepStale()
+        val work = WorkDir()
+        try {
+            val f = work.newFile()
+            try { Files.createLink(f.toPath(), recovered.toPath()) } catch (_: Exception) { Files.copy(recovered.toPath(), f.toPath()) }
+            return LeafDocument(original, Snapshot(f, owned = true), name, work, savedVersion = original?.let { Snapshot(it, owned = false) })
+        } catch (t: Throwable) { work.delete(); throw t }
+    }
+
     /** Open from bytes (tests, recovery). The document has no file, so Save is refused and only Save a copy works. */
     fun open(name: String, bytes: ByteArray): PdfDocument {
         WorkDir.sweepStale()
@@ -84,14 +99,16 @@ internal class WorkDir {
  * Known limits, to be improved: every edit rewrites the whole file (incremental saves would be faster for big scans), and
  * files over 2 GB cannot be mapped yet.
  */
-internal class LeafDocument(private val file: File?, initial: Snapshot, name: String?, private val work: WorkDir) : PdfDocument {
+internal class LeafDocument(private val file: File?, initial: Snapshot, name: String?, private val work: WorkDir, savedVersion: Snapshot? = null) : PdfDocument {
     override val sourceName: String = file?.name ?: name ?: "Untitled.pdf"
     private var current = initial
     private val undoStack = ArrayDeque<Snapshot>()
     private val redoStack = ArrayDeque<Snapshot>()
-    private var saved: Snapshot = initial
+    private var saved: Snapshot = savedVersion ?: initial
     private var pdfView: PdfiumView = PdfiumView(initial.file)
     private var closed = false
+
+    init { if (savedVersion != null) undoStack.addLast(savedVersion) } // Undo goes back to what is on disk
 
     /**
      * Edits run on one background thread while the UI keeps reading (view, dirty, canUndo, revision), so the state below is
@@ -282,6 +299,17 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun saveCopy(target: File) {
         require(file == null || !sameFile(target, file)) { "Save a copy needs a different file" }
         writeAtomic(target, current.file)
+    }
+
+    override fun keepCopy(target: File) {
+        val from = synchronized(lock) { current.file }
+        target.parentFile?.mkdirs()
+        val tmp = File(target.path + ".tmp")
+        try {
+            tmp.delete()
+            try { Files.createLink(tmp.toPath(), from.toPath()) } catch (_: Exception) { Files.copy(from.toPath(), tmp.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
     }
 
     override fun close() {
