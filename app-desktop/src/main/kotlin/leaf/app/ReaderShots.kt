@@ -124,6 +124,10 @@ fun main(args: Array<String>) {
                 state.applyRedactions(wait = true, target = out)
             }
         }
+        // LEAF_SHOT_LAYOUT=Continuous|Single|FacingContinuous|Facing, LEAF_SHOT_GOTO=page (from 1), LEAF_SHOT_FULL=1: page layout and full screen.
+        System.getenv("LEAF_SHOT_LAYOUT")?.let { n -> state.chooseLayout(PageLayout.valueOf(n)) }
+        System.getenv("LEAF_SHOT_GOTO")?.let { n -> state.goToPage(n.toInt() - 1) }
+        if (System.getenv("LEAF_SHOT_FULL") != null) state.toggleFullscreen()
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) {
@@ -141,7 +145,7 @@ fun main(args: Array<String>) {
         if (busyShot) { repeat(10) { scene.render(t); t += 50_000_000L; Thread.sleep(50) }; state.rotate() }
         repeat(if (busyShot) 16 else 40) { scene.render(t); t += 50_000_000L; Thread.sleep(50) }
         val img = scene.render(t)
-        File(dir, "reader-${choice.name.lowercase()}.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        File(dir, "reader${System.getenv("LEAF_SHOT_TAG") ?: ""}-${choice.name.lowercase()}.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close(); state.doc?.close()
     }
     println("reader shots written to $dir")

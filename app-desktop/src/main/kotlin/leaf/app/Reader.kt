@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.runtime.*
@@ -26,6 +27,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -80,11 +82,37 @@ fun PageImage(
     }
 }
 
+/** What every layout needs to place a page: the rows, and the size of each page in a row. */
+private class LayoutEnv(
+    val rows: List<List<Int>>, val sizes: (Int) -> List<Pair<Dp, Dp>>, val density: Float,
+    val pad: Dp, val gap: Dp, val maxWidth: Dp, val maxHeight: Dp, val contentW: Dp,
+) {
+    fun sizeOf(page: Int): Pair<Dp, Dp> { val r = rows[rowOfPage(rows, page)]; return sizes(rowOfPage(rows, page))[r.indexOf(page).coerceAtLeast(0)] }
+    fun widthPx(page: Int) = (sizeOf(page).first.value * density).toInt().coerceAtLeast(1)
+}
+
+/** One page of the reader with its right-click menu. */
+@Composable
+private fun ReaderPage(state: AppState, i: Int, w: Dp, h: Dp, widthPx: Int) {
+    var menuAt by remember(i) { mutableStateOf<IntOffset?>(null) }
+    Box(Modifier.onSecondaryClick(i) { menuAt = it.round() }) {
+        PageImage(
+            state, i, widthPx,
+            Modifier.width(w).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp)).border(1.dp, Leaf.colors.border),
+            links = true,
+        )
+        menuAt?.let { ContextMenu(it, readerPageMenu(state, i), "Page ${i + 1} menu") { menuAt = null } }
+    }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier = Modifier) {
     val view = state.doc!!.view
     val density = LocalDensity.current
+    val layout = state.pageLayout
+    val cover = state.coverAlone
+    val rows = remember(layout, cover, view.pageCount) { pageRows(layout, view.pageCount, cover) }
     BoxWithConstraints(
         modifier.background(Leaf.colors.canvas).onPointerEvent(PointerEventType.Scroll) { ev ->
             if (ev.keyboardModifiers.isCtrlPressed) {
@@ -94,65 +122,115 @@ fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier =
             }
         },
     ) {
-        val pad = LeafSpace.s7.dp
-        val fitWidth = (maxWidth - pad * 2).coerceAtLeast(120.dp)
-        val pageW = fitWidth * state.zoom
-        val contentW = maxOf(maxWidth, pageW + pad * 2)
-        val hs = rememberScrollState()
-        val widthPx = (pageW.value * density.density).toInt().coerceAtLeast(1)
-        // Look-ahead: once the pages on screen are done, render two pages ahead and one behind, so the next step of scrolling is ready.
-        // Skipped when zoomed in far: those bitmaps are huge and the user is looking at one page.
-        val revision = state.revision
-        LaunchedEffect(listState, widthPx, revision) {
-            if (widthPx > MAX_PREFETCH_WIDTH_PX) return@LaunchedEffect
-            snapshotFlow { listState.layoutInfo.visibleItemsInfo.let { it.firstOrNull()?.index to it.lastOrNull()?.index } }
-                .collectLatest { (first, last) ->
-                    if (first == null || last == null) return@collectLatest
-                    val targets = listOf(last + 1, last + 2, first - 1).filter { it in 0 until view.pageCount }
-                    coroutineScope {
-                        targets.forEach { i -> launch { state.renderQueue.request("$revision:$i:$widthPx", i, widthPx, RenderPriority.Ahead) } }
-                    }
-                }
+        val pad = if (state.fullscreen) LeafSpace.s4.dp else LeafSpace.s7.dp
+        val gap = LeafSpace.s5.dp
+        val availW = (maxWidth - pad * 2).coerceAtLeast(120.dp)
+        val availH = (maxHeight - pad * 2).coerceAtLeast(120.dp)
+        val zoom = state.zoom
+        val sizes = { r: Int ->
+            rowSizes(rows[r].map { val s = view.pageSize(it); s.widthPt / s.heightPt }, layout.columns, availW.value, if (layout.paged) availH.value else null, zoom, gap.value)
+                .map { it.first.dp to it.second.dp }
         }
-        Box(Modifier.fillMaxSize().horizontalScroll(hs)) {
-            LazyColumn(
-                Modifier.width(contentW).fillMaxHeight(), state = listState,
-                horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(vertical = pad),
-                verticalArrangement = Arrangement.spacedBy(LeafSpace.s6.dp),
-            ) {
-                itemsIndexed(List(view.pageCount) { it }) { i, _ ->
-                    val s = view.pageSize(i)
-                    val h = pageW * (s.heightPt / s.widthPt)
-                    var menuAt by remember(i) { mutableStateOf<IntOffset?>(null) }
-                    Box(Modifier.onSecondaryClick(i) { menuAt = it.round() }) {
-                        PageImage(
-                            state, i, widthPx,
-                            Modifier.width(pageW).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp))
-                                .border(1.dp, Leaf.colors.border),
-                            links = true,
-                        )
-                        menuAt?.let { ContextMenu(it, readerPageMenu(state, i), "Page ${i + 1} menu") { menuAt = null } }
+        val env = LayoutEnv(rows, sizes, density.density, pad, gap, maxWidth, maxHeight, maxOf(maxWidth, availW * zoom + pad * 2))
+        // Pages ahead of time: once the pages on screen are done, the next ones. Skipped when zoomed in far: those bitmaps are huge.
+        val revision = state.revision
+        if (layout.paged) {
+            val r = rowOfPage(rows, state.currentPage)
+            LaunchedEffect(r, zoom, revision, rows) {
+                if (rows[r].any { env.widthPx(it) > MAX_PREFETCH_WIDTH_PX }) return@LaunchedEffect
+                coroutineScope { listOf(r + 1, r - 1).filter { it in rows.indices }.flatMap { rows[it] }.forEach { p -> launch { state.renderQueue.request("$revision:$p:${env.widthPx(p)}", p, env.widthPx(p), RenderPriority.Ahead) } } }
+            }
+            PagedRows(state, env, r)
+        } else {
+            LaunchedEffect(listState, zoom, revision, rows) {
+                if (rows.isEmpty() || env.widthPx(rows[0][0]) > MAX_PREFETCH_WIDTH_PX) return@LaunchedEffect
+                snapshotFlow { listState.layoutInfo.visibleItemsInfo.let { it.firstOrNull()?.index to it.lastOrNull()?.index } }
+                    .collectLatest { (first, last) ->
+                        if (first == null || last == null) return@collectLatest
+                        val targets = listOf(last + 1, last + 2, first - 1).filter { it in rows.indices }.flatMap { rows[it] }
+                        coroutineScope { targets.forEach { p -> launch { state.renderQueue.request("$revision:$p:${env.widthPx(p)}", p, env.widthPx(p), RenderPriority.Ahead) } } }
                     }
+            }
+            ScrollingRows(state, listState, env)
+        }
+    }
+}
+
+@Composable
+private fun ScrollingRows(state: AppState, listState: LazyListState, env: LayoutEnv) {
+    val rows = env.rows
+    val hs = rememberScrollState()
+    Box(Modifier.fillMaxSize().horizontalScroll(hs)) {
+        LazyColumn(
+            Modifier.width(env.contentW).fillMaxHeight(), state = listState,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(vertical = env.pad),
+            verticalArrangement = Arrangement.spacedBy(LeafSpace.s6.dp),
+        ) {
+            itemsIndexed(rows) { r, row ->
+                val sz = env.sizes(r)
+                Row(horizontalArrangement = Arrangement.spacedBy(env.gap), verticalAlignment = Alignment.CenterVertically) {
+                    row.forEachIndexed { k, p -> ReaderPage(state, p, sz[k].first, sz[k].second, (sz[k].first.value * env.density).toInt().coerceAtLeast(1)) }
                 }
             }
         }
     }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.firstVisibleItemIndex }.collect { state.currentPage = it }
+    LaunchedEffect(listState, rows) {
+        snapshotFlow { listState.firstVisibleItemIndex }.collect { state.currentPage = rows.getOrNull(it)?.firstOrNull() ?: 0 }
     }
     LaunchedEffect(state.scrollRequest) {
         state.scrollRequest?.let { request ->
-            val page = request.coerceIn(0, view.pageCount - 1)
+            if (rows.isEmpty()) { state.scrollRequest = null; return@let }
+            val page = request.coerceIn(0, state.doc!!.view.pageCount - 1)
+            val row = rowOfPage(rows, page)
             val fraction = state.scrollFraction
-            listState.scrollToItem(page)
+            listState.scrollToItem(row)
             if (fraction > 0f) {
                 // Bring the part of the page the request points at (a search hit) into the upper third of the window.
                 val info = listState.layoutInfo
-                val item = info.visibleItemsInfo.firstOrNull { it.index == page }
-                if (item != null) listState.scrollToItem(page, (fraction * item.size - info.viewportSize.height / 3f).toInt().coerceAtLeast(0))
+                val item = info.visibleItemsInfo.firstOrNull { it.index == row }
+                if (item != null) listState.scrollToItem(row, (fraction * item.size - info.viewportSize.height / 3f).toInt().coerceAtLeast(0))
             }
             state.scrollRequest = null
+        }
+    }
+}
+
+/** One page or spread at a time, fitted to the window. Scrolling past its edge (wheel) or Page Down / Page Up turns to the next or previous one. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun PagedRows(state: AppState, env: LayoutEnv, r: Int) {
+    val vs = rememberScrollState()
+    val hs = rememberScrollState()
+    var lastTurn by remember { mutableStateOf(0L) }
+    val sz = env.sizes(r)
+    LaunchedEffect(r) { vs.scrollTo(0); hs.scrollTo(0) }
+    LaunchedEffect(state.scrollRequest) {
+        state.scrollRequest?.let { request ->
+            val page = request.coerceIn(0, state.doc!!.view.pageCount - 1)
+            val fraction = state.scrollFraction
+            state.currentPage = page
+            state.scrollRequest = null
+            if (fraction > 0f) {
+                withFrameNanos { }; withFrameNanos { }
+                vs.scrollTo((fraction * (vs.maxValue + vs.viewportSize) - vs.viewportSize / 3f).toInt().coerceIn(0, vs.maxValue))
+            }
+        }
+    }
+    Box(
+        Modifier.fillMaxSize().onPointerEvent(PointerEventType.Scroll) { ev ->
+            val ch = ev.changes.first()
+            if (!ev.keyboardModifiers.isCtrlPressed && !ch.isConsumed && ch.scrollDelta.y != 0f) {
+                val now = System.currentTimeMillis()
+                if (now - lastTurn > 350) { lastTurn = now; state.pageStep(if (ch.scrollDelta.y > 0) 1 else -1) }
+                ev.changes.forEach { it.consume() }
+            }
+        }.verticalScroll(vs).horizontalScroll(hs),
+    ) {
+        Box(Modifier.defaultMinSize(minWidth = env.maxWidth, minHeight = env.maxHeight).padding(env.pad), contentAlignment = Alignment.Center) {
+            Row(horizontalArrangement = Arrangement.spacedBy(env.gap), verticalAlignment = Alignment.CenterVertically) {
+                env.rows[r].forEachIndexed { k, p -> ReaderPage(state, p, sz[k].first, sz[k].second, (sz[k].first.value * env.density).toInt().coerceAtLeast(1)) }
+            }
         }
     }
 }
@@ -236,6 +314,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
     val listState = rememberLazyListState(docTab.scrollIndex, docTab.scrollOffset)
     LaunchedEffect(listState) { snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { (i, o) -> docTab.scrollIndex = i; docTab.scrollOffset = o } }
     var tab by remember { mutableStateOf(0) }
+    var layoutMenu by remember { mutableStateOf(false) }
     // The file name is also in the window title, so it only shows when there is plenty of room.
     val widthDp = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density
     val wide = widthDp >= 1320
@@ -246,7 +325,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
     LaunchedEffect(state.busy) { showBusy = false; if (state.busy != null) { delay(300); showBusy = true } }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         // FlowRow: in a small window the toolbar wraps onto a second line instead of running off the right edge.
-        FlowRow(
+        if (!state.fullscreen) FlowRow(
             Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
             horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -267,6 +346,10 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             Txt("${(state.zoom * 100).toInt()}%", Leaf.type.label, c.textMuted, Modifier.width(44.dp))
             LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
             LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
+            Box {
+                LeafIconButton(LeafIcons.PageLayout, "Page layout: ${state.pageLayout.label}. Also full screen (F11)", { layoutMenu = true })
+                if (layoutMenu) ContextMenu(IntOffset(0, 44), layoutMenuItems(state), "Page layout menu") { layoutMenu = false }
+            }
             Spacer(Modifier.width(LeafSpace.s4.dp))
             LeafIconButton(LeafIcons.Print, "Print (Ctrl+P)", { state.openPrint() })
             LeafIconButton(LeafIcons.Search, "Find in this document (Ctrl+F)", { state.openSearch() })
@@ -283,12 +366,12 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafIconButton(LeafIcons.Settings, "Settings (Ctrl+,)", { state.settingsOpen = true })
             LeafSegmented(listOf("Windows", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = leaf.ui.theme.ThemeChoice.entries[it] })
         }
-        state.message?.let { m ->
+        if (!state.fullscreen) state.message?.let { m ->
             LeafBanner(m.title, m.body, if (m.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth().padding(LeafSpace.s4.dp))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
-                Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
+                if (!state.fullscreen) Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp)) {
                         LeafTab("Pages", tab == 0) { tab = 0 }
                         LeafTab("Contents", tab == 1) { tab = 1 }
@@ -297,8 +380,9 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
                 }
                 PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
-                if (state.searchOpen) FindPanel(state) else if (state.notesOpen) NotesPanel(state) else if (state.formOpen) FormPanel(state) else if (state.signOpen) SignPanel(state) else if (state.redactOpen) RedactPanel(state)
+                if (state.fullscreen) Unit else if (state.searchOpen) FindPanel(state) else if (state.notesOpen) NotesPanel(state) else if (state.formOpen) FormPanel(state) else if (state.signOpen) SignPanel(state) else if (state.redactOpen) RedactPanel(state)
             }
+            if (state.fullscreen) FullscreenBar(state, Modifier.align(Alignment.BottomCenter).padding(LeafSpace.s5.dp))
             if (showBusy) state.busy?.let {
                 LeafBanner("$it...", "Leaf is working on this. You can keep reading while it finishes.", BannerKind.Info,
                     Modifier.align(Alignment.TopCenter).padding(LeafSpace.s5.dp).widthIn(max = 520.dp))

@@ -93,6 +93,14 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
+    if (doc != null) {
+        out += PaletteCommand("fullscreen", "Full screen", "Hide everything except the pages. Press Esc or F11 to come back.", LeafIcons.Fullscreen, "Actions", "F11",
+            listOf("full screen", "fullscreen", "present", "presentation", "maximise", "reading mode"), true, null) { state.toggleFullscreen() }
+        PageLayout.entries.forEach { l ->
+            out += PaletteCommand("layout-${l.name}", "Show pages: ${l.label}", l.help, LeafIcons.PageLayout, "Actions", null,
+                listOf("layout", "page layout", "view", "spread", "facing", "book", "single", "two pages", "continuous"), true, null) { state.chooseLayout(l) }
+        }
+    }
     if (doc != null) out += PaletteCommand("print", "Print", "Send pages to a printer: choose the pages, copies and paper size.", LeafIcons.Print, "Actions", "Ctrl+P",
         listOf("print", "printer", "paper", "copies", "pdf printer"), idle, busyNote) { state.openPrint() }
     out += PaletteCommand("batch", "Batch", "Do the same thing to many PDFs in one go: make them smaller, scan to text, add or remove a password, or turn pages into pictures.", LeafIcons.GridView, "Tools", null,

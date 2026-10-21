@@ -67,6 +67,8 @@ object LeafIcons {
     val LineShape by lazy { icon("LineShape", "M4 11h16v2H4z") }
     val ArrowShape by lazy { icon("ArrowShape", "M16.01 11H4v2h12.01v3L20 12l-3.99-4v3z") }
     val Print by lazy { icon("Print", "M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z") }
+    val PageLayout by lazy { icon("PageLayout", "M2 21h19v-3H2v3zM20 8H3c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h17c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zM2 3v3h19V3H2z") }
+    val Fullscreen by lazy { icon("Fullscreen", "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z") }
     val Redact by lazy { icon("Redact", "M4 5h16v2H4V5zm0 5h12v4H4v-4zm0 7h16v2H4v-2z") }
     val RectangleShape by lazy { icon("RectangleShape", "M3 5v14h18V5H3zm16 12H5V7h14v10z") }
     val EllipseShape by lazy { icon("EllipseShape", "M12 4C7.03 4 3 7.58 3 12s4.03 8 9 8 9-3.58 9-8-4.03-8-9-8zm0 14c-3.86 0-7-2.69-7-6s3.14-6 7-6 7 2.69 7 6-3.14 6-7 6z") }

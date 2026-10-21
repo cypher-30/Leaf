@@ -166,7 +166,12 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         icon = BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)),
         state = windowState,
         onPreviewKeyEvent = { e ->
-            if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.settingsOpen) { state.settingsOpen = false; true }
+            if (e.type == KeyEventType.KeyDown && e.key == Key.F11 && state.doc != null && !state.paletteOpen) { state.toggleFullscreen(); true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.fullscreen && !state.paletteOpen && !state.noteEditing && !state.formEditing) { state.exitFullscreen(); true }
+            else if (e.type == KeyEventType.KeyDown && (e.key == Key.PageDown || e.key == Key.PageUp) && !e.isCtrlPressed && !e.isAltPressed && state.readerVisible && !state.paletteOpen && !state.noteEditing && !state.formEditing && state.passwordPrompt == null) {
+                state.pageStep(if (e.key == Key.PageDown) 1 else -1); true
+            }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.settingsOpen) { state.settingsOpen = false; true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.mergeOpen && !state.paletteOpen) { state.closeMerge(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.splitOpen && !state.paletteOpen) { state.closeSplit(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.compressOpen && !state.paletteOpen) { state.closeCompress(); true }
@@ -207,6 +212,13 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         },
     ) {
         frameRef[0] = window
+        // Full screen: the window fills the screen; leaving puts it back as it was (floating or maximised).
+        var placementBefore by remember { mutableStateOf(androidx.compose.ui.window.WindowPlacement.Floating) }
+        LaunchedEffect(state.fullscreen) {
+            val full = androidx.compose.ui.window.WindowPlacement.Fullscreen
+            if (state.fullscreen && windowState.placement != full) { placementBefore = windowState.placement; windowState.placement = full }
+            else if (!state.fullscreen && windowState.placement == full) windowState.placement = placementBefore
+        }
         SideEffect { window.minimumSize = Dimension(MIN_WINDOW_W, MIN_WINDOW_H) }
         // Take keyboard focus at start so shortcuts such as Ctrl+O work on the Home screen before anything is clicked.
         val rootFocus = remember { FocusRequester() }

@@ -87,7 +87,7 @@ class AppState(
     var defaultZoom: Float
         get() = defaultZoomState
         set(v) { defaultZoomState = v; persistSettings() }
-    private fun persistSettings() { settings?.save(LeafSettings(themeState, reduceState, defaultZoomState)) }
+    private fun persistSettings() { settings?.save(LeafSettings(themeState, reduceState, defaultZoomState, pageLayout, coverAlone)) }
     var settingsOpen by mutableStateOf(false)
     val dataFolder: File? get() = settings?.folder ?: recent?.folder
     var zoom: Float
@@ -421,6 +421,40 @@ class AppState(
             val r = tools.compress(s.file, preset, to)
             compressDone = CompressDone(r, preset, to); message = null
         }
+    }
+
+    // ---- Page layout and full screen (F002) ----
+    var pageLayout by mutableStateOf(saved.pageLayout)
+        private set
+    /** In the two-page layouts the first page is shown by itself, so pairs fall as in a printed book. */
+    var coverAlone by mutableStateOf(saved.coverAlone)
+        private set
+    var fullscreen by mutableStateOf(false)
+        private set
+    /** The rows of pages the reader shows now: each row is the pages side by side. */
+    val layoutRows: List<List<Int>> get() = pageRows(pageLayout, doc?.view?.pageCount ?: 0, coverAlone)
+    /** True while the reader itself is what the window shows (no tool page is covering it). */
+    val readerVisible: Boolean get() = doc != null && !(settingsOpen || mergeOpen || splitOpen || compressOpen || ocrOpen || convertOpen || printOpen || batchOpen || protectOpen || organiseOpen)
+
+    fun chooseLayout(l: PageLayout) { pageLayout = l; layoutChanged() }
+    fun chooseCoverAlone(on: Boolean) { coverAlone = on; layoutChanged() }
+    /** Every open file keeps its place: the page it was on is brought back into view in the new arrangement. */
+    private fun layoutChanged() {
+        persistSettings()
+        for (t in tabs) {
+            val rows = pageRows(pageLayout, t.doc.view.pageCount, coverAlone)
+            t.scrollIndex = rowOfPage(rows, t.currentPage); t.scrollOffset = 0
+        }
+        active?.let { goToPage(it.currentPage) }
+    }
+    fun toggleFullscreen() { if (doc != null || fullscreen) fullscreen = !fullscreen }
+    fun exitFullscreen() { fullscreen = false }
+    /** Previous or next row of pages (a page, or a pair in the two-page layouts). */
+    fun pageStep(direction: Int) {
+        val t = active ?: return
+        val rows = layoutRows
+        val r = rowOfPage(rows, t.currentPage) + direction
+        if (r in rows.indices) goToPage(rows[r].first())
     }
 
     // ---- Recovery: safety copies of unsaved work (F078) ----
