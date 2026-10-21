@@ -89,3 +89,46 @@ class PictureNoteTest {
         }
     }
 }
+
+/** A signature placed over a form field must not be half hidden by the field (PDFium draws form fields last; Leaf draws its pictures over them). */
+class PictureOverFormTest {
+    private val form = java.io.File("../testdata/leaf-test-2-form.pdf")
+    private fun png(argb: (Int, Int) -> Int): ByteArray {
+        val img = BufferedImage(100, 40, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until 40) for (x in 0 until 100) img.setRGB(x, y, argb(x, y))
+        return ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
+    }
+    private fun dark(b: PageBitmap, x: Int, y: Int) = (b.bgra[(y * b.width + x) * 4].toInt() and 255) < 60
+
+    @Test fun aSolidPictureCoversTheWholeFieldNotJustTheEdges() {
+        Pdf.open(form).use { doc ->
+            val b = doc.view.formFields().first { it.name == "signature_name" }.spots.single().bounds
+            doc.addNotes(listOf(Note.Picture(1, PageRect(b.left, b.top - 0.02f, b.right, b.bottom + 0.02f), png { _, _ -> 0xFF000000.toInt() }, "S")))
+            val bmp = doc.view.render(1, 800)
+            val cx = ((b.left + b.right) / 2 * bmp.width).toInt()
+            for (y in ((b.top - 0.015f) * bmp.height).toInt()..((b.bottom + 0.015f) * bmp.height).toInt()) assertTrue(dark(bmp, cx, y), "black at row $y, including inside the field")
+        }
+    }
+
+    @Test fun aSeeThroughPictureLeavesTheFieldsTextVisible() {
+        Pdf.open(form).use { doc ->
+            val field = doc.view.formFields().first { it.name == "full_name" }.spots.single().bounds
+            val before = doc.view.render(0, 1000)
+            doc.addNotes(listOf(Note.Picture(0, PageRect(field.left, field.top, field.right, field.bottom), png { x, y -> if (x == 3 && y == 3) 0xFF000000.toInt() else 0 }, "S")))
+            val after = doc.view.render(0, 1000)
+            var same = 0; var total = 0
+            for (y in (field.top * before.height).toInt() + 4..(field.bottom * before.height).toInt() - 4) for (x in (field.left * before.width).toInt() + 40..(field.right * before.width).toInt() - 4) { total++; if (dark(before, x, y) == dark(after, x, y)) same++ }
+            assertTrue(same > total * 0.98, "the typed name still shows through an empty picture: $same of $total unchanged")
+        }
+    }
+
+    @Test fun aDocumentWithoutAFormIsRenderedAsBefore() {
+        val out = ByteArrayOutputStream()
+        PDDocument().use { d -> d.addPage(PDPage(PDRectangle(300f, 200f))); d.save(out) }
+        Pdf.open("flat.pdf", out.toByteArray()).use { doc ->
+            doc.addNotes(listOf(Note.Picture(0, PageRect(0.2f, 0.2f, 0.6f, 0.4f), png { _, _ -> 0xFF000000.toInt() }, "S")))
+            val b = doc.view.render(0, 600)
+            assertTrue(dark(b, (0.4f * b.width).toInt(), (0.3f * b.height).toInt()), "PDFium's own drawing of the stamp is used")
+        }
+    }
+}

@@ -119,13 +119,16 @@ internal class PdfiumView(private val file: File) : PdfView {
 
     override fun pageSize(index: Int): PageSize = geometry[index].let { if (it.turned) PageSize(it.h, it.w) else PageSize(it.w, it.h) }
 
+    /** Leaf's own pictures drawn over the form fields, which PDFium would otherwise draw on top of them. */
+    private val pictures = PictureOverlay(file)
+
     override fun render(index: Int, widthPx: Int): PageBitmap = onPdfium {
         recycleIfNeeded()
         val s = pageSize(index)
         val h = maxOf(1, (widthPx * s.heightPt / s.widthPt).toInt())
         val p = PdfiumNative.loadPage(doc, index)
         val out = try { PdfiumNative.renderWithForm(p, form, widthPx, h) } finally { PdfiumNative.closePage(p) }
-        PageBitmap(widthPx, h, out ?: ByteArray(widthPx * h * 4) { 0xFF.toByte() })
+        PageBitmap(widthPx, h, out?.let { pictures.apply(index, it, widthPx, h) } ?: ByteArray(widthPx * h * 4) { 0xFF.toByte() })
     }
 
     override fun text(index: Int): String = onPdfium {

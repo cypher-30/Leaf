@@ -228,6 +228,9 @@ internal object NoteReader {
  * embedded, so it reads upright as displayed on all four turns.
  */
 internal object NotePicture {
+    /** The annotation name Leaf gives its pictures; [PictureOverlay] looks for it. */
+    const val NAME = "Leaf picture"
+
     fun stamp(d: PDDocument, f: PageFrame, n: Note.Picture): PDAnnotation {
         require(n.png.isNotEmpty()) { "There is no picture to place." }
         val source = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(n.png)) ?: throw IllegalArgumentException("Leaf could not read that picture.")
@@ -238,7 +241,7 @@ internal object NotePicture {
         val a = PDAnnotationRubberStamp()
         a.rectangle = rect
         a.contents = n.label
-        a.name = "Leaf picture"
+        a.name = NAME
         val image = org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d, turned)
         val stream = PDAppearanceStream(d)
         stream.bBox = PDRectangle(rect.width, rect.height)

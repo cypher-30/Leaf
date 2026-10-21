@@ -217,3 +217,10 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - **Looked at:** offscreen renders in light and dark at 1280x860 (`replica/clone-screens/sign-*-1280.png`): the panel with a drawn and a typed signature, and a typed one placed on a page.
 - **Not built / known gaps:** moving, resizing or recolouring a placed signature (delete and place again); a date next to the signature; initials as a separate kind; signature fields in a form are not filled by it (click-to-sign on a field); typed looks use fonts that come with Windows (Segoe Script, Ink Free, Georgia), so on a PC without them a plain serif italic is used; touch and pen pressure; the signature icon is approximate.
 - **Not checked by me:** drawing on the pad with a real mouse, the file chooser for pictures, placing by click and by drag in a real window, and the preview following the drag; placing on a rotated or scanned page was tested in the engine only.
+
+## Bug fix: a signature over a form field was half hidden (2026-10-21, found by the user)
+- **Symptom:** placing a signature over the form's signature line showed only the strokes above and below the field; the middle was white.
+- **Cause:** PDFium draws form fields in a last pass, on top of every other annotation, so the field's white box covered the picture. The saved file was right (other readers draw annotations in file order); only Leaf's view was wrong. Confirmed by a pixel column through the field before the fix.
+- **Fix:** `PictureOverlay` (engine) draws Leaf's own pictures back over the page bitmap after PDFium has drawn the form. It only reads documents that have a form, once per view; flat documents are untouched.
+- **Tests:** `PictureOverFormTest` 3 (a solid picture covers the whole field; a see-through picture leaves the field's typed text visible; a flat document renders as before). Engine suite 109, app suite 138.
+- **Known gap:** other annotations (highlights, drawings, text boxes) placed over a form field are still drawn under the field in Leaf's view; the same overlay idea would cover them if it matters.
