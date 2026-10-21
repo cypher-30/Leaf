@@ -59,8 +59,14 @@ enum class NoteKind { Highlight, Underline, Strike, Comment, Drawing, Line, Arro
  */
 class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: Int, val text: String, val bounds: PageRect)
 
-/** The characters of one page: [codes] are code points, [boxes] one box per character as page fractions (white space may have an empty box). */
-class PageChars(val codes: IntArray, val boxes: List<PageRect>)
+/**
+ * The characters of one page: [codes] are code points, [boxes] one box per character as page fractions (white space may have an empty box),
+ * and [lines] the line each character belongs to (counting from 0; -1 for white space). Lines are worked out in the page's own space,
+ * so text on a turned page still groups into lines.
+ */
+class PageChars(val codes: IntArray, val boxes: List<PageRect>, val lines: IntArray) {
+    val count: Int get() = codes.size
+}
 
 /** Read side of a document. Implementations own native resources and must be closed. */
 interface PdfView : AutoCloseable {
@@ -78,6 +84,8 @@ interface PdfView : AutoCloseable {
     fun chars(index: Int): PageChars
     /** Notes (not links, form fields or pop-ups) on page [index]. Blocks; call off the UI thread. */
     fun notes(index: Int): List<NoteInfo>
+    /** Every note in the document, in page order, reading the file once. Blocks; call off the UI thread. */
+    fun allNotes(): List<NoteInfo>
 }
 
 /**

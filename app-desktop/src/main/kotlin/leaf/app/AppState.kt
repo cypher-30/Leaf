@@ -188,6 +188,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
             active?.releaseMemory()
             tabs.add(tab); activeId = tab.id; message = null
             organiseOpen = organiseAfterOpen; organiseAfterOpen = false // a newly opened file is read first unless Organise was what was asked for
+            if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
             saveThumbnailLater(file, d)
         }
@@ -457,7 +458,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     val searchNote: String? get() = active?.searchNote
     val searchFocusTick: Int get() = active?.searchFocusTick ?: 0
 
-    fun openSearch() { val t = active ?: return; t.searchOpen = true; t.searchFocusTick++ }
+    fun openSearch() { val t = active ?: return; t.notesOpen = false; t.noteTool = null; t.searchOpen = true; t.searchFocusTick++ }
     fun closeSearch() { val t = active ?: return; t.searchOpen = false; t.searchToken.incrementAndGet(); t.searching = false }
 
     /** Typing: waits a quarter of a second after the last key so every letter does not start a new scan of the document. */
@@ -583,17 +584,72 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     fun thumbnailFor(entry: RecentFiles.Entry): File? = recent?.thumbnailFile(File(entry.path))?.takeIf { it.isFile }
 
-    private fun guarded(what: String, label: String, f: (DocTab) -> Unit) {
+    private fun guarded(what: String, label: String, soft: Boolean = false, f: (DocTab) -> Unit) {
         val t = active ?: return
         val d = t.doc
-        background(label, onError = { message = Message("Could not $what", it.message ?: "Unknown problem", true) }) {
+        background(label, onError = { t.pendingNotes.clear(); t.softFrom = -1; message = Message("Could not $what", it.message ?: "Unknown problem", true) }) {
             val before = d.revision
+            t.softFrom = if (soft) before else -1
             f(t)
             if (d.revision != before) { t.cache.clear(); t.linkCache.clear() }
             message = null; t.refresh()
             if (d.revision != before) researchAfterEdit(t)
         }
     }
+
+    // ---- Add notes (F011-F014): the tool and colours live in each tab, these act on the tab being shown ----
+    /** What the page layer shows as "still the last picture": see [DocTab.softFrom]. */
+    val softFrom: Int get() = active?.softFrom ?: -1
+    val notesOpen: Boolean get() = active?.notesOpen ?: false
+    /** The chosen tool while the panel is open, else null. */
+    val noteTool: NoteTool? get() = active?.takeIf { it.notesOpen }?.noteTool
+    /** Set by the Home card when no file is open yet: the panel opens as soon as the chosen file is open. */
+    var notesAfterOpen = false
+
+    /** Opens the notes panel for the shown file; with no file open, [notesAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openNotes(): Boolean {
+        val t = active ?: run { notesAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
+        closeSearch(); t.notesOpen = true
+        return true
+    }
+    fun closeNotes() { val t = active; if (t != null) { t.notesOpen = false; t.noteTool = null }; notesAfterOpen = false }
+    /** Choosing the tool that is already chosen puts it down again. Tools that are not built are ignored. */
+    fun chooseTool(tool: NoteTool?) {
+        val t = active ?: return
+        if (tool != null && !tool.built) return
+        t.noteTool = if (tool == t.noteTool) null else tool
+    }
+
+    /** The characters of page [index] of [tab], kept per document version. Null if the page cannot be read. */
+    suspend fun charsFor(tab: DocTab, index: Int): leaf.pdf.PageChars? {
+        val rev = tab.doc.revision
+        val key = "$rev:$index"
+        tab.charCache[key]?.let { return it }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try { tab.doc.view.chars(index).also { if (tab.doc.revision == rev) tab.charCache[key] = it } } catch (e: Exception) { null }
+        }
+    }
+
+    fun noTextToMark() {
+        message = Message("This page is a picture", "There are no words here to mark. Use Draw or Shapes instead, or turn it into searchable text with Scan to text later.", false)
+    }
+
+    /** Writes a highlight, underline or strikethrough over [rects] of [page]; it shows at once and is saved as one step you can undo. */
+    fun addMarkup(page: Int, kind: leaf.pdf.MarkupKind, rects: List<leaf.pdf.PageRect>) {
+        val t = active ?: return
+        if (rects.isEmpty()) return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        val tool = NoteTool.entries.first { it.markup == kind }
+        val note = leaf.pdf.Note.Markup(page, noteColourFor(t, tool), kind, rects)
+        t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
+        guarded("add the note", "Adding the ${tool.label.lowercase()}", soft = true) { it.doc.addNotes(listOf(note)) }
+    }
+
+    fun dropPending(p: PendingNote) { active?.pendingNotes?.remove(p) }
+
+    /** Scrolls to a note in the list so it is in view. */
+    fun goToNote(n: leaf.pdf.NoteInfo) { scrollFraction = n.bounds.top; scrollRequest = n.page }
 
     /** The page the edit applies to is read now, on the UI thread, so a scroll while it runs cannot change the target. */
     fun rotate() { val page = currentPage; guarded("rotate the page", "Turning the page") { it.doc.rotatePage(page, 90) } }

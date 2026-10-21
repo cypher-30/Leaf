@@ -68,16 +68,36 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var searchFocusTick by mutableStateOf(0)
     val searchToken = java.util.concurrent.atomic.AtomicInteger()
 
+    // ---- Add notes (F011-F014), one set per tab ----
+    /** The "Add notes" panel is shown beside the pages while true. */
+    var notesOpen by mutableStateOf(false)
+    /** The tool chosen in the panel, or null when just reading. */
+    var noteTool by mutableStateOf<NoteTool?>(null)
+    var markerColour by mutableStateOf(leaf.pdf.NoteColours.markers[0])
+    var penColour by mutableStateOf(leaf.pdf.NoteColours.pens[3])
+    /** Every note in the document, read in the background after each change; null until the first read finishes. */
+    var noteList by mutableStateOf<List<leaf.pdf.NoteInfo>?>(null)
+    var noteListError by mutableStateOf<String?>(null)
+    /** Characters per "revision:page", for selecting text; loaded off the UI thread by the note layer. */
+    val charCache = java.util.concurrent.ConcurrentHashMap<String, leaf.pdf.PageChars>()
+    /** Notes shown on the pages while the file is being rewritten with them (see [PendingNote]). */
+    val pendingNotes = androidx.compose.runtime.mutableStateListOf<PendingNote>()
+    /**
+     * After an edit that only adds or removes notes, pages keep showing their last picture (from this revision) until the new one is
+     * ready, so the page does not blank out for a moment. -1 when not in effect.
+     */
+    var softFrom by mutableStateOf(-1)
+
     fun refresh() { revision = doc.revision }
 
     /** Lets go of this tab's pictures (used when another tab is shown, so many open files do not add up in memory). */
-    fun releaseMemory() { cache.clear() }
+    fun releaseMemory() { cache.clear(); charCache.clear() }
 
     /** Stops background work for this tab and closes the document. */
     fun close() {
         searchToken.incrementAndGet()
         scope.cancel()
-        cache.clear(); linkCache.clear()
+        cache.clear(); linkCache.clear(); charCache.clear()
         doc.close()
     }
 }

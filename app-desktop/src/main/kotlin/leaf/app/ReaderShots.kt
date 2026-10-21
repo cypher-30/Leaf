@@ -27,6 +27,17 @@ fun main(args: Array<String>) {
             val end = System.nanoTime() + 20_000_000_000L
             Thread.sleep(500); while ((state.searching || state.query != q) && System.nanoTime() < end) Thread.sleep(20)
         }
+        // LEAF_SHOT_NOTES=empty|marked: open the Add notes panel; "marked" first adds a highlight, an underline and a strikethrough to page 1 through the real code path.
+        System.getenv("LEAF_SHOT_NOTES")?.let { mode ->
+            state.openNotes()
+            if (mode == "marked") {
+                val hits = state.doc!!.view.search(0, "the").matches
+                listOf(0 to leaf.pdf.MarkupKind.Highlight, 2 to leaf.pdf.MarkupKind.Underline, 4 to leaf.pdf.MarkupKind.Strike).forEach { (n, kind) ->
+                    hits.getOrNull(n)?.let { state.addMarkup(0, kind, it.rects); while (state.busy != null) Thread.sleep(10) }
+                }
+                state.chooseTool(NoteTool.Highlight)
+            }
+        }
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) {

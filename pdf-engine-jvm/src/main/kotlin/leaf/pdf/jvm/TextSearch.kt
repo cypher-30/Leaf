@@ -61,6 +61,25 @@ private fun snippet(h: CharSequence, start: Int, end: Int): Triple<String, Int, 
     return Triple(prefix + trimmed + suffix, ms.coerceAtLeast(0), (ms + (end - start)).coerceAtMost(prefix.length + trimmed.length))
 }
 
+/**
+ * The line number of every character (0, 1, 2 ... down the page), -1 for white space and characters without a box. Uses the same rule as
+ * [lineBoxes]: a character joins the current line when its vertical middle is inside that line's box.
+ */
+internal fun lineIds(codes: IntArray, boxes: FloatArray, n: Int): IntArray {
+    val ids = IntArray(n) { -1 }
+    var line = -1
+    var b = 0f; var t = 0f
+    for (i in 0 until n) {
+        if (isBlank(codes[i])) continue
+        val cb = boxes[i * 4 + 1]; val ct = boxes[i * 4 + 3]
+        if (boxes[i * 4 + 2] - boxes[i * 4] <= 0f || ct - cb <= 0f) continue
+        val mid = (cb + ct) / 2
+        if (line >= 0 && mid >= b && mid <= t) { b = minOf(b, cb); t = maxOf(t, ct) } else { line++; b = cb; t = ct }
+        ids[i] = line
+    }
+    return ids
+}
+
 /** One box per line: characters whose vertical middle falls inside the current line's box join it, otherwise a new line starts. */
 private fun lineBoxes(codes: IntArray, boxes: FloatArray, first: Int, last: Int): List<FloatArray> {
     val lines = ArrayList<FloatArray>()

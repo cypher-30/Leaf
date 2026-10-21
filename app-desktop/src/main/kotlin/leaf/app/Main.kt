@@ -123,6 +123,11 @@ private fun OpenLinkDialog(address: String, onCancel: () -> Unit, onOpen: () -> 
 
 fun main(args: Array<String>) = leafApplication(args)
 
+/** The keyboard key for a note tool's letter. */
+private fun keyOf(t: NoteTool): Key = when (t.key) {
+    'H' -> Key.H; 'U' -> Key.U; 'K' -> Key.K; 'C' -> Key.C; 'D' -> Key.D; 'S' -> Key.S; 'X' -> Key.X; else -> Key.T
+}
+
 /** The whole app. [onReady] hands the state to a checker (see OpenFlowCheck); the real main passes nothing. */
 @OptIn(ExperimentalComposeUiApi::class)
 fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.default(), splash: Boolean = true,
@@ -150,6 +155,13 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.splitOpen && !state.paletteOpen) { state.closeSplit(); true }
             else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && (e.key == Key.Escape || e.key == Key.Delete || (e.isCtrlPressed && e.key == Key.A))) {
                 when (e.key) { Key.Escape -> state.closeOrganise(); Key.Delete -> state.deleteSelection(); else -> state.selectAllPages() }; true
+            }
+            else if (e.type == KeyEventType.KeyDown && state.notesOpen && !e.isCtrlPressed && !e.isAltPressed && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && !state.organiseOpen &&
+                (e.key == Key.Escape || NoteTool.entries.any { it.built && keyOf(it) == e.key })) {
+                // Letters pick a tool while the notes panel is open; Esc puts the tool down, and a second Esc closes the panel.
+                if (e.key == Key.Escape) { if (state.noteTool != null) state.chooseTool(null) else state.closeNotes() }
+                else state.chooseTool(NoteTool.entries.first { it.built && keyOf(it) == e.key })
+                true
             }
             else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }

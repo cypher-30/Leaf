@@ -62,12 +62,15 @@ fun PageImage(
         val img = hit ?: state.renderQueue.request(key, index, widthPx, priority)
         if (img != null) shown = Shown(revision, img)
     }
-    val img = state.cache.get(key) ?: shown?.takeIf { it.revision == revision }?.image
+    // After an edit that only changes notes the last picture stays up (state.softFrom) until the new one is ready, instead of a blank page.
+    val img = state.cache.get(key) ?: shown?.takeIf { it.revision == revision || it.revision == state.softFrom }?.image
+    val fresh = state.cache.get(key) != null || shown?.revision == revision
     if (links && index == 0 && img != null) LaunchedEffect(Unit) { state.noteFirstPage() }
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         if (links) SearchHighlightLayer(state, index)
-        if (links) PageLinkLayer(state, index)
+        if (links && state.noteTool == null) PageLinkLayer(state, index)
+        if (links) NoteLayer(state, index, fresh)
     }
 }
 
@@ -256,6 +259,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
             Spacer(Modifier.width(LeafSpace.s4.dp))
             LeafIconButton(LeafIcons.Search, "Find in this document (Ctrl+F)", { state.openSearch() })
+            LeafIconButton(LeafIcons.Highlighter, "Add notes: highlight, underline, comment and draw", { if (state.notesOpen) state.closeNotes() else state.openNotes() })
             Spacer(Modifier.weight(1f))
             if (wide) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.widthIn(max = 220.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
@@ -279,7 +283,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
                 }
                 PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
-                if (state.searchOpen) FindPanel(state)
+                if (state.searchOpen) FindPanel(state) else if (state.notesOpen) NotesPanel(state)
             }
             if (showBusy) state.busy?.let {
                 LeafBanner("$it...", "Leaf is working on this. You can keep reading while it finishes.", BannerKind.Info,

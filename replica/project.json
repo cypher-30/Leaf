@@ -158,6 +158,11 @@
       "date": "2026-10-21",
       "by": "assistant",
       "decision": "Build progress since the first slice (all rows partial, none verified): Home, splash, Find, command palette, Settings, tabs (F004), Merge (F044, F045), Split (F049, F052), Organise pages (F037, F038, F040, F047). Structure: AppState forwards to the shown DocTab; PdfDocument.arrange is one undoable page-list step; PdfTools makes new files; new files are always written through a temporary name and never replace an input. Rule added after an incident on 2026-10-20: check tasklist before packaging and never stop Leaf by name (it closed the user session). Real-window behaviour of the new screens was not exercised by the assistant (no input is sent to the user desktop); the user is to try each from the Desktop shortcut. Nothing pushed."
+    },
+    {
+      "date": "2026-10-21",
+      "by": "user",
+      "decision": "Add notes (F011-F014): the ten note colours from Claude Design screens 04 and 39 (4 marker, 6 pen) are document data, kept in pdf-core NoteColours and not in the design tokens (they are written into PDFs); recorded exception to \"tokens only\". Pen strokes are saved as ONE undo step per burst (pause of about 1.5 s or tool change). Author field of notes is left empty (no Windows user name written into shared files). Notes are real PDF annotations written with PDFBox appearance streams."
     }
   ]
 }

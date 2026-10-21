@@ -163,21 +163,28 @@ internal class PdfiumView(private val file: File) : PdfView {
             val l = normaliseLink(chars.boxes[i * 4], chars.boxes[i * 4 + 1], chars.boxes[i * 4 + 2], chars.boxes[i * 4 + 3], g.x0, g.y0, g.w, g.h, g.rotation, null, null)
             PageRect(l.left, l.top, l.right, l.bottom)
         }
-        return leaf.pdf.PageChars(chars.codes.copyOf(chars.count), boxes)
+        return leaf.pdf.PageChars(chars.codes.copyOf(chars.count), boxes, lineIds(chars.codes, chars.boxes, chars.count))
     }
 
-    override fun notes(index: Int): List<leaf.pdf.NoteInfo> {
-        val raw = Loader.loadPDF(file).use { d -> NoteReader.read(d.getPage(index), index) }
-        if (raw.none { it.quads.isNotEmpty() }) return raw.map { it.info }
-        // Highlights, underlines and strikethroughs are listed by the words they cover: the characters whose middle lies inside a quad.
-        val c = onPdfium {
-            recycleIfNeeded()
-            val p = PdfiumNative.loadPage(doc, index)
-            try { PdfiumNative.chars(p) } finally { PdfiumNative.closePage(p) }
-        }
+    override fun notes(index: Int): List<leaf.pdf.NoteInfo> =
+        withMarkedText(Loader.loadPDF(file).use { d -> NoteReader.read(d.getPage(index), index) })
+
+    override fun allNotes(): List<leaf.pdf.NoteInfo> =
+        withMarkedText(Loader.loadPDF(file).use { d -> d.pages.flatMapIndexed { i, p -> NoteReader.read(p, i) } })
+
+    /** Highlights, underlines and strikethroughs are listed by the words they cover: the characters whose middle lies inside a quad. */
+    private fun withMarkedText(raw: List<NoteReader.Raw>): List<leaf.pdf.NoteInfo> {
+        val charsOf = HashMap<Int, PdfiumNative.RawChars>()
         return raw.map { r ->
             if (r.quads.isEmpty() || r.info.text.isNotBlank()) r.info
             else {
+                val c = charsOf.getOrPut(r.info.page) {
+                    onPdfium {
+                        recycleIfNeeded()
+                        val p = PdfiumNative.loadPage(doc, r.info.page)
+                        try { PdfiumNative.chars(p) } finally { PdfiumNative.closePage(p) }
+                    }
+                }
                 val sb = StringBuilder()
                 for (i in 0 until c.count) {
                     val mx = (c.boxes[i * 4] + c.boxes[i * 4 + 2]) / 2; val my = (c.boxes[i * 4 + 1] + c.boxes[i * 4 + 3]) / 2

@@ -87,6 +87,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
     }
     out += PaletteCommand("organise", "Organise pages", "See every page as a picture, then move, turn, copy, delete or add pages.", LeafIcons.GridView, "Tools", null,
         listOf("pages", "reorder", "rearrange", "arrange", "reverse", "duplicate", "extract", "insert", "blank", "grid", "thumbnails", "sort"), idle, busyNote) { if (!state.openOrganise()) onOpen() }
+    out += PaletteCommand("notes", "Add notes", "Highlight, underline and strike out words on the page. Comments, drawing and text boxes are coming.", LeafIcons.Highlighter, "Tools", null,
+        TOOL_SYNONYMS["Add notes"].orEmpty() + listOf("note", "marker", "strikethrough", "strike", "mark up"), idle, busyNote) { if (!state.openNotes()) onOpen() }
     out += PaletteCommand("merge", "Merge PDFs", "Join several PDFs into one new file. The originals are not changed.", LeafIcons.CallMerge, "Tools", null,
         TOOL_SYNONYMS["Merge"].orEmpty() + listOf("merge", "concatenate", "combine files"), idle, busyNote) { state.openMerge() }
     out += PaletteCommand("split", "Split a PDF", "Break one PDF into several smaller files. The original is not changed.", LeafIcons.CallSplit, "Tools", null,

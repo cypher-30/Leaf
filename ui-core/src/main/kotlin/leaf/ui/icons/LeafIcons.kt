@@ -54,4 +54,13 @@ object LeafIcons {
     val ContentCopy by lazy { icon("ContentCopy", "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z") }
     val Home by lazy { icon("Home", "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z") }
     val PictureAsPdf by lazy { icon("PictureAsPdf", "M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3.5h-1v1h1v1.5h-1v2H18V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z") }
+
+    // Added for Add notes (F011-F014). Highlighter, strikethrough, shapes and stamp are approximations of the Material shapes; swap in the Claude Design SVGs later.
+    val Highlighter by lazy { icon("Highlighter", "M6 14l3 3v5h6v-5l3-3V9H6v5zm5-12h2v3h-2V2zM3.5 5.88l1.41-1.41 2.12 2.12L5.62 8 3.5 5.88zm13.46.71l2.12-2.12 1.41 1.41L18.38 8l-1.42-1.41z") }
+    val FormatUnderlined by lazy { icon("FormatUnderlined", "M12 17c3.31 0 6-2.69 6-6V3h-2.5v8c0 1.93-1.57 3.5-3.5 3.5S8.5 12.93 8.5 11V3H6v8c0 3.31 2.69 6 6 6zm-7 2v2h14v-2H5z") }
+    val Strikethrough by lazy { icon("Strikethrough", "M10 19h4v-3h-4v3zM5 4v3h5v3h4V7h5V4H5zM3 14h18v-2H3v2z") }
+    val Draw by lazy { icon("Draw", "M18.85 10.39l1.06-1.06c.78-.78.78-2.05 0-2.83L18.5 5.09c-.78-.78-2.05-.78-2.83 0l-1.06 1.06 4.24 4.24zm-5.66-3.18L3 17.4V21h3.6l10.19-10.19-3.6-3.6z") }
+    val Shapes by lazy { icon("Shapes", "M12 2l-5.5 9h11L12 2zm5.5 20c2.49 0 4.5-2.01 4.5-4.5S19.99 13 17.5 13 13 15.01 13 17.5s2.01 4.5 4.5 4.5zM3 21.5h8v-8H3v8z") }
+    val TextBox by lazy { icon("TextBox", "M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z") }
+    val Stamp by lazy { icon("Stamp", "M12 2C9.24 2 7 4.24 7 7c0 1.9 1.07 3.55 2.64 4.4L9 14H5v2h14v-2h-4l-.64-2.6C15.93 10.55 17 8.9 17 7c0-2.76-2.24-5-5-5zM4 18h16v2H4v-2z") }
 }
