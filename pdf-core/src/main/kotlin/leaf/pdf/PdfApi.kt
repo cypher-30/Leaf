@@ -210,6 +210,19 @@ interface PdfTools {
      */
     fun compress(source: java.io.File, preset: CompressPreset, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): CompressResult
 
+    /**
+     * Saves each of the zero-based [pages] of [source] as a picture inside [folder], which must not exist yet (Leaf makes it). Files are
+     * named "<name> page 01.png". [onProgress] gets (pages done, pages to do); [cancelled] is checked between pages. When it fails or is
+     * stopped the folder is removed again. Never changes [source].
+     */
+    fun pdfToPictures(source: java.io.File, pages: List<Int>, format: PictureFormat, detail: PictureDetail, folder: java.io.File,
+                      onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): PicturesResult
+    /**
+     * Makes one page per picture in [pictures] (in that order) in [target], which must not exist. Returns the page count. A picture that
+     * cannot be read stops the run with its name in the message, and nothing is written. [onProgress] gets (pictures done, total).
+     */
+    fun picturesToPdf(pictures: List<java.io.File>, fit: PageFit, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): Int
+
     /** The languages that can be read. Reads Leaf's language folder; Leaf's own languages are copied there on first use. */
     fun ocrLanguages(): List<OcrLanguage>
     /** How many pages of [file] already have text. Blocks; reads the file's text, not the pictures. */
@@ -249,6 +262,34 @@ fun sizeLabel(bytes: Long): String = when {
     bytes < 1024L * 1024 * 1024 -> "${"%.1f".format(bytes / 1048576.0)} MB"
     else -> "${"%.1f".format(bytes / 1073741824.0)} GB"
 }
+
+// ---- Convert (pictures) ----
+
+/** The picture type pages are saved as. */
+enum class PictureFormat(val label: String, val extension: String, val help: String) {
+    Png("PNG", "png", "Sharp and exact. Best for text and drawings. Bigger files."),
+    Jpeg("JPG", "jpg", "Smaller files. Best for photos. Tiny blurs around text."),
+}
+
+/** How sharp the pictures are: pages are drawn at [dpi] dots per inch (a letter page is about 8.5 inches wide). */
+enum class PictureDetail(val label: String, val help: String, val dpi: Int) {
+    Small("Small", "About 800 pixels across. Good for email and the web.", 96),
+    Normal("Normal", "About 1,250 pixels across. Good for most uses.", 150),
+    Sharp("Sharp", "About 2,500 pixels across. Good for printing. Biggest files.", 300),
+}
+
+/** What a PDF-to-pictures run made: the new [folder], how many [files] it holds and their total [bytes]. */
+class PicturesResult(val folder: java.io.File, val files: Int, val bytes: Long)
+
+/** How pictures are placed on the pages of a PDF made from them. */
+enum class PageFit(val label: String, val help: String) {
+    PictureSize("Same size as the picture", "Each page is exactly as big as its picture. Nothing is cropped or shrunk."),
+    A4("A4 pages", "Each picture is shrunk to fit a standard A4 page, centred with a small margin."),
+    Letter("Letter pages", "Each picture is shrunk to fit a US Letter page, centred with a small margin."),
+}
+
+/** Picture file types Leaf can turn into pages. */
+val PICTURE_EXTENSIONS = listOf("png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff")
 
 // ---- OCR (scan to text) ----
 

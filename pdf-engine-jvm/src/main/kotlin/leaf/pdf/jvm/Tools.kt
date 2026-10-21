@@ -19,6 +19,12 @@ object PdfBoxTools : PdfTools {
     /** Where Leaf keeps its own data (language files for scanning to text). The app sets this at start; tests set a temporary folder. */
     @Volatile var dataDir: File = File(System.getProperty("java.io.tmpdir"), "leaf-engine-data")
 
+    override fun pdfToPictures(source: File, pages: List<Int>, format: leaf.pdf.PictureFormat, detail: leaf.pdf.PictureDetail, folder: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.PicturesResult =
+        PdfPictures.toPictures(source, pages, format, detail, folder, onProgress, cancelled)
+
+    override fun picturesToPdf(pictures: List<File>, fit: leaf.pdf.PageFit, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): Int =
+        PdfPictures.fromPictures(pictures, fit, target, onProgress, cancelled)
+
     override fun ocrLanguages(): List<leaf.pdf.OcrLanguage> = OcrData.languages(dataDir)
 
     override fun ocrSurvey(file: File): leaf.pdf.OcrSurvey = PdfOcr.survey(file)
