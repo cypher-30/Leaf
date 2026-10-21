@@ -66,7 +66,7 @@ val HOME_TASKS = listOf(
     HomeTask("Convert", "Turn a PDF into images or text, and back.", LeafIcons.SwapHoriz, false),
     HomeTask("Compress", "Make the file smaller for email.", LeafIcons.Compress, true),
     HomeTask("Protect", "Add a password or black out private details.", LeafIcons.Lock, false),
-    HomeTask("Scan to text", "Make text in scanned pages searchable.", LeafIcons.Subject, false),
+    HomeTask("Scan to text", "Make text in scanned pages searchable.", LeafIcons.Subject, true),
 )
 
 /** "10 min ago", "Yesterday", "3 days ago", then a date. Plain words, local time. */
@@ -130,7 +130,7 @@ fun Home(state: AppState, onOpen: () -> Unit) {
                     }
                     Grid(HOME_TASKS + null, taskCols, gap) { task ->
                         if (task == null) DropCard(onOpen, Modifier.fillMaxSize())
-                        else LeafTaskCard(task.title, task.description, task.icon, when (task.title) { "Merge" -> ({ state.openMerge() }); "Split" -> ({ state.openSplit() }); "Organise pages" -> ({ if (!state.openOrganise()) onOpen() }); "Compress" -> ({ state.openCompress() }); "Add notes" -> ({ if (!state.openNotes()) onOpen() }); "Fill and sign" -> ({ if (!state.openForm()) onOpen() }); else -> onOpen }, Modifier.fillMaxSize(), enabled = task.live, note = "Not in Leaf yet.")
+                        else LeafTaskCard(task.title, task.description, task.icon, when (task.title) { "Merge" -> ({ state.openMerge() }); "Split" -> ({ state.openSplit() }); "Organise pages" -> ({ if (!state.openOrganise()) onOpen() }); "Compress" -> ({ state.openCompress() }); "Scan to text" -> ({ state.openOcr() }); "Add notes" -> ({ if (!state.openNotes()) onOpen() }); "Fill and sign" -> ({ if (!state.openForm()) onOpen() }); else -> onOpen }, Modifier.fillMaxSize(), enabled = task.live, note = "Not in Leaf yet.")
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp), verticalAlignment = Alignment.Bottom) {

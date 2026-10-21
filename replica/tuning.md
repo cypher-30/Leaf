@@ -15,7 +15,7 @@ Method: engine numbers from `:app-desktop:bench -Ppdf=<file>` (one process, 1000
 | Under 1.2 GB with the 1 GB scan | 409 MB scan in the app: **about 295 MB** working set, 370 MB private (idle at first page). Engine process after rendering 60 scan pages: 291 MB working set, 129 MB private | **Pass at 409 MB; the 1 GB file itself is not tested.** Memory no longer follows the file size |
 | Merge 2x100 pages under 5 s | Feature not built | Not measurable |
 | Compress a 50 MB scan under 30 s | 12.1 s for a generated 152 MB, 25-page, 300 dpi noisy scan (Balanced; 9.5 MB result; JVM test run, not the exe) | Pass, by a wide margin; synthetic noise, so the 94% saving is flattering |
-| OCR under 6 s/page at 300 dpi | Not built in the app (spike: 4.8 s typical, 7.6 s dense page) | Not measurable in the app |
+| OCR under 6 s/page at 300 dpi | In the app (JVM test run, 12-core laptop, 4 pages read at a time): 0.4 s per page wall time at 300 dpi on the sparse six-page test scan, 0.3 s at 150 and 200 dpi. Spike (one page at a time, dense pages): 4.8 s typical, 7.6 s dense | Pass on the test scan; a dense 300 dpi page still takes several seconds of one core, so a 300-page dense scan is minutes, not seconds. Not measured on a dense scan in the app |
 | Edit one word under 1 s | Feature not built | Not measurable |
 
 Edits on the 409 MB scan (engine, one run): rotate one page **1.7-1.8 s** (writes a whole new 409 MB snapshot; runs on the UI thread, so the window freezes for that time; known gap), undo 10-310 ms, redo 10-350 ms, Save a copy 0.22-0.28 s. On a 45 MB scan: rotate 0.4 s. On a small file: about 0.13-0.16 s.

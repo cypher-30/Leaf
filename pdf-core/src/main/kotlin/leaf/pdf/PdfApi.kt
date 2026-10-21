@@ -257,9 +257,9 @@ class OcrLanguage(val code: String, val name: String, val bundled: Boolean)
 
 /** How carefully a scan is read: pages are drawn at [dpi] dots per inch for Tesseract. More dots read small print better but take longer. */
 enum class OcrQuality(val label: String, val help: String, val dpi: Int, val secondsPerPage: Int) {
-    Fast("Fast", "Good for clean, large print. Quickest.", 150, 2),
-    Standard("Standard", "A good balance for most scans.", 200, 3),
-    Careful("Careful", "Best for small print and poor scans. Slowest.", 300, 5),
+    Fast("Fast", "Good for clean, large print. Quickest.", 150, 1),
+    Standard("Standard", "A good balance for most scans.", 200, 2),
+    Careful("Careful", "Best for small print and poor scans. Slowest.", 300, 3),
 }
 
 /** What is in a PDF that scanning to text cares about: how many of its [pages] already have [pagesWithText]. */

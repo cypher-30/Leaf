@@ -121,7 +121,7 @@ private fun OpenLinkDialog(address: String, onCancel: () -> Unit, onOpen: () -> 
     }
 }
 
-fun main(args: Array<String>) { LeafCursors.warm(); leafApplication(args) }
+fun main(args: Array<String>) { LeafCursors.warm(); leaf.pdf.jvm.PdfBoxTools.dataDir = RecentFiles.defaultDir(); leafApplication(args) }
 
 /** The keyboard key for a note tool's letter. */
 private fun keyOf(t: NoteTool): Key = when (t.key) {
@@ -154,6 +154,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.mergeOpen && !state.paletteOpen) { state.closeMerge(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.splitOpen && !state.paletteOpen) { state.closeSplit(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.compressOpen && !state.paletteOpen) { state.closeCompress(); true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.ocrOpen && !state.paletteOpen) { state.closeOcr(); true }
             else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && (e.key == Key.Escape || e.key == Key.Delete || (e.isCtrlPressed && e.key == Key.A))) {
                 when (e.key) { Key.Escape -> state.closeOrganise(); Key.Delete -> state.deleteSelection(); else -> state.selectAllPages() }; true
             }
@@ -248,6 +249,14 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     onChooseFile = { pickFile(window, "Choose the PDF to split", false)?.let { state.setSplitSource(it) } },
                     onSplit = { state.split() },
                     onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                )
+                if (state.ocrOpen) OcrScreen(
+                    state,
+                    onChooseFile = { pickFile(window, "Choose the scanned PDF", false)?.let { state.setOcrSource(it) } },
+                    onStart = { state.ocr() },
+                    onOpenResult = { f -> state.closeOcr(); state.open(f) },
+                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                    onLanguageFolder = { runCatching { java.awt.Desktop.getDesktop().open(state.ocrLanguageFolder()) } },
                 )
                 if (state.compressOpen) CompressScreen(
                     state,

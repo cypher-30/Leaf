@@ -242,7 +242,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     private var nextMergeId = 1
     private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
 
-    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; organiseOpen = false }
+    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = false }
     fun closeMerge() { mergeOpen = false }
 
     /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
@@ -317,7 +317,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Split page, starting with the file in the tab being shown (if any). */
     fun openSplit() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; splitOpen = true; splitDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; splitOpen = true; splitDone = null
         val f = active?.file
         if (f != null && splitSource?.file != f) setSplitSource(f)
     }
@@ -380,7 +380,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Compress page, starting with the file in the tab being shown (if any). */
     fun openCompress() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = true; compressDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; compressOpen = true; compressDone = null
         val f = active?.file
         if (f != null && compressSource?.file != f) setCompressSource(f)
     }
@@ -417,6 +417,82 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         }
     }
 
+    // ---- Scan to text / OCR (F062) ----
+    class OcrSource(val file: File, val survey: leaf.pdf.OcrSurvey)
+    /** What a scan to text did: the [result], and the new [file] (when one was written). [allSkipped] is true when every page already had text. */
+    class OcrDone(val result: leaf.pdf.OcrResult, val file: File, val allSkipped: Boolean)
+    var ocrOpen by mutableStateOf(false)
+    var ocrSource by mutableStateOf<OcrSource?>(null)
+        private set
+    var ocrLanguages by mutableStateOf<List<leaf.pdf.OcrLanguage>>(emptyList())
+        private set
+    var ocrChosen by mutableStateOf(setOf("eng"))
+    var ocrQuality by mutableStateOf(leaf.pdf.OcrQuality.Standard)
+    var ocrSkipText by mutableStateOf(true)
+    /** (pages done, pages to do) while a scan is running, else null. */
+    var ocrProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    var ocrDone by mutableStateOf<OcrDone?>(null)
+        private set
+    private val ocrStop = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Opens the Scan to text page, starting with the file in the tab being shown (if any). */
+    fun openOcr() {
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = true; ocrDone = null
+        if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
+        val f = active?.file
+        if (f != null && ocrSource?.file != f) setOcrSource(f)
+    }
+    fun closeOcr() { if (ocrProgress == null) ocrOpen = false }
+
+    fun toggleOcrLanguage(code: String) { ocrChosen = if (code in ocrChosen) ocrChosen - code else ocrChosen + code }
+
+    /** The folder where language files live (and where the user can add more). */
+    fun ocrLanguageFolder(): File = File(leaf.pdf.jvm.PdfBoxTools.dataDir, "tessdata").also { it.mkdirs() }
+
+    /** Chooses the PDF to scan; the pages that already have text are counted in the background. */
+    fun setOcrSource(file: File, wait: Boolean = false) {
+        if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be scanned.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        background("Reading ${file.name}", wait, onError = {
+            message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot scan it.", true)
+        }) { ocrSource = OcrSource(file, tools.ocrSurvey(file)); ocrDone = null; message = null }
+    }
+
+    /** The searchable copy: next to the original, named after it, and never a file that already exists. */
+    fun ocrTarget(): File? {
+        val s = ocrSource ?: return null
+        val base = s.file.name.removeSuffix(".pdf").removeSuffix(".PDF") + " (searchable)"
+        var f = File(s.file.parentFile, "$base.pdf"); var n = 2
+        while (f.exists()) f = File(s.file.parentFile, "$base $n.pdf").also { n++ }
+        return f
+    }
+    /** Open tabs whose unsaved changes the scan will not see (it reads the saved file). */
+    val ocrUnsaved: Boolean get() = ocrSource?.let { s -> tabs.any { it.doc.dirty && sameFile(it.file, s.file) } } == true
+
+    fun stopOcr() { ocrStop.set(true) }
+    /** Shows the working card without running a scan (used by the screenshot check only). */
+    internal fun previewOcrProgress(done: Int, total: Int) { ocrProgress = done to total }
+
+    /** Reads the pages in the background and writes the searchable copy. The original is never changed. */
+    fun ocr(wait: Boolean = false, target: File? = ocrTarget()) {
+        val s = ocrSource ?: return
+        val to = target ?: return
+        val languages = ocrLanguages.map { it.code }.filter { it in ocrChosen }
+        if (languages.isEmpty()) return
+        val quality = ocrQuality; val skip = ocrSkipText
+        ocrStop.set(false)
+        ocrProgress = 0 to maxOf(1, if (skip) s.survey.pages - s.survey.pagesWithText else s.survey.pages)
+        background("Reading ${s.file.name}", wait, onError = {
+            ocrProgress = null
+            message = if (it is java.util.concurrent.CancellationException) Message("Stopped", "Scan to text was stopped. Nothing was saved and the original was not changed.", false)
+                      else Message("Could not scan", it.message ?: "Unknown problem", true)
+        }) {
+            val r = tools.ocr(s.file, languages, quality, skip, to, onProgress = { done, total -> ocrProgress = done to total }, cancelled = { ocrStop.get() })
+            ocrDone = OcrDone(r, to, allSkipped = r.pagesSkipped == s.survey.pages); ocrProgress = null; message = null
+        }
+    }
+
     // ---- Organise pages (F037, F038, F040) ----
     /** The Organise page (a grid of every page) covers the reader while true. */
     var organiseOpen by mutableStateOf(false)
@@ -428,7 +504,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openOrganise(): Boolean {
         if (active == null) { organiseAfterOpen = true; return false }
         flushInk()
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; organiseOpen = true
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = true
         return true
     }
     fun closeOrganise() { organiseOpen = false; organiseAfterOpen = false }
@@ -593,6 +669,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
         if (mergeOpen) { addMergeFiles(files); return }
+        if (ocrOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Scan to text works on one PDF. Drop just the one you want to read.", false) else files.firstOrNull()?.let { setOcrSource(it) }; return }
         if (compressOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Compress works on one PDF. Drop just the one you want to shrink.", false) else files.firstOrNull()?.let { setCompressSource(it) }; return }
         if (splitOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Split works on one PDF. Drop just the one you want to split.", false) else files.firstOrNull()?.let { setSplitSource(it) }; return }
         when {
@@ -663,7 +740,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Sign panel for the shown file; with no file open, [signAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openSign(): Boolean {
         val t = active ?: run { signAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
         t.signOpen = true
         return true
@@ -731,7 +808,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the form panel for the shown file; with no file open, [formAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
         t.formOpen = true
         return true
@@ -828,7 +905,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the notes panel for the shown file; with no file open, [notesAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = false
         closeSearch(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
         return true
     }
