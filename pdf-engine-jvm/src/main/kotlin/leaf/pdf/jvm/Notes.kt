@@ -75,6 +75,7 @@ internal object NoteWriter {
             is Note.Ink -> ink(f, n)
             is Note.Shape -> shape(f, n)
             is Note.TextBox -> NoteText.freeText(d, f, n)
+            is Note.Picture -> NotePicture.stamp(d, f, n)
         }
         a.annotationName = "leaf-" + UUID.randomUUID()
         a.isPrinted = true
@@ -84,7 +85,7 @@ internal object NoteWriter {
         val list = ArrayList(page.annotations)
         list.add(a)
         page.annotations = list
-        if (n !is Note.TextBox) a.constructAppearances(d) // free text builds its own
+        if (n !is Note.TextBox && n !is Note.Picture) a.constructAppearances(d) // free text and pictures build their own
     }
 
     private fun markup(f: PageFrame, n: Note.Markup): PDAnnotation {
@@ -196,6 +197,7 @@ internal object NoteReader {
         is PDAnnotationSquare -> NoteKind.Rectangle
         is PDAnnotationCircle -> NoteKind.Ellipse
         is PDAnnotationFreeText -> NoteKind.Text
+        is PDAnnotationRubberStamp -> NoteKind.Picture
         else -> NoteKind.Other
     }
 
@@ -216,6 +218,48 @@ internal object NoteReader {
             val info = NoteInfo(id(pageIndex, i, a), pageIndex, kind(a), colour, a.contents ?: "",
                 f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY))
             out += Raw(info, quads)
+        }
+        return out
+    }
+}
+
+/**
+ * Pictures (signatures): a stamp annotation whose appearance draws the PNG. The picture is turned against the page's /Rotate before it is
+ * embedded, so it reads upright as displayed on all four turns.
+ */
+internal object NotePicture {
+    fun stamp(d: PDDocument, f: PageFrame, n: Note.Picture): PDAnnotation {
+        require(n.png.isNotEmpty()) { "There is no picture to place." }
+        val source = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(n.png)) ?: throw IllegalArgumentException("Leaf could not read that picture.")
+        val turned = turnAgainst(source, f.turn)
+        val (x1, y1) = f.point(n.rect.left, n.rect.top); val (x2, y2) = f.point(n.rect.right, n.rect.bottom)
+        val rect = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+        require(rect.width > 1f && rect.height > 1f) { "The picture is too small to place." }
+        val a = PDAnnotationRubberStamp()
+        a.rectangle = rect
+        a.contents = n.label
+        a.name = "Leaf picture"
+        val image = org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d, turned)
+        val stream = PDAppearanceStream(d)
+        stream.bBox = PDRectangle(rect.width, rect.height)
+        stream.resources = PDResources()
+        org.apache.pdfbox.pdmodel.PDPageContentStream(d, stream).use { cs -> cs.drawImage(image, 0f, 0f, rect.width, rect.height) }
+        val ap = PDAppearanceDictionary()
+        ap.setNormalAppearance(stream)
+        a.appearance = ap
+        return a
+    }
+
+    /** [img] turned back by the page's [turn] degrees, so that after the page's own turn it reads upright. */
+    private fun turnAgainst(img: java.awt.image.BufferedImage, turn: Int): java.awt.image.BufferedImage {
+        if (turn == 0) return img
+        val w = img.width; val h = img.height
+        val swap = turn == 90 || turn == 270
+        val out = java.awt.image.BufferedImage(if (swap) h else w, if (swap) w else h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until h) for (x in 0 until w) {
+            // the page turns clockwise by [turn], so the stored picture turns counter-clockwise by it
+            val (nx, ny) = when (turn) { 90 -> y to (w - 1 - x); 180 -> (w - 1 - x) to (h - 1 - y); else -> (h - 1 - y) to x }
+            out.setRGB(nx, ny, img.getRGB(x, y))
         }
         return out
     }

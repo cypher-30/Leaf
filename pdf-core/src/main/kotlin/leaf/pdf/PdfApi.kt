@@ -49,9 +49,11 @@ sealed class Note(val page: Int, val colour: Int) {
     class Shape(page: Int, colour: Int, val kind: ShapeKind, val from: PagePoint, val to: PagePoint, val widthPt: Float, val filled: Boolean) : Note(page, colour)
     /** Typed text in a box. */
     class TextBox(page: Int, colour: Int, val rect: PageRect, val text: String, val sizePt: Float) : Note(page, colour)
+    /** A picture (a signature, say) filling [rect]. [png] is a PNG, usually with a see-through background; it is shown upright on the page whatever the page's turn. */
+    class Picture(page: Int, val rect: PageRect, val png: ByteArray, val label: String) : Note(page, 0)
 }
 
-enum class NoteKind { Highlight, Underline, Strike, Comment, Drawing, Line, Arrow, Rectangle, Ellipse, Text, Other }
+enum class NoteKind { Highlight, Underline, Strike, Comment, Drawing, Line, Arrow, Rectangle, Ellipse, Text, Picture, Other }
 
 /**
  * A note found in a PDF (made by Leaf or by another program). [id] stays valid for one document version and is what delete and edit take.
