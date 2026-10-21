@@ -165,6 +165,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.compressOpen && !state.paletteOpen) { state.closeCompress(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.ocrOpen && !state.paletteOpen) { state.closeOcr(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.convertOpen && !state.paletteOpen) { state.closeConvert(); true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.protectOpen && !state.paletteOpen && state.passwordPrompt == null) { state.closeProtect(); true }
             else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && (e.key == Key.Escape || e.key == Key.Delete || (e.isCtrlPressed && e.key == Key.A))) {
                 when (e.key) { Key.Escape -> state.closeOrganise(); Key.Delete -> state.deleteSelection(); else -> state.selectAllPages() }; true
             }
@@ -260,6 +261,12 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     onSplit = { state.split() },
                     onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
                 )
+                if (state.protectOpen) ProtectScreen(
+                    state,
+                    onChooseFile = { pickFile(window, "Choose the PDF", false)?.let { state.setProtectSource(it) } },
+                    onOpenResult = { f -> state.closeProtect(); state.open(f) },
+                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                )
                 if (state.convertOpen) ConvertScreen(
                     state,
                     onChooseFile = { pickFile(window, "Choose the PDF to turn into pictures", false)?.let { state.setConvertSource(it) } },
@@ -292,6 +299,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     CommandPalette(state, commands)
                 }
                 if (dropping) DropOverlay()
+                state.passwordPrompt?.let { p -> PasswordDialog(state, p) }
                 state.askOpenLink?.let { a ->
                     OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })
                 }

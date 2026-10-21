@@ -183,6 +183,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         background("Opening ${file.name}", wait, onError = {
             message = Message("Could not open this file", "${file.name} is not a PDF Leaf can read, or it is damaged. (${it.message ?: "no detail"})", true)
         }) {
+            if (tools.protection(file) == leaf.pdf.Protection.NeedsPassword) { passwordPrompt = PasswordPrompt(file, wrong = false); message = null; return@background }
             val d = Pdf.open(file)
             val tab = DocTab(nextTabId++, file, d, defaultZoomState).also { it.refresh() }
             active?.releaseMemory()
@@ -242,7 +243,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     private var nextMergeId = 1
     private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
 
-    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = false }
+    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false }
     fun closeMerge() { mergeOpen = false }
 
     /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
@@ -317,7 +318,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Split page, starting with the file in the tab being shown (if any). */
     fun openSplit() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; splitOpen = true; splitDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; splitOpen = true; splitDone = null
         val f = active?.file
         if (f != null && splitSource?.file != f) setSplitSource(f)
     }
@@ -380,7 +381,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Compress page, starting with the file in the tab being shown (if any). */
     fun openCompress() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; convertOpen = false; compressOpen = true; compressDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; compressOpen = true; compressDone = null
         val f = active?.file
         if (f != null && compressSource?.file != f) setCompressSource(f)
     }
@@ -417,6 +418,114 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         }
     }
 
+    // ---- Protect: passwords and limits (F064) ----
+    class ProtectSource(val file: File, val protection: leaf.pdf.Protection)
+    /** A protected copy was made ([removed] false) or an unprotected one ([removed] true). */
+    class ProtectDone(val file: File, val removed: Boolean)
+    /** The window asking for the password of [file] before it can be opened; [wrong] when the last try failed. */
+    class PasswordPrompt(val file: File, val wrong: Boolean)
+    var protectOpen by mutableStateOf(false)
+    /** 0 = add a password, 1 = remove a password. */
+    var protectMode by mutableStateOf(0)
+    var protectSource by mutableStateOf<ProtectSource?>(null)
+        private set
+    var protectPassword by mutableStateOf("")
+    var protectRepeat by mutableStateOf("")
+    var protectLimit by mutableStateOf(false)
+    var protectOwner by mutableStateOf("")
+    var protectCanPrint by mutableStateOf(true)
+    var protectCanCopy by mutableStateOf(true)
+    var protectCanEdit by mutableStateOf(true)
+    var protectCanFill by mutableStateOf(true)
+    var protectRemoveWith by mutableStateOf("")
+    var protectShow by mutableStateOf(false)
+    var protectDone by mutableStateOf<ProtectDone?>(null)
+        private set
+    var passwordPrompt by mutableStateOf<PasswordPrompt?>(null)
+        private set
+
+    private fun clearProtectSecrets() { protectPassword = ""; protectRepeat = ""; protectOwner = ""; protectRemoveWith = ""; protectShow = false }
+
+    /** Opens the Protect page, starting with the file in the tab being shown (if any). */
+    fun openProtect() {
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = true
+        protectDone = null
+        val f = active?.file
+        if (f != null && protectSource?.file != f) setProtectSource(f)
+    }
+    fun closeProtect() { protectOpen = false; clearProtectSecrets() }
+    fun chooseProtectMode(mode: Int) { protectMode = mode; message = null; protectDone = null; clearProtectSecrets() }
+
+    /** Chooses the PDF to protect or unprotect; whether it already has a password is read in the background. */
+    fun setProtectSource(file: File, wait: Boolean = false) {
+        if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be protected.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        background("Reading ${file.name}", wait, onError = {
+            message = Message("Could not read this file", "${file.name} is damaged, so Leaf cannot protect it.", true)
+        }) { protectSource = ProtectSource(file, tools.protection(file)); protectDone = null; message = null; clearProtectSecrets() }
+    }
+
+    val protectPermissions: leaf.pdf.PdfPermissions get() = if (protectLimit) leaf.pdf.PdfPermissions(protectCanPrint, protectCanCopy, protectCanEdit, protectCanFill) else leaf.pdf.PdfPermissions()
+
+    /** Why Add a password cannot start yet, in plain words, or null when it can. */
+    fun addProtectProblem(): String? {
+        val s = protectSource ?: return "Choose a PDF first."
+        if (s.protection != leaf.pdf.Protection.None) return "This file already has a password or limits. Use \"Remove a password\" first, then add the new one."
+        if (protectLimit && !protectPermissions.limited) return "Untick at least one thing people may do, or turn the limits off."
+        if (!protectLimit && protectPassword.isEmpty()) return "Type a password to open the file."
+        if (protectPassword != protectRepeat) return "The two passwords are not the same."
+        if (protectLimit && protectOwner.isEmpty()) return "Choose a second password for changing the limits."
+        if (protectLimit && protectOwner == protectPassword) return "The password for changing the limits must be different from the password to open the file."
+        return null
+    }
+
+    /** The copy is named after the file and never replaces one that exists. */
+    fun protectTarget(): File? {
+        val s = protectSource ?: return null
+        val base = s.file.name.removeSuffix(".pdf").removeSuffix(".PDF") + if (protectMode == 0) " (protected)" else " (unprotected)"
+        var f = File(s.file.parentFile, "$base.pdf"); var n = 2
+        while (f.exists()) f = File(s.file.parentFile, "$base $n.pdf").also { n++ }
+        return f
+    }
+    val protectUnsaved: Boolean get() = protectSource?.let { s -> tabs.any { it.doc.dirty && sameFile(it.file, s.file) } } == true
+
+    /** Writes a protected copy next to the original. The passwords are forgotten as soon as it is done. */
+    fun addPassword(wait: Boolean = false, target: File? = protectTarget()) {
+        val s = protectSource ?: return
+        val to = target ?: return
+        if (addProtectProblem() != null) return
+        val open = protectPassword; val owner = protectOwner; val perms = protectPermissions
+        background("Protecting ${s.file.name}", wait, onError = { message = Message("Could not protect this file", it.message ?: "Unknown problem", true) }) {
+            tools.addPassword(s.file, open, owner, perms, to)
+            protectDone = ProtectDone(to, removed = false); message = null; clearProtectSecrets()
+        }
+    }
+
+    /** Writes an unprotected copy next to the original, given the password. */
+    fun removePassword(wait: Boolean = false, target: File? = protectTarget()) {
+        val s = protectSource ?: return
+        val to = target ?: return
+        val pw = protectRemoveWith
+        background("Removing the password from ${s.file.name}", wait, onError = { message = Message("Could not remove the protection", it.message ?: "Unknown problem", true) }) {
+            tools.removePassword(s.file, pw, to)
+            protectDone = ProtectDone(to, removed = true); message = null; clearProtectSecrets()
+        }
+    }
+
+    /** Opens [file] with its [password]. A wrong password asks again. Leaf works on an unprotected copy, so Save is refused and Save a copy writes it without the password. */
+    fun openWithPassword(file: File, password: String, wait: Boolean = false) {
+        background("Opening ${file.name}", wait, onError = {
+            if (it is IllegalArgumentException) passwordPrompt = PasswordPrompt(file, wrong = true)
+            else message = Message("Could not open this file", "${file.name} is damaged. (${it.message ?: "no detail"})", true)
+        }) {
+            val d = leaf.pdf.jvm.Pdf.openProtected(file, password)
+            val tab = DocTab(nextTabId++, null, d, defaultZoomState).also { it.refresh() }
+            active?.releaseMemory()
+            tabs.add(tab); activeId = tab.id; message = null; passwordPrompt = null
+        }
+    }
+    fun cancelPasswordPrompt() { passwordPrompt = null }
+
     // ---- Convert: PDF to pictures, pictures to PDF (F053) ----
     class ConvertSource(val file: File, val pages: Int)
     /** Pages saved as pictures: the [result], and the pages' count asked for. */
@@ -444,7 +553,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Convert page, starting with the file in the tab being shown (if any). */
     fun openConvert() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = true
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; protectOpen = false; convertOpen = true
         picturesDone = null; pdfFromPicturesDone = null
         val f = active?.file
         if (convertMode == 0 && f != null && convertSource?.file != f) setConvertSource(f)
@@ -553,7 +662,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Scan to text page, starting with the file in the tab being shown (if any). */
     fun openOcr() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; convertOpen = false; ocrOpen = true; ocrDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; convertOpen = false; protectOpen = false; ocrOpen = true; ocrDone = null
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
         val f = active?.file
         if (f != null && ocrSource?.file != f) setOcrSource(f)
@@ -619,7 +728,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openOrganise(): Boolean {
         if (active == null) { organiseAfterOpen = true; return false }
         flushInk()
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = true
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = true
         return true
     }
     fun closeOrganise() { organiseOpen = false; organiseAfterOpen = false }
@@ -784,6 +893,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
         if (mergeOpen) { addMergeFiles(files); return }
+        if (protectOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Protect works on one PDF at a time. Drop just the one you want.", false) else files.firstOrNull()?.let { setProtectSource(it) }; return }
         if (convertOpen) {
             if (convertMode == 1) addPictures(files)
             else if (files.size > 1) message = Message("Drop one PDF at a time", "Convert works on one PDF at a time. Drop just the one you want.", false)
@@ -861,7 +971,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Sign panel for the shown file; with no file open, [signAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openSign(): Boolean {
         val t = active ?: run { signAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
         t.signOpen = true
         return true
@@ -929,7 +1039,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the form panel for the shown file; with no file open, [formAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
         t.formOpen = true
         return true
@@ -1026,7 +1136,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the notes panel for the shown file; with no file open, [notesAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
         closeSearch(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
         return true
     }

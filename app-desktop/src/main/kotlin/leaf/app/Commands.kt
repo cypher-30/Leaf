@@ -13,7 +13,7 @@ private val TOOL_SYNONYMS = mapOf(
     "Split" to listOf("divide", "separate", "extract", "cut", "break"),
     "Convert" to listOf("export", "word", "image", "images", "jpg", "png", "text", "docx"),
     "Compress" to listOf("shrink", "smaller", "reduce", "size", "optimise", "optimize", "email"),
-    "Protect" to listOf("password", "lock", "encrypt", "redact", "black", "private", "secure"),
+    "Protect" to listOf("password", "lock", "encrypt", "private", "secure"),
     "Scan to text" to listOf("ocr", "scanned", "recognise", "recognize", "searchable"),
 )
 
@@ -93,6 +93,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
+    out += PaletteCommand("protect", "Protect", "Add a password to a PDF, limit what people can do with it, or remove a password you know.", LeafIcons.Lock, "Tools", null,
+        TOOL_SYNONYMS["Protect"].orEmpty() + listOf("add password", "remove password", "unlock", "encrypt", "decrypt", "password protect"), idle, busyNote) { state.openProtect() }
     out += PaletteCommand("convert", "Convert", "Save PDF pages as PNG or JPG pictures, or put pictures together into a PDF.", LeafIcons.SwapHoriz, "Tools", null,
         TOOL_SYNONYMS["Convert"].orEmpty() + listOf("pdf to jpg", "pdf to png", "images to pdf", "pictures to pdf", "photo to pdf", "jpg to pdf"), idle, busyNote) { state.openConvert() }
     out += PaletteCommand("ocr", "Scan to text", "Read the words on scanned pages and make a copy you can search and copy text from. It all happens on this PC.", LeafIcons.Subject, "Tools", null,

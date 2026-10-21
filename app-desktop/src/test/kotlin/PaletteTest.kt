@@ -29,7 +29,7 @@ class PaletteTest {
 
     @Test fun otherWordsFindTheToolAndSayItIsNotThereYet() {
         val s = AppState()
-        for ((word, tool) in listOf("password" to "Protect")) {
+        for ((word, tool) in listOf("rewrite" to "Edit text")) {
             val hit = rankCommands(cmds(s), word).first { it.title == tool }
             assertFalse(hit.available, "$tool is not built"); assertEquals("Not in Leaf yet.", hit.note)
         }

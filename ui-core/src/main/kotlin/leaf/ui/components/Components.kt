@@ -136,7 +136,7 @@ fun LeafButton(
 fun LeafTextInput(
     value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "",
     error: String? = null, enabled: Boolean = true, forceFocus: Boolean = false,
-    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null, masked: Boolean = false,
 ) {
     val c = Leaf.colors
     val src = remember { MutableInteractionSource() }
@@ -156,6 +156,7 @@ fun LeafTextInput(
                 value, onChange, enabled = enabled, singleLine = true, interactionSource = src,
                 textStyle = Leaf.type.body.copy(color = if (enabled) c.text else c.textDisabled),
                 cursorBrush = SolidColor(c.accent),
+                visualTransformation = if (masked) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                 modifier = if (focusRequester != null) Modifier.fillMaxWidth().focusRequester(focusRequester) else Modifier.fillMaxWidth(),
             )
             if (value.isEmpty()) Txt(placeholder, Leaf.type.body, c.textMuted)

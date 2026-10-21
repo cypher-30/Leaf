@@ -134,6 +134,13 @@ tasks.register<JavaExec>("compressShots") {
     args(layout.projectDirectory.dir("../replica/clone-screens").asFile.absolutePath, rootProject.file("testdata").absolutePath)
 }
 
+tasks.register<JavaExec>("protectShots") {
+    group = "verification"
+    mainClass.set("leaf.app.ProtectShotsKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    args(layout.projectDirectory.dir("../replica/clone-screens").asFile.absolutePath, rootProject.file("testdata").absolutePath)
+}
+
 tasks.register<JavaExec>("convertShots") {
     group = "verification"
     mainClass.set("leaf.app.ConvertShotsKt")
