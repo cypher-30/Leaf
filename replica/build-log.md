@@ -241,3 +241,10 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - **Looked at:** offscreen renders in light and dark at 1280x860 and 640x460 for empty, filled, done and nothing-saved (`replica/clone-screens/compress-*.png`).
 - **Not built / known gaps:** no progress bar (the working notice says "Making ... smaller" until it ends); no choice of dpi or quality (three presets only); no "replace the original" option; no target size ("make it under 10 MB"); fonts are not subset or removed; images inside patterns or Type 3 fonts are not touched; the Light preset leaves a 200 dpi scan as it is (so it saves nothing on it); grayscale and colour changes (F061) and repair (F060) are not built.
 - **Not checked by me:** the real file chooser and drop, "Open the smaller file" and "Show it in its folder" with a real click, big scans in the exe (only the JVM test run was timed), and password-protected files (they give the plain "damaged or protected" message).
+
+## Cursor over the page while drawing and placing (2026-10-21, reported by the user)
+- **Symptom:** hovering where a signature (or pen line) is drawn, the pointer looked white, then black, and was hard to see.
+- **Cause:** Leaf used the system crosshair, a single thin line that inverts against what is under it (white on dark, black on white) and nearly vanishes on white paper.
+- **Fix:** `LeafCursors.cross` is a Leaf cursor: a green cross with a white edge and a dark edge, so it reads on white paper, dark pages and photos. Used by the pen, shapes, comment, signature pad and signature placing. Drawn on three backgrounds to check (offscreen image only; I cannot see the real pointer).
+- **Not changed:** the text box tool still uses the system text cursor (I-beam), and hover over fields and handles still uses the system hand.
+- **Not checked by me:** how the pointer looks in the real window, including on a high-DPI screen (Windows may scale a 32 px cursor).

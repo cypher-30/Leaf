@@ -136,7 +136,7 @@ private fun DrawLayer(state: AppState, tab: DocTab, index: Int, tool: NoteTool) 
     var live by remember { mutableStateOf<List<PagePoint>>(emptyList()) }
     var shape by remember { mutableStateOf<Pair<PagePoint, PagePoint>?>(null) }
     Box(
-        Modifier.fillMaxSize().pointerHoverIcon(PointerIcon.Crosshair).pointerInput(index, tool) {
+        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross).pointerInput(index, tool) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat(); val h = size.height.toFloat()
@@ -236,7 +236,7 @@ fun NoteLayer(state: AppState, index: Int, fresh: Boolean) {
 private fun CommentPlacer(state: AppState, index: Int) {
     val page = state.doc!!.view.pageSize(index)
     Box(
-        Modifier.fillMaxSize().pointerHoverIcon(PointerIcon.Crosshair).pointerInput(index) {
+        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross).pointerInput(index) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val up = waitForUpOrCancellation() ?: return@awaitEachGesture
