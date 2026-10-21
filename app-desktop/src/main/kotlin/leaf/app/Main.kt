@@ -149,7 +149,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
     settings: SettingsStore? = if (recent == null) null else SettingsStore.default(), onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
-    val state = remember { AppState(recent, settings, SignatureStore.default()).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
+    val state = remember { AppState(recent, settings, SignatureStore.default(), PrintPresetStore.default()).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
     // The splash only plays when Leaf starts empty (a PDF given on the command line goes straight to the reader). While it plays,
     // PDFium and PDFBox are loaded on a background thread so the first open is quick; the splash is cut short if a file opens first.
     var splashDone by remember { mutableStateOf(!splash || args.isNotEmpty()) }
@@ -171,6 +171,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.compressOpen && !state.paletteOpen) { state.closeCompress(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.ocrOpen && !state.paletteOpen) { state.closeOcr(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.convertOpen && !state.paletteOpen) { state.closeConvert(); true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.printOpen && !state.paletteOpen) { state.closePrint(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.batchOpen && !state.paletteOpen) { state.closeBatch(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.protectOpen && !state.paletteOpen && state.passwordPrompt == null) { state.closeProtect(); true }
             else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && (e.key == Key.Escape || e.key == Key.Delete || (e.isCtrlPressed && e.key == Key.A))) {
@@ -199,6 +200,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 Key.Y -> { state.redo(); true }
                 Key.K -> { if (state.paletteOpen) state.closePalette() else state.openPalette(); true }
                 Key.F -> { if (state.doc != null) { state.openSearch(); true } else false }
+                Key.P -> { state.openPrint() }
                 else -> false
             }
         },
@@ -268,6 +270,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     onSplit = { state.split() },
                     onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
                 )
+                if (state.printOpen) PrintScreen(state, onShowQueue = { runCatching { Runtime.getRuntime().exec(arrayOf("rundll32", "printui.dll,PrintUIEntry", "/o")) } })
                 if (state.batchOpen) BatchScreen(
                     state,
                     onAddFiles = { state.addBatchFiles(pickFiles(window, "Choose the PDFs for the batch")) },

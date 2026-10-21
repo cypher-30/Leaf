@@ -54,7 +54,10 @@ class PageCache(private val maxBytes: Long = 256L * 1024 * 1024) {
 
 private const val MAX_HITS = 500
 
-class AppState(private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null) {
+class AppState(
+    private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null,
+    private val printStore: PrintPresetStore? = null, private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools,
+) {
     /** Every open file, in the order of the tab strip. */
     val tabs = androidx.compose.runtime.mutableStateListOf<DocTab>()
     /** The tab being shown, or null when the Home screen is showing. */
@@ -242,9 +245,8 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     val mergeItems = androidx.compose.runtime.mutableStateListOf<MergeItem>()
     var mergeBookmarks by mutableStateOf(true)
     private var nextMergeId = 1
-    private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
 
-    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false }
+    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false }
     fun closeMerge() { mergeOpen = false }
 
     /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
@@ -319,7 +321,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Split page, starting with the file in the tab being shown (if any). */
     fun openSplit() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; splitOpen = true; splitDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; splitOpen = true; splitDone = null
         val f = active?.file
         if (f != null && splitSource?.file != f) setSplitSource(f)
     }
@@ -382,7 +384,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Compress page, starting with the file in the tab being shown (if any). */
     fun openCompress() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; compressOpen = true; compressDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; compressOpen = true; compressDone = null
         val f = active?.file
         if (f != null && compressSource?.file != f) setCompressSource(f)
     }
@@ -419,6 +421,123 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         }
     }
 
+    // ---- Print (F010) ----
+    class PrintDone(val printer: String, val pages: Int, val copies: Int)
+    var printOpen by mutableStateOf(false)
+    var printers by mutableStateOf<List<leaf.pdf.PrinterInfo>?>(null)
+        private set
+    var printerChosen by mutableStateOf<String?>(null)
+    /** 0 = all pages, 1 = this page, 2 = odd pages, 3 = even pages, 4 = pages typed in [printRange]. */
+    var printPagesMode by mutableStateOf(0)
+    var printRange by mutableStateOf("")
+    var printCopies by mutableStateOf("1")
+    var printFit by mutableStateOf(leaf.pdf.PrintFit.Shrink)
+    var printSides by mutableStateOf(leaf.pdf.PrintSides.One)
+    var printBlackAndWhite by mutableStateOf(false)
+    var printPresetName by mutableStateOf("")
+    val printPresets = androidx.compose.runtime.mutableStateListOf<PrintPreset>().also { l -> printStore?.list()?.let { l.addAll(it) } }
+    /** (pages sent, pages in the job) while printing, else null. */
+    var printProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    var printDone by mutableStateOf<PrintDone?>(null)
+        private set
+    private val printStop = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Opens the Print page for the shown file. Returns false when there is no file to print. The list of printers is read in the background. */
+    fun openPrint(): Boolean {
+        val t = active ?: return false
+        flushInk(t)
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false
+        printOpen = true; printDone = null; message = null
+        if (printers == null) loadPrinters()
+        return true
+    }
+    fun closePrint() { if (printProgress == null) printOpen = false }
+
+    /** Reads the printers Windows knows (this can take a second or two) and chooses the default one, or the last one used when it is still there. */
+    fun loadPrinters(wait: Boolean = false) {
+        val work = {
+            val list = try { tools.printers() } catch (_: Throwable) { emptyList() }
+            printers = list
+            if (printerChosen == null || list.none { it.name == printerChosen }) printerChosen = list.firstOrNull { it.isDefault }?.name ?: list.firstOrNull()?.name
+        }
+        if (wait) work() else Thread(work, "leaf-printers").apply { isDaemon = true }.start()
+    }
+
+    val printerInfo: leaf.pdf.PrinterInfo? get() = printers?.firstOrNull { it.name == printerChosen }
+
+    /** The pages the choices describe (zero-based), or a plain problem when the typed pages are wrong. */
+    fun printPages(): leaf.pdf.RangeResult {
+        val d = doc ?: return leaf.pdf.RangeResult.Problem("There is no file to print.")
+        val n = d.view.pageCount
+        return when (printPagesMode) {
+            1 -> leaf.pdf.RangeResult.Pages(listOf((active?.currentPage ?: 0).coerceIn(0, n - 1)))
+            2 -> leaf.pdf.RangeResult.Pages((0 until n step 2).toList())
+            3 -> leaf.pdf.RangeResult.Pages((1 until n step 2).toList())
+            4 -> if (printRange.isBlank()) leaf.pdf.RangeResult.Problem("Write the pages to print, like 1-3, 5.") else leaf.pdf.parsePageRange(printRange, n)
+            else -> leaf.pdf.RangeResult.Pages((0 until n).toList())
+        }
+    }
+
+    fun printCopiesValue(): Int? = printCopies.trim().toIntOrNull()?.takeIf { it in 1..99 }
+
+    /** Why printing cannot start yet, in plain words, or null. */
+    fun printProblem(): String? {
+        if (doc == null) return "There is no file to print."
+        val list = printers ?: return "Looking for printers..."
+        if (list.isEmpty()) return "Leaf found no printers, so there is nothing to print on yet. See the note above."
+        if (printerChosen == null) return "Choose a printer."
+        if (printCopiesValue() == null) return "Choose between 1 and 99 copies."
+        when (val p = printPages()) { is leaf.pdf.RangeResult.Problem -> return p.message; is leaf.pdf.RangeResult.Pages -> if (p.pages.isEmpty()) return "There are no pages to print." }
+        if (busy != null) return "Leaf is ${busy!!.replaceFirstChar { it.lowercase() }}."
+        return null
+    }
+
+    fun stopPrint() { printStop.set(true) }
+
+    /** Prints what is on screen, including unsaved changes, in the background. The file is never changed. */
+    fun printNow(wait: Boolean = false) {
+        val t = active ?: return
+        if (printProblem() != null || printProgress != null) return
+        val pages = (printPages() as leaf.pdf.RangeResult.Pages).pages
+        val options = leaf.pdf.PrintOptions(printerChosen!!, pages, printCopiesValue()!!, printFit, if (printerInfo?.canTwoSided == true) printSides else leaf.pdf.PrintSides.One,
+            printBlackAndWhite && printerInfo?.canBlackAndWhite == true, "Leaf: ${t.doc.sourceName}")
+        printStop.set(false); printProgress = 0 to pages.size; printDone = null
+        background("Sending ${t.doc.sourceName} to the printer", wait, onError = {
+            printProgress = null
+            message = if (it is java.util.concurrent.CancellationException) Message("Printing stopped", "The job was cancelled. Pages already sent may still come out of the printer.", false)
+                      else Message("Could not print", it.message ?: "Unknown problem", true)
+        }) {
+            val dir = java.nio.file.Files.createTempDirectory("leaf-print").toFile()
+            try {
+                val snapshot = File(dir, "print.pdf")
+                t.doc.saveCopy(snapshot)
+                tools.print(snapshot, options, onProgress = { d, n -> printProgress = d to n }, cancelled = { printStop.get() })
+                printDone = PrintDone(options.printer, pages.size, options.copies); message = null
+            } finally { printProgress = null; dir.deleteRecursively() }
+        }
+    }
+
+    fun applyPrintPreset(p: PrintPreset) {
+        if (printers?.any { it.name == p.printer } == true) printerChosen = p.printer
+        printCopies = p.copies.toString(); printFit = p.fit; printSides = p.sides; printBlackAndWhite = p.blackAndWhite
+    }
+    /** Saves the current choices (not the pages) under [printPresetName]. */
+    fun savePrintPreset() {
+        val name = printPresetName.trim().ifEmpty { return }
+        val printer = printerChosen ?: return
+        val updated = printStore?.save(PrintPreset(name, printer, printCopiesValue() ?: 1, printFit, printSides, printBlackAndWhite))
+            ?: (printPresets.filter { !it.name.equals(name, ignoreCase = true) } + PrintPreset(name, printer, printCopiesValue() ?: 1, printFit, printSides, printBlackAndWhite)).takeLast(PrintPresetStore.MAX)
+        printPresets.clear(); printPresets.addAll(updated); printPresetName = ""
+    }
+    fun deletePrintPreset(name: String) {
+        val updated = printStore?.delete(name) ?: printPresets.filter { !it.name.equals(name, ignoreCase = true) }
+        printPresets.clear(); printPresets.addAll(updated)
+    }
+    internal fun previewPrinters(list: List<leaf.pdf.PrinterInfo>) { printers = list; printerChosen = list.firstOrNull { it.isDefault }?.name ?: list.firstOrNull()?.name }
+    internal fun previewPrintProgress(done: Int, total: Int) { printProgress = done to total }
+    internal fun previewPrintDone(printer: String, pages: Int, copies: Int) { printDone = PrintDone(printer, pages, copies) }
+
     // ---- Batch: one action on many PDFs (F068) ----
     var batchOpen by mutableStateOf(false)
     val batchItems = androidx.compose.runtime.mutableStateListOf<BatchItem>()
@@ -435,12 +554,12 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     private val batchStop = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun openBatch() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = true
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; printOpen = false; batchOpen = true
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
         message = null
     }
     /** Closes the page (not while running). The list and results stay, so coming back shows them; the password is forgotten. */
-    fun closeBatch() { if (batchRunning) return; batchOpen = false; batchPassword = ""; batchPasswordRepeat = ""; batchShowPassword = false }
+    fun closeBatch() { if (batchRunning) return; batchOpen = false; printOpen = false; batchPassword = ""; batchPasswordRepeat = ""; batchShowPassword = false }
 
     fun chooseBatchAction(a: BatchAction) { if (!batchRunning) { batchAction = a; message = null } }
 
@@ -532,12 +651,12 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Protect page, starting with the file in the tab being shown (if any). */
     fun openProtect() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; batchOpen = false; protectOpen = true
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; batchOpen = false; printOpen = false; protectOpen = true
         protectDone = null
         val f = active?.file
         if (f != null && protectSource?.file != f) setProtectSource(f)
     }
-    fun closeProtect() { protectOpen = false; batchOpen = false; clearProtectSecrets() }
+    fun closeProtect() { protectOpen = false; batchOpen = false; printOpen = false; clearProtectSecrets() }
     fun chooseProtectMode(mode: Int) { protectMode = mode; message = null; protectDone = null; clearProtectSecrets() }
 
     /** Chooses the PDF to protect or unprotect; whether it already has a password is read in the background. */
@@ -637,7 +756,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Convert page, starting with the file in the tab being shown (if any). */
     fun openConvert() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; protectOpen = false; batchOpen = false; convertOpen = true
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; protectOpen = false; batchOpen = false; printOpen = false; convertOpen = true
         picturesDone = null; pdfFromPicturesDone = null
         val f = active?.file
         if (convertMode == 0 && f != null && convertSource?.file != f) setConvertSource(f)
@@ -746,7 +865,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Scan to text page, starting with the file in the tab being shown (if any). */
     fun openOcr() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; ocrOpen = true; ocrDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; ocrOpen = true; ocrDone = null
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
         val f = active?.file
         if (f != null && ocrSource?.file != f) setOcrSource(f)
@@ -812,7 +931,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openOrganise(): Boolean {
         if (active == null) { organiseAfterOpen = true; return false }
         flushInk()
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = true
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = true
         return true
     }
     fun closeOrganise() { organiseOpen = false; organiseAfterOpen = false }
@@ -977,6 +1096,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
         if (mergeOpen) { addMergeFiles(files); return }
+        if (printOpen) { message = Message("Printing works on the open file", "Leaf prints the file that is open. Close Print and open the file you want first.", false); return }
         if (batchOpen) { addBatchFiles(files); return }
         if (protectOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Protect works on one PDF at a time. Drop just the one you want.", false) else files.firstOrNull()?.let { setProtectSource(it) }; return }
         if (convertOpen) {
@@ -1057,7 +1177,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Redact panel for the shown file; with no file open, [redactAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openRedact(): Boolean {
         val t = active ?: run { redactAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign()
         t.redactOpen = true; t.redactDone = null
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
@@ -1170,7 +1290,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Sign panel for the shown file; with no file open, [signAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openSign(): Boolean {
         val t = active ?: run { signAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
         closeSearch(); if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
         t.signOpen = true
         return true
@@ -1238,7 +1358,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the form panel for the shown file; with no file open, [formAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
         closeSearch(); if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
         t.formOpen = true
         return true
@@ -1335,7 +1455,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the notes panel for the shown file; with no file open, [notesAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
         closeSearch(); if (t.redactOpen) closeRedact(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
         return true
     }

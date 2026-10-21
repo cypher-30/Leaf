@@ -93,6 +93,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
+    if (doc != null) out += PaletteCommand("print", "Print", "Send pages to a printer: choose the pages, copies and paper size.", LeafIcons.Print, "Actions", "Ctrl+P",
+        listOf("print", "printer", "paper", "copies", "pdf printer"), idle, busyNote) { state.openPrint() }
     out += PaletteCommand("batch", "Batch", "Do the same thing to many PDFs in one go: make them smaller, scan to text, add or remove a password, or turn pages into pictures.", LeafIcons.GridView, "Tools", null,
         listOf("batch", "many", "all files", "bulk", "folder", "several", "multiple", "queue"), idle, busyNote) { state.openBatch() }
     out += PaletteCommand("redact", "Redact", "Black out private details for good: drag boxes over them or find words, then make a copy where they are really gone.", LeafIcons.Redact, "Tools", null,

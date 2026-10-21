@@ -262,6 +262,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
             LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
             Spacer(Modifier.width(LeafSpace.s4.dp))
+            LeafIconButton(LeafIcons.Print, "Print (Ctrl+P)", { state.openPrint() })
             LeafIconButton(LeafIcons.Search, "Find in this document (Ctrl+F)", { state.openSearch() })
             LeafIconButton(LeafIcons.Highlighter, "Add notes: highlight, underline, comment and draw", { if (state.notesOpen) state.closeNotes() else state.openNotes() })
             LeafIconButton(LeafIcons.Edit, "Fill in a form: type in fields, tick boxes, choose answers", { if (state.formOpen) state.closeForm() else state.openForm() })
