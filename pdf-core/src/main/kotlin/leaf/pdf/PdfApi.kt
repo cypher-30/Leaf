@@ -217,6 +217,14 @@ interface PdfTools {
      */
     fun pdfToPictures(source: java.io.File, pages: List<Int>, format: PictureFormat, detail: PictureDetail, folder: java.io.File,
                       onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): PicturesResult
+    /** The printers on this PC, the default one first. Can take a moment, so call it off the screen thread. */
+    fun printers(): List<PrinterInfo>
+    /**
+     * Sends the chosen pages of [source] to the printer. Leaf hands the job to Windows, which owns it from there (it shows in the print
+     * queue). [onProgress] gets (pages sent, pages in the job); [cancelled] is checked between pages and cancels the job. Never changes [source].
+     */
+    fun print(source: java.io.File, options: PrintOptions, onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false })
+
     /**
      * Writes a copy of [source] to [target] (which must not exist) with every box in [boxes] blacked out for good. Pages with a box become
      * pictures, so the covered text, pictures, notes and form answers are really gone from the file, not just hidden. Pages without a box
@@ -287,6 +295,29 @@ fun sizeLabel(bytes: Long): String = when {
     bytes < 1024L * 1024 * 1024 -> "${"%.1f".format(bytes / 1048576.0)} MB"
     else -> "${"%.1f".format(bytes / 1073741824.0)} GB"
 }
+
+// ---- Print ----
+
+/** How a page is sized onto the paper. */
+enum class PrintFit(val label: String, val help: String) {
+    Shrink("Shrink big pages to fit", "Pages that are bigger than the paper are made smaller so nothing is cut off. Smaller pages keep their size. Recommended."),
+    Fit("Fit to the paper", "Every page is made as big as the paper allows, bigger or smaller."),
+    Actual("Actual size", "Pages print at their real size. A page bigger than the paper is cut off at the edge."),
+}
+
+/** Printing on one or both sides of the paper. */
+enum class PrintSides(val label: String) {
+    One("One side"), LongEdge("Both sides, turn on the long edge"), ShortEdge("Both sides, turn on the short edge"),
+}
+
+/** A printer Windows knows about. [canTwoSided] and [canBlackAndWhite] say whether Leaf may ask it for those. */
+class PrinterInfo(val name: String, val isDefault: Boolean, val canTwoSided: Boolean, val canBlackAndWhite: Boolean)
+
+/** What to print: zero-based [pages] in the order given, [copies] of the lot, on [printer] (its exact name). */
+class PrintOptions(
+    val printer: String, val pages: List<Int>, val copies: Int = 1, val fit: PrintFit = PrintFit.Shrink,
+    val sides: PrintSides = PrintSides.One, val blackAndWhite: Boolean = false, val jobName: String = "Leaf",
+)
 
 // ---- Redact (black out private details for good) ----
 

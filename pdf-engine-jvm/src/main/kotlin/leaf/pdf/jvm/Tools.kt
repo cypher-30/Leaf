@@ -19,6 +19,10 @@ object PdfBoxTools : PdfTools {
     /** Where Leaf keeps its own data (language files for scanning to text). The app sets this at start; tests set a temporary folder. */
     @Volatile var dataDir: File = File(System.getProperty("java.io.tmpdir"), "leaf-engine-data")
 
+    override fun printers(): List<leaf.pdf.PrinterInfo> = PdfPrinting.printers()
+
+    override fun print(source: File, options: leaf.pdf.PrintOptions, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean) = PdfPrinting.print(source, options, onProgress, cancelled)
+
     override fun redact(source: File, boxes: List<leaf.pdf.RedactBox>, options: leaf.pdf.RedactOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.RedactResult =
         PdfRedact.redact(source, boxes, options, dataDir, target, onProgress, cancelled)
 
