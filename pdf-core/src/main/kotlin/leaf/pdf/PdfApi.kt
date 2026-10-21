@@ -210,6 +210,19 @@ interface PdfTools {
      */
     fun compress(source: java.io.File, preset: CompressPreset, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): CompressResult
 
+    /** The languages that can be read. Reads Leaf's language folder; Leaf's own languages are copied there on first use. */
+    fun ocrLanguages(): List<OcrLanguage>
+    /** How many pages of [file] already have text. Blocks; reads the file's text, not the pictures. */
+    fun ocrSurvey(file: java.io.File): OcrSurvey
+    /**
+     * Writes a searchable copy of [source] to [target]: each scanned page is read and its words are added as invisible text exactly where they
+     * are on the page, so the page looks the same but can be searched and copied from. Runs on several processor cores. With
+     * [skipPagesWithText] pages that already have text are left alone. [onProgress] gets (pages done, pages to do); [cancelled] is checked
+     * between pages and stops the work (nothing is written). Never changes [source].
+     */
+    fun ocr(source: java.io.File, languages: List<String>, quality: OcrQuality, skipPagesWithText: Boolean, target: java.io.File,
+            onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): OcrResult
+
     fun split(source: java.io.File, pieces: List<List<Int>>, names: List<String>, folder: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<java.io.File>
 }
 
@@ -236,6 +249,24 @@ fun sizeLabel(bytes: Long): String = when {
     bytes < 1024L * 1024 * 1024 -> "${"%.1f".format(bytes / 1048576.0)} MB"
     else -> "${"%.1f".format(bytes / 1073741824.0)} GB"
 }
+
+// ---- OCR (scan to text) ----
+
+/** A language Leaf can read. [bundled] ones ship with Leaf; others were added by the user to the language folder. */
+class OcrLanguage(val code: String, val name: String, val bundled: Boolean)
+
+/** How carefully a scan is read: pages are drawn at [dpi] dots per inch for Tesseract. More dots read small print better but take longer. */
+enum class OcrQuality(val label: String, val help: String, val dpi: Int, val secondsPerPage: Int) {
+    Fast("Fast", "Good for clean, large print. Quickest.", 150, 2),
+    Standard("Standard", "A good balance for most scans.", 200, 3),
+    Careful("Careful", "Best for small print and poor scans. Slowest.", 300, 5),
+}
+
+/** What is in a PDF that scanning to text cares about: how many of its [pages] already have [pagesWithText]. */
+class OcrSurvey(val pages: Int, val pagesWithText: Int)
+
+/** What a scan to text did. When [written] is false nothing was saved (no page needed it, or no words were found). */
+class OcrResult(val pagesRead: Int, val pagesSkipped: Int, val words: Int, val written: Boolean)
 
 // ---- Split ----
 

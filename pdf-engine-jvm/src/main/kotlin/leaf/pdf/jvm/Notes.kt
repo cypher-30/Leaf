@@ -314,6 +314,7 @@ internal object NoteText {
     private const val LINE = 1.3f
     private const val FONT_NAME = "AtkinsonHyperlegibleNext-Regular"
 
+    internal val bundledFont: ByteArray get() = bundled
     private val bundled: ByteArray by lazy { NoteText::class.java.getResourceAsStream("/fonts/AtkinsonHyperlegibleNext.ttf")!!.use { it.readBytes() } }
     /** Which characters the bundled font has, read once. */
     private val coverage by lazy { org.apache.fontbox.ttf.TTFParser().parse(org.apache.pdfbox.io.RandomAccessReadBuffer(bundled)).unicodeCmapLookup }

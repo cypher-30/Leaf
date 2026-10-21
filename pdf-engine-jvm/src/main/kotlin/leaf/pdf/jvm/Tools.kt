@@ -16,6 +16,18 @@ import java.nio.file.StandardCopyOption
 
 /** Make-a-new-file operations on PDFBox. */
 object PdfBoxTools : PdfTools {
+    /** Where Leaf keeps its own data (language files for scanning to text). The app sets this at start; tests set a temporary folder. */
+    @Volatile var dataDir: File = File(System.getProperty("java.io.tmpdir"), "leaf-engine-data")
+
+    override fun ocrLanguages(): List<leaf.pdf.OcrLanguage> = OcrData.languages(dataDir)
+
+    override fun ocrSurvey(file: File): leaf.pdf.OcrSurvey = PdfOcr.survey(file)
+
+    override fun ocr(source: File, languages: List<String>, quality: leaf.pdf.OcrQuality, skipPagesWithText: Boolean, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.OcrResult {
+        require(source.canonicalFile != target.canonicalFile) { "The searchable copy cannot replace the original. Choose a different name." }
+        return PdfOcr.ocr(source, dataDir, languages, quality, skipPagesWithText, target, onProgress, cancelled)
+    }
+
     override fun pageCount(file: File): Int = Loader.loadPDF(file).use { it.numberOfPages }
 
     override fun survey(file: File): leaf.pdf.CompressSurvey = PdfCompressor.survey(file)
