@@ -153,7 +153,7 @@ private fun DrawSignature(state: AppState) {
     var ink by remember { mutableStateOf(NoteColours.pens[0]) }
     val widthUnits = 2.5f
     val shape = RoundedCornerShape(LeafRadius.md.dp)
-    Box(Modifier.fillMaxWidth().height(120.dp).clip(shape).background(c.page).border(1.dp, c.borderInput, shape).pointerHoverIcon(LeafCursors.cross)) {
+    Box(Modifier.fillMaxWidth().height(120.dp).clip(shape).background(c.page).border(1.dp, c.borderInput, shape).pointerHoverIcon(LeafCursors.cross, overrideDescendants = true)) {
         Canvas(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitEachGesture {
@@ -262,7 +262,7 @@ fun SignLayer(state: AppState, index: Int) {
         return leaf.pdf.PageRect(left, top, left + w, top + h)
     }
     Box(
-        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross).pointerInput(index, sig.id) {
+        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross, overrideDescendants = true).pointerInput(index, sig.id) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat(); val h = size.height.toFloat()
@@ -393,7 +393,7 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
                 val cy = if (corner == Corner.TopLeft || corner == Corner.TopRight) r.top else r.bottom
                 Box(
                     Modifier.offset { androidx.compose.ui.unit.IntOffset((cx * box.width - 9.dp.toPx()).toInt(), (cy * box.height - 9.dp.toPx()).toInt()) }.size(18.dp)
-                        .pointerHoverIcon(LeafCursors.cross)
+                        .pointerHoverIcon(LeafCursors.cross, overrideDescendants = true)
                         .semantics { contentDescription = "Resize the signature" }
                         .pointerInput(picked.id, revision, corner) {
                             awaitEachGesture {

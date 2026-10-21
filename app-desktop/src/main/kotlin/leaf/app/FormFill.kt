@@ -230,7 +230,7 @@ fun FormLayer(state: AppState, index: Int, fresh: Boolean) {
                 val b = s.bounds
                 val w = with(density) { ((b.right - b.left) * box.width).toDp() }
                 val h = with(density) { ((b.bottom - b.top) * box.height).toDp() }
-                val cursor = if (f.kind == FieldKind.Text) PointerIcon.Text else PointerIcon.Hand
+                val cursor = if (f.kind == FieldKind.Text) LeafCursors.text else PointerIcon.Hand
                 Box(
                     Modifier.offset { IntOffset((b.left * box.width).toInt(), (b.top * box.height).toInt()) }.size(w, h).pointerHoverIcon(cursor)
                         .semantics { contentDescription = "${f.shownName()}: ${f.summary()}" }

@@ -121,7 +121,7 @@ private fun OpenLinkDialog(address: String, onCancel: () -> Unit, onOpen: () -> 
     }
 }
 
-fun main(args: Array<String>) = leafApplication(args)
+fun main(args: Array<String>) { LeafCursors.warm(); leafApplication(args) }
 
 /** The keyboard key for a note tool's letter. */
 private fun keyOf(t: NoteTool): Key = when (t.key) {

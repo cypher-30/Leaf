@@ -248,3 +248,9 @@ One line per feature or screen: id, date, status, what is missing, what was hard
 - **Fix:** `LeafCursors.cross` is a Leaf cursor: a green cross with a white edge and a dark edge, so it reads on white paper, dark pages and photos. Used by the pen, shapes, comment, signature pad and signature placing. Drawn on three backgrounds to check (offscreen image only; I cannot see the real pointer).
 - **Not changed:** the text box tool still uses the system text cursor (I-beam), and hover over fields and handles still uses the system hand.
 - **Not checked by me:** how the pointer looks in the real window, including on a high-DPI screen (Windows may scale a 32 px cursor).
+
+## Cursor consistency (2026-10-21, second report from the user)
+- **Symptom:** the pointer over the page started off as the old one and only later showed the green cross.
+- **Likely causes, all addressed:** (1) the text tools (select words to highlight, text box, typing in a form field) still used the system I-beam, which also flips white and black; there is now a matching Leaf text cursor. (2) The cursors were made the first time the pointer entered the page, so that first entry could still show the system pointer; both are now made at start-up (`LeafCursors.warm()`). (3) The page layers now set their pointer with `overrideDescendants`, so nothing inside them can bring the old one back.
+- **Looked at:** both cursors drawn on white, dark and mid-tone backgrounds (offscreen image only).
+- **Not checked by me:** the real pointer. I could not reproduce the first-entry flicker, so (2) and (3) are my best explanation, not a confirmed cause. If it still happens, tell me where (which tool, and whether it is the first hover after choosing the tool).

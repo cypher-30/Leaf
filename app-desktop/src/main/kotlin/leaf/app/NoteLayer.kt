@@ -136,7 +136,7 @@ private fun DrawLayer(state: AppState, tab: DocTab, index: Int, tool: NoteTool) 
     var live by remember { mutableStateOf<List<PagePoint>>(emptyList()) }
     var shape by remember { mutableStateOf<Pair<PagePoint, PagePoint>?>(null) }
     Box(
-        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross).pointerInput(index, tool) {
+        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross, overrideDescendants = true).pointerInput(index, tool) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat(); val h = size.height.toFloat()
@@ -236,7 +236,7 @@ fun NoteLayer(state: AppState, index: Int, fresh: Boolean) {
 private fun CommentPlacer(state: AppState, index: Int) {
     val page = state.doc!!.view.pageSize(index)
     Box(
-        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross).pointerInput(index) {
+        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross, overrideDescendants = true).pointerInput(index) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val up = waitForUpOrCancellation() ?: return@awaitEachGesture
@@ -292,7 +292,7 @@ private fun TextBoxPlacer(state: AppState, tab: DocTab, index: Int) {
     val page = state.doc!!.view.pageSize(index)
     var drag by remember { mutableStateOf<PageRect?>(null) }
     Box(
-        Modifier.fillMaxSize().pointerHoverIcon(PointerIcon.Text).pointerInput(index) {
+        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.text, overrideDescendants = true).pointerInput(index) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat(); val h = size.height.toFloat()
@@ -406,7 +406,7 @@ private fun TextSelectLayer(state: AppState, tab: DocTab, index: Int, kind: Mark
     var head by remember { mutableIntStateOf(-1) }
     val aspect = state.doc!!.view.pageSize(index).let { it.widthPt / it.heightPt }
     Box(
-        Modifier.fillMaxSize().pointerHoverIcon(PointerIcon.Text).pointerInput(index, kind, chars) {
+        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.text, overrideDescendants = true).pointerInput(index, kind, chars) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val ch = chars
