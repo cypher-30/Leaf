@@ -217,6 +217,23 @@ interface PdfTools {
      */
     fun pdfToPictures(source: java.io.File, pages: List<Int>, format: PictureFormat, detail: PictureDetail, folder: java.io.File,
                       onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): PicturesResult
+    /** Whether [file] needs a password to open, only has limits, or is not protected. Throws if it is not a readable PDF. */
+    fun protection(file: java.io.File): Protection
+    /**
+     * Writes a protected copy of [source] to [target] (which must not exist) using AES-256. [openPassword] is needed to open it (it may be
+     * empty when [permissions] limit something); [ownerPassword] is needed to change the limits and must differ from the open password
+     * when [permissions] limit something. Refuses a [source] that is already protected. Never changes [source].
+     */
+    fun addPassword(source: java.io.File, openPassword: String, ownerPassword: String, permissions: PdfPermissions, target: java.io.File)
+    /**
+     * Writes an unprotected copy of [source] to [target] (which must not exist), given its [password]. When the file has limits, only its
+     * owner password removes them; the password to open is refused with a plain explanation. Never changes [source].
+     */
+    fun removePassword(source: java.io.File, password: String, target: java.io.File)
+
+    /** Whether [password] opens [file]. */
+    fun passwordWorks(file: java.io.File, password: String): Boolean
+
     /**
      * Makes one page per picture in [pictures] (in that order) in [target], which must not exist. Returns the page count. A picture that
      * cannot be read stops the run with its name in the message, and nothing is written. [onProgress] gets (pictures done, total).
@@ -262,6 +279,19 @@ fun sizeLabel(bytes: Long): String = when {
     bytes < 1024L * 1024 * 1024 -> "${"%.1f".format(bytes / 1048576.0)} MB"
     else -> "${"%.1f".format(bytes / 1073741824.0)} GB"
 }
+
+// ---- Protect (passwords and limits) ----
+
+/** What protects a PDF: nothing, a password needed to open it, or only limits (it opens freely but may forbid printing, copying and so on). */
+enum class Protection { None, NeedsPassword, Restricted }
+
+/** What people may do with a protected PDF. A PDF app that follows the rules honours these; they are weaker than a password to open. */
+class PdfPermissions(val print: Boolean = true, val copyText: Boolean = true, val edit: Boolean = true, val fillForms: Boolean = true) {
+    val limited: Boolean get() = !(print && copyText && edit && fillForms)
+}
+
+/** Passwords shorter than this get a plain "this is easy to guess" hint (it is advice, never a block). */
+const val SHORT_PASSWORD = 8
 
 // ---- Convert (pictures) ----
 

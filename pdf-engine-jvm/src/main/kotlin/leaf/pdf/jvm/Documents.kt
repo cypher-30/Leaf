@@ -29,6 +29,12 @@ object Pdf {
         try { return LeafDocument(file, Snapshot(file, owned = false), file.name, work) } catch (t: Throwable) { work.delete(); throw t }
     }
 
+    /**
+     * Opens a password-protected [file]. Leaf works on an unprotected in-memory copy, so the document has no file: Save is refused and
+     * Save a copy writes it without the password (the original is never changed). Throws "That password is not right." for a wrong password.
+     */
+    fun openProtected(file: File, password: String): PdfDocument = open(file.name, PdfProtect.unlockedBytes(file, password))
+
     /** Open from bytes (tests, recovery). The document has no file, so Save is refused and only Save a copy works. */
     fun open(name: String, bytes: ByteArray): PdfDocument {
         WorkDir.sweepStale()
