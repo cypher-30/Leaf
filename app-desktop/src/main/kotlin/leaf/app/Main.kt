@@ -51,6 +51,12 @@ private fun pickFiles(parent: Frame, title: String): List<File> {
     return d.files.toList()
 }
 
+/** Choose a folder (Batch). Null when the dialog is cancelled. */
+private fun pickFolder(parent: Frame, title: String): File? {
+    val d = javax.swing.JFileChooser().apply { dialogTitle = title; fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; isAcceptAllFileFilterUsed = false }
+    return if (d.showOpenDialog(parent) == javax.swing.JFileChooser.APPROVE_OPTION) d.selectedFile else null
+}
+
 /** Choose several pictures at once (Convert). Empty when the dialog is cancelled. */
 private fun pickPictures(parent: Frame, title: String): List<File> {
     val d = FileDialog(parent, title, FileDialog.LOAD)
@@ -165,6 +171,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.compressOpen && !state.paletteOpen) { state.closeCompress(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.ocrOpen && !state.paletteOpen) { state.closeOcr(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.convertOpen && !state.paletteOpen) { state.closeConvert(); true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.batchOpen && !state.paletteOpen) { state.closeBatch(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.protectOpen && !state.paletteOpen && state.passwordPrompt == null) { state.closeProtect(); true }
             else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && (e.key == Key.Escape || e.key == Key.Delete || (e.isCtrlPressed && e.key == Key.A))) {
                 when (e.key) { Key.Escape -> state.closeOrganise(); Key.Delete -> state.deleteSelection(); else -> state.selectAllPages() }; true
@@ -259,6 +266,12 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     state,
                     onChooseFile = { pickFile(window, "Choose the PDF to split", false)?.let { state.setSplitSource(it) } },
                     onSplit = { state.split() },
+                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                )
+                if (state.batchOpen) BatchScreen(
+                    state,
+                    onAddFiles = { state.addBatchFiles(pickFiles(window, "Choose the PDFs for the batch")) },
+                    onChooseFolder = { pickFolder(window, "Choose the folder for the results")?.let { state.batchFolder = it } },
                     onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
                 )
                 if (state.protectOpen) ProtectScreen(

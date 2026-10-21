@@ -190,7 +190,7 @@ private fun PicturesToPdf(state: AppState, onAdd: () -> Unit, onStart: () -> Uni
 }
 
 @Composable
-private fun OptionCard(title: String, help: String, chosen: Boolean, badge: String?, onClick: () -> Unit) {
+internal fun OptionCard(title: String, help: String, chosen: Boolean, badge: String?, onClick: () -> Unit) {
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.md.dp)
     Column(

@@ -244,7 +244,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     private var nextMergeId = 1
     private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
 
-    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false }
+    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false }
     fun closeMerge() { mergeOpen = false }
 
     /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
@@ -319,7 +319,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Split page, starting with the file in the tab being shown (if any). */
     fun openSplit() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; splitOpen = true; splitDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; splitOpen = true; splitDone = null
         val f = active?.file
         if (f != null && splitSource?.file != f) setSplitSource(f)
     }
@@ -382,7 +382,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Compress page, starting with the file in the tab being shown (if any). */
     fun openCompress() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; compressOpen = true; compressDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; compressOpen = true; compressDone = null
         val f = active?.file
         if (f != null && compressSource?.file != f) setCompressSource(f)
     }
@@ -419,6 +419,89 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         }
     }
 
+    // ---- Batch: one action on many PDFs (F068) ----
+    var batchOpen by mutableStateOf(false)
+    val batchItems = androidx.compose.runtime.mutableStateListOf<BatchItem>()
+    var batchAction by mutableStateOf(BatchAction.Compress)
+    var batchFolder by mutableStateOf<File?>(null)
+    var batchCompress by mutableStateOf(leaf.pdf.CompressPreset.Balanced)
+    var batchPassword by mutableStateOf("")
+    var batchPasswordRepeat by mutableStateOf("")
+    var batchShowPassword by mutableStateOf(false)
+    var batchFormat by mutableStateOf(leaf.pdf.PictureFormat.Png)
+    var batchDetail by mutableStateOf(leaf.pdf.PictureDetail.Normal)
+    var batchRunning by mutableStateOf(false)
+        private set
+    private val batchStop = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun openBatch() {
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = true
+        if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
+        message = null
+    }
+    /** Closes the page (not while running). The list and results stay, so coming back shows them; the password is forgotten. */
+    fun closeBatch() { if (batchRunning) return; batchOpen = false; batchPassword = ""; batchPasswordRepeat = ""; batchShowPassword = false }
+
+    fun chooseBatchAction(a: BatchAction) { if (!batchRunning) { batchAction = a; message = null } }
+
+    /** Adds PDFs to the list. Other kinds of file and files already in the list are left out with a plain message. */
+    fun addBatchFiles(files: List<File>) {
+        if (batchRunning) return
+        val pdfs = files.filter { it.isFile && it.name.endsWith(".pdf", ignoreCase = true) }
+        val fresh = pdfs.filter { f -> batchItems.none { sameFile(it.file, f) } }.distinctBy { it.canonicalPath.lowercase() }
+        batchItems += fresh.map { BatchItem(it) }
+        val skipped = files.size - fresh.size
+        message = if (skipped > 0) Message("Some files were left out", "$skipped file${if (skipped == 1) " was" else "s were"} not a PDF or ${if (skipped == 1) "is" else "are"} already in the list.", false) else null
+    }
+    fun removeBatchItem(item: BatchItem) { if (!batchRunning) batchItems.remove(item) }
+    fun clearBatch() { if (!batchRunning) { batchItems.clear(); message = null } }
+    /** Forgets what happened and puts every file back to waiting. */
+    fun resetBatch() { if (!batchRunning) { batchItems.forEach { it.reset() }; message = null } }
+
+    /** Open tabs with unsaved changes whose files are in the batch (a batch reads the saved files). */
+    val batchUnsaved: List<String> get() = tabs.filter { t -> t.doc.dirty && batchItems.any { sameFile(it.file, t.file ?: File("")) } }.map { it.doc.sourceName }
+
+    fun batchSettings() = BatchSettings(
+        action = batchAction, folder = batchFolder, compress = batchCompress,
+        languages = ocrLanguages.map { it.code }.filter { it in ocrChosen }, quality = ocrQuality, skipPagesWithText = ocrSkipText,
+        password = batchPassword, format = batchFormat, detail = batchDetail,
+    )
+
+    /** Why the batch cannot start yet, in plain words, or null. */
+    fun batchProblem(): String? {
+        BatchRunner.problem(batchSettings(), batchItems.size)?.let { return it }
+        if (batchAction == BatchAction.AddPassword && batchPassword != batchPasswordRepeat) return "The two passwords are not the same."
+        return null
+    }
+
+    /** Where to look after a run: the chosen folder, or the folder of the first result. */
+    fun batchFirstOutput(): File? = batchFolder?.takeIf { batchItems.any { it.output != null } } ?: batchItems.firstNotNullOfOrNull { it.output }?.let { if (it.isDirectory) it.parentFile else it.parentFile }
+
+    fun stopBatch() { batchStop.set(true) }
+    /** Shows the running look without running anything (used by the screenshot check only). */
+    internal fun previewBatchRunning(on: Boolean) { batchRunning = on }
+
+    /** Puts the failed and not-done files back to waiting and runs them again. */
+    fun retryBatchFailed(wait: Boolean = false) {
+        if (batchRunning) return
+        batchItems.filter { it.status == BatchStatus.Failed || it.status == BatchStatus.Stopped }.forEach { it.reset() }
+        startBatch(wait)
+    }
+
+    /** Runs the files that are waiting, one after another, in the background. */
+    fun startBatch(wait: Boolean = false) {
+        if (batchRunning || batchProblem() != null || busy != null) return
+        val todo = batchItems.filter { it.status == BatchStatus.Waiting }
+        if (todo.isEmpty()) return
+        val settings = batchSettings()
+        batchStop.set(false); batchRunning = true; message = null
+        background("Running a batch of ${todo.size} file${if (todo.size == 1) "" else "s"}", wait, onError = {
+            batchRunning = false; message = Message("The batch stopped", it.message ?: "Unknown problem", true)
+        }) {
+            try { BatchRunner.run(tools, todo, settings, cancelled = { batchStop.get() }) } finally { batchRunning = false }
+        }
+    }
+
     // ---- Protect: passwords and limits (F064) ----
     class ProtectSource(val file: File, val protection: leaf.pdf.Protection)
     /** A protected copy was made ([removed] false) or an unprotected one ([removed] true). */
@@ -449,12 +532,12 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Protect page, starting with the file in the tab being shown (if any). */
     fun openProtect() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = true
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; batchOpen = false; protectOpen = true
         protectDone = null
         val f = active?.file
         if (f != null && protectSource?.file != f) setProtectSource(f)
     }
-    fun closeProtect() { protectOpen = false; clearProtectSecrets() }
+    fun closeProtect() { protectOpen = false; batchOpen = false; clearProtectSecrets() }
     fun chooseProtectMode(mode: Int) { protectMode = mode; message = null; protectDone = null; clearProtectSecrets() }
 
     /** Chooses the PDF to protect or unprotect; whether it already has a password is read in the background. */
@@ -554,7 +637,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Convert page, starting with the file in the tab being shown (if any). */
     fun openConvert() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; protectOpen = false; convertOpen = true
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; protectOpen = false; batchOpen = false; convertOpen = true
         picturesDone = null; pdfFromPicturesDone = null
         val f = active?.file
         if (convertMode == 0 && f != null && convertSource?.file != f) setConvertSource(f)
@@ -663,7 +746,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Scan to text page, starting with the file in the tab being shown (if any). */
     fun openOcr() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; convertOpen = false; protectOpen = false; ocrOpen = true; ocrDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; ocrOpen = true; ocrDone = null
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
         val f = active?.file
         if (f != null && ocrSource?.file != f) setOcrSource(f)
@@ -729,7 +812,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openOrganise(): Boolean {
         if (active == null) { organiseAfterOpen = true; return false }
         flushInk()
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = true
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = true
         return true
     }
     fun closeOrganise() { organiseOpen = false; organiseAfterOpen = false }
@@ -894,6 +977,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
         if (mergeOpen) { addMergeFiles(files); return }
+        if (batchOpen) { addBatchFiles(files); return }
         if (protectOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Protect works on one PDF at a time. Drop just the one you want.", false) else files.firstOrNull()?.let { setProtectSource(it) }; return }
         if (convertOpen) {
             if (convertMode == 1) addPictures(files)
@@ -973,7 +1057,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Redact panel for the shown file; with no file open, [redactAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openRedact(): Boolean {
         val t = active ?: run { redactAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign()
         t.redactOpen = true; t.redactDone = null
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
@@ -1086,7 +1170,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Sign panel for the shown file; with no file open, [signAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openSign(): Boolean {
         val t = active ?: run { signAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false
         closeSearch(); if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
         t.signOpen = true
         return true
@@ -1154,7 +1238,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the form panel for the shown file; with no file open, [formAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false
         closeSearch(); if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
         t.formOpen = true
         return true
@@ -1251,7 +1335,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the notes panel for the shown file; with no file open, [notesAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; organiseOpen = false
         closeSearch(); if (t.redactOpen) closeRedact(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
         return true
     }

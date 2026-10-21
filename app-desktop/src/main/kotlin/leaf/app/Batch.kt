@@ -1,0 +1,132 @@
+package leaf.app
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import leaf.pdf.CompressPreset
+import leaf.pdf.OcrQuality
+import leaf.pdf.PdfPermissions
+import leaf.pdf.PdfTools
+import leaf.pdf.PictureDetail
+import leaf.pdf.PictureFormat
+import leaf.pdf.Protection
+import leaf.pdf.sizeLabel
+import java.io.File
+import java.util.concurrent.CancellationException
+
+/** What a batch does to every file in it. Each one makes new files and never changes the originals. */
+enum class BatchAction(val label: String, val help: String, val suffix: String) {
+    Compress("Make the files smaller", "Shrinks the pictures in each PDF, for email.", " (compressed)"),
+    ScanToText("Scan to text", "Reads the words on scanned pages so each PDF can be searched.", " (searchable)"),
+    AddPassword("Add a password", "Protects each PDF with the same password to open it.", " (protected)"),
+    RemovePassword("Remove a password", "Makes a copy of each protected PDF without its password. You must know the password.", " (unprotected)"),
+    ToPictures("Turn pages into pictures", "Saves every page of each PDF as a picture, in a new folder per PDF.", " (pictures)"),
+}
+
+enum class BatchStatus(val label: String) { Waiting("Waiting"), Working("Working"), Done("Done"), Skipped("Skipped"), Failed("Failed"), Stopped("Not done") }
+
+/** One PDF in the batch, with what happened to it. */
+class BatchItem(val file: File) {
+    var status by mutableStateOf(BatchStatus.Waiting)
+    /** A plain sentence about the result, or why it was skipped or failed. */
+    var note by mutableStateOf("")
+    /** 0..1 while this file is being worked on and the work reports it, else null. */
+    var progress by mutableStateOf<Float?>(null)
+    /** What was made (a file, or for pictures a folder), or null. */
+    var output by mutableStateOf<File?>(null)
+    fun reset() { status = BatchStatus.Waiting; note = ""; progress = null; output = null }
+}
+
+/** Everything the chosen action needs. [folder] null means each result goes next to its original. */
+class BatchSettings(
+    val action: BatchAction,
+    val folder: File? = null,
+    val compress: CompressPreset = CompressPreset.Balanced,
+    val languages: List<String> = listOf("eng"),
+    val quality: OcrQuality = OcrQuality.Standard,
+    val skipPagesWithText: Boolean = true,
+    val password: String = "",
+    val format: PictureFormat = PictureFormat.Png,
+    val detail: PictureDetail = PictureDetail.Normal,
+)
+
+/** Runs a batch one file at a time. A file that fails does not stop the others. Nothing here touches the original files. */
+object BatchRunner {
+    /** A name not yet used in the destination: "<name><suffix>.pdf", then " 2", " 3"... Used for files; for pictures the same without ".pdf". */
+    fun freeName(dir: File, base: String, ext: String): File {
+        var f = File(dir, "$base$ext"); var n = 2
+        while (f.exists()) f = File(dir, "$base $n$ext").also { n++ }
+        return f
+    }
+
+    private fun stem(file: File) = file.name.removeSuffix(".pdf").removeSuffix(".PDF")
+
+    /** Whether the settings are complete enough to start, in plain words, or null. */
+    fun problem(settings: BatchSettings, count: Int): String? = when {
+        count == 0 -> "Add at least one PDF first."
+        settings.action == BatchAction.ScanToText && settings.languages.isEmpty() -> "Tick at least one language."
+        (settings.action == BatchAction.AddPassword || settings.action == BatchAction.RemovePassword) && settings.password.isEmpty() -> "Type the password first."
+        else -> null
+    }
+
+    /** Works on one item and records the outcome on it. [cancelled] is checked before it starts and by the work that supports stopping. */
+    fun runItem(tools: PdfTools, item: BatchItem, s: BatchSettings, cancelled: () -> Boolean) {
+        if (cancelled()) { item.status = BatchStatus.Stopped; item.note = "Not started."; return }
+        item.status = BatchStatus.Working; item.progress = null; item.output = null; item.note = ""
+        val dir = s.folder ?: item.file.parentFile
+        try {
+            when (s.action) {
+                BatchAction.Compress -> {
+                    val target = freeName(dir, stem(item.file) + s.action.suffix, ".pdf")
+                    val r = tools.compress(item.file, s.compress, target)
+                    if (r.written) { item.status = BatchStatus.Done; item.output = target; item.note = "${r.savedPercent}% smaller (${sizeLabel(r.beforeBytes)} to ${sizeLabel(r.afterBytes)})." }
+                    else { item.status = BatchStatus.Skipped; item.note = "It would not be smaller, so no copy was made." }
+                }
+                BatchAction.ScanToText -> {
+                    val target = freeName(dir, stem(item.file) + s.action.suffix, ".pdf")
+                    val r = tools.ocr(item.file, s.languages, s.quality, s.skipPagesWithText, target, onProgress = { d, t -> item.progress = if (t == 0) null else d.toFloat() / t }, cancelled = cancelled)
+                    if (r.written) { item.status = BatchStatus.Done; item.output = target; item.note = "${r.pagesRead} page${if (r.pagesRead == 1) "" else "s"} read, ${r.words} words found." }
+                    else { item.status = BatchStatus.Skipped; item.note = if (r.pagesSkipped > 0 && r.pagesRead == 0) "Every page already has text." else "No words could be read, so no copy was made." }
+                }
+                BatchAction.AddPassword -> {
+                    if (tools.protection(item.file) != Protection.None) { item.status = BatchStatus.Failed; item.note = "It already has a password or limits. Remove them first."; return }
+                    val target = freeName(dir, stem(item.file) + s.action.suffix, ".pdf")
+                    tools.addPassword(item.file, s.password, "", PdfPermissions(), target)
+                    item.status = BatchStatus.Done; item.output = target; item.note = "Protected."
+                }
+                BatchAction.RemovePassword -> {
+                    if (tools.protection(item.file) == Protection.None) { item.status = BatchStatus.Skipped; item.note = "It has no password."; return }
+                    val target = freeName(dir, stem(item.file) + s.action.suffix, ".pdf")
+                    tools.removePassword(item.file, s.password, target)
+                    item.status = BatchStatus.Done; item.output = target; item.note = "Password removed."
+                }
+                BatchAction.ToPictures -> {
+                    val pages = (0 until tools.pageCount(item.file)).toList()
+                    val folder = freeName(dir, stem(item.file) + s.action.suffix, "")
+                    val r = tools.pdfToPictures(item.file, pages, s.format, s.detail, folder, onProgress = { d, t -> item.progress = if (t == 0) null else d.toFloat() / t }, cancelled = cancelled)
+                    item.status = BatchStatus.Done; item.output = r.folder; item.note = "${r.files} picture${if (r.files == 1) "" else "s"} (${sizeLabel(r.bytes)})."
+                }
+            }
+        } catch (e: CancellationException) {
+            item.status = BatchStatus.Stopped; item.note = "Stopped. Nothing was saved for this file."
+        } catch (e: Exception) {
+            item.status = BatchStatus.Failed
+            val msg = e.message?.takeIf { it.isNotBlank() }
+            val ours = e is IllegalArgumentException || e is IllegalStateException // Leaf's own plain-words refusals
+            val passwordRelated = s.action == BatchAction.AddPassword || s.action == BatchAction.RemovePassword
+            item.note = when {
+                ours && msg != null -> msg
+                msg != null && msg.contains("password", ignoreCase = true) && !passwordRelated -> "It is protected by a password, so Leaf cannot read it. Remove the password first."
+                else -> "It is damaged or not a PDF Leaf can read."
+            }
+        } finally { item.progress = null }
+    }
+
+    /** Runs [items] in order. [onItem] is told (index done so far, total) after each file. */
+    fun run(tools: PdfTools, items: List<BatchItem>, s: BatchSettings, cancelled: () -> Boolean, onItem: (Int, Int) -> Unit = { _, _ -> }) {
+        items.forEachIndexed { i, item ->
+            runItem(tools, item, s, cancelled)
+            onItem(i + 1, items.size)
+        }
+    }
+}
