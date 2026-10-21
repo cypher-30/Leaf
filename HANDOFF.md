@@ -13,7 +13,7 @@ Scope (user decision, 2026-10-19): every must/should/could feature in `replica/f
 | recon, feedback | done (public sources only; every feature row is "inferred") |
 | architect | done, approved; spikes run (`replica/architecture.md`, `replica/spikes.md`) |
 | design | done (tokens, theme, components catalogue, docs in `replica/design/`) |
-| build | **in progress**: reader, Home, splash, Find, command palette, Settings, tabs, Merge, Split, Organise pages, Add notes (F011-F014) , Fill in form (F029), Sign (F033), Compress (F059) and Scan to text (F062) are built (all `partial`); form creation,  sign, edit text, compress, OCR, convert, protect, batch are not |
+| build | **in progress**: reader, Home, splash, Find, command palette, Settings, tabs, Merge, Split, Organise pages, Add notes (F011-F014) , Fill in form (F029), Sign (F033), Compress (F059) and Scan to text (F062) and Convert pictures (F053) are built (all `partial`); form creation,  sign, edit text, compress, OCR, convert, protect, batch are not |
 | test, diff | not started (nothing is `verified`; `replica/bugs.csv` does not exist yet) |
 
 **Built so far** (nineteen matrix rows are `partial`: F001, F003, F004, F005, F006, F037, F038, F040, F044, F045, F047, F049, F052, F073, F074, F076, F077, F080, F081; none `verified`). Per-feature detail, measurements and gaps are in `replica/build-log.md`; this list is the map.

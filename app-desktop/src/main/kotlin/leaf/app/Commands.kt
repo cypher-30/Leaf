@@ -93,6 +93,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
+    out += PaletteCommand("convert", "Convert", "Save PDF pages as PNG or JPG pictures, or put pictures together into a PDF.", LeafIcons.SwapHoriz, "Tools", null,
+        TOOL_SYNONYMS["Convert"].orEmpty() + listOf("pdf to jpg", "pdf to png", "images to pdf", "pictures to pdf", "photo to pdf", "jpg to pdf"), idle, busyNote) { state.openConvert() }
     out += PaletteCommand("ocr", "Scan to text", "Read the words on scanned pages and make a copy you can search and copy text from. It all happens on this PC.", LeafIcons.Subject, "Tools", null,
         TOOL_SYNONYMS["Scan to text"].orEmpty() + listOf("ocr", "read scan", "make searchable", "text from picture"), idle, busyNote) { state.openOcr() }
     out += PaletteCommand("compress", "Compress a PDF", "Make a smaller copy of a PDF, for example to send by email. The original is not changed.", LeafIcons.Compress, "Tools", null,

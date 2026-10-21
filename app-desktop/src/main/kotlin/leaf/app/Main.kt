@@ -51,6 +51,15 @@ private fun pickFiles(parent: Frame, title: String): List<File> {
     return d.files.toList()
 }
 
+/** Choose several pictures at once (Convert). Empty when the dialog is cancelled. */
+private fun pickPictures(parent: Frame, title: String): List<File> {
+    val d = FileDialog(parent, title, FileDialog.LOAD)
+    d.isMultipleMode = true
+    d.setFilenameFilter { _, n -> leaf.pdf.PICTURE_EXTENSIONS.any { n.endsWith(".$it", ignoreCase = true) } }
+    d.isVisible = true
+    return d.files.toList()
+}
+
 private fun pickFile(parent: Frame, title: String, save: Boolean, suggested: String? = null, folder: File? = null): File? {
     val d = FileDialog(parent, title, if (save) FileDialog.SAVE else FileDialog.LOAD)
     if (folder != null) d.directory = folder.path
@@ -155,6 +164,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.splitOpen && !state.paletteOpen) { state.closeSplit(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.compressOpen && !state.paletteOpen) { state.closeCompress(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.ocrOpen && !state.paletteOpen) { state.closeOcr(); true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.convertOpen && !state.paletteOpen) { state.closeConvert(); true }
             else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && (e.key == Key.Escape || e.key == Key.Delete || (e.isCtrlPressed && e.key == Key.A))) {
                 when (e.key) { Key.Escape -> state.closeOrganise(); Key.Delete -> state.deleteSelection(); else -> state.selectAllPages() }; true
             }
@@ -248,6 +258,15 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     state,
                     onChooseFile = { pickFile(window, "Choose the PDF to split", false)?.let { state.setSplitSource(it) } },
                     onSplit = { state.split() },
+                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                )
+                if (state.convertOpen) ConvertScreen(
+                    state,
+                    onChooseFile = { pickFile(window, "Choose the PDF to turn into pictures", false)?.let { state.setConvertSource(it) } },
+                    onAddPictures = { state.addPictures(pickPictures(window, "Choose the pictures to put in a PDF")) },
+                    onStartPictures = { state.pagesToPictures() },
+                    onStartPdf = { state.picturesToPdf() },
+                    onOpenPdf = { f -> state.closeConvert(); state.open(f) },
                     onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
                 )
                 if (state.ocrOpen) OcrScreen(

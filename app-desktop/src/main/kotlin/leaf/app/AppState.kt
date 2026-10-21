@@ -242,7 +242,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     private var nextMergeId = 1
     private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
 
-    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = false }
+    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = false }
     fun closeMerge() { mergeOpen = false }
 
     /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
@@ -317,7 +317,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Split page, starting with the file in the tab being shown (if any). */
     fun openSplit() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; splitOpen = true; splitDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; splitOpen = true; splitDone = null
         val f = active?.file
         if (f != null && splitSource?.file != f) setSplitSource(f)
     }
@@ -380,7 +380,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Compress page, starting with the file in the tab being shown (if any). */
     fun openCompress() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; compressOpen = true; compressDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; ocrOpen = false; convertOpen = false; compressOpen = true; compressDone = null
         val f = active?.file
         if (f != null && compressSource?.file != f) setCompressSource(f)
     }
@@ -417,6 +417,121 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         }
     }
 
+    // ---- Convert: PDF to pictures, pictures to PDF (F053) ----
+    class ConvertSource(val file: File, val pages: Int)
+    /** Pages saved as pictures: the [result], and the pages' count asked for. */
+    class PicturesDone(val result: leaf.pdf.PicturesResult)
+    /** A PDF made from pictures: the new [file] and its [pages]. */
+    class PdfMadeFromPictures(val file: File, val pages: Int)
+    var convertOpen by mutableStateOf(false)
+    /** 0 = PDF to pictures, 1 = pictures to PDF. */
+    var convertMode by mutableStateOf(0)
+    var convertSource by mutableStateOf<ConvertSource?>(null)
+        private set
+    var convertRange by mutableStateOf("")
+    var pictureFormat by mutableStateOf(leaf.pdf.PictureFormat.Png)
+    var pictureDetail by mutableStateOf(leaf.pdf.PictureDetail.Normal)
+    val convertPictures = androidx.compose.runtime.mutableStateListOf<File>()
+    var pageFit by mutableStateOf(leaf.pdf.PageFit.A4)
+    /** (done, total) while a conversion is running, else null. */
+    var convertProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    var picturesDone by mutableStateOf<PicturesDone?>(null)
+        private set
+    var pdfFromPicturesDone by mutableStateOf<PdfMadeFromPictures?>(null)
+        private set
+    private val convertStop = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Opens the Convert page, starting with the file in the tab being shown (if any). */
+    fun openConvert() {
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = true
+        picturesDone = null; pdfFromPicturesDone = null
+        val f = active?.file
+        if (convertMode == 0 && f != null && convertSource?.file != f) setConvertSource(f)
+    }
+    fun closeConvert() { if (convertProgress == null) convertOpen = false }
+    fun chooseConvertMode(mode: Int) { if (convertProgress == null) { convertMode = mode; message = null; picturesDone = null; pdfFromPicturesDone = null } }
+    fun stopConvert() { convertStop.set(true) }
+
+    /** Chooses the PDF whose pages become pictures. */
+    fun setConvertSource(file: File, wait: Boolean = false) {
+        if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so its pages cannot be turned into pictures.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        background("Reading ${file.name}", wait, onError = {
+            message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot convert it.", true)
+        }) { convertSource = ConvertSource(file, tools.pageCount(file)); convertRange = ""; picturesDone = null; message = null }
+    }
+
+    /** The pages typed in the range box, or a plain-words problem. */
+    fun convertPages(): leaf.pdf.RangeResult? = convertSource?.let { leaf.pdf.parsePageRange(convertRange, it.pages) }
+
+    /** The folder the pictures go in: next to the original, named after it, never one that already exists. */
+    fun picturesFolder(): File? {
+        val s = convertSource ?: return null
+        val base = s.file.name.removeSuffix(".pdf").removeSuffix(".PDF") + " (pictures)"
+        var f = File(s.file.parentFile, base); var n = 2
+        while (f.exists()) f = File(s.file.parentFile, "$base $n").also { n++ }
+        return f
+    }
+    val convertUnsaved: Boolean get() = convertSource?.let { s -> tabs.any { it.doc.dirty && sameFile(it.file, s.file) } } == true
+
+    /** Saves the chosen pages as pictures in the background. */
+    fun pagesToPictures(wait: Boolean = false, folder: File? = picturesFolder()) {
+        val s = convertSource ?: return
+        val to = folder ?: return
+        val pages = (convertPages() as? leaf.pdf.RangeResult.Pages)?.pages?.takeIf { it.isNotEmpty() } ?: return
+        val format = pictureFormat; val detail = pictureDetail
+        convertStop.set(false); convertProgress = 0 to pages.size; picturesDone = null
+        background("Saving pages from ${s.file.name} as pictures", wait, onError = {
+            convertProgress = null
+            message = if (it is java.util.concurrent.CancellationException) Message("Stopped", "Nothing was saved and the original was not changed.", false)
+                      else Message("Could not make the pictures", it.message ?: "Unknown problem", true)
+        }) {
+            val r = tools.pdfToPictures(s.file, pages, format, detail, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() })
+            picturesDone = PicturesDone(r); convertProgress = null; message = null
+        }
+    }
+
+    /** Adds picture files to the list (ignoring other kinds with a plain message, and ones already in it). */
+    fun addPictures(files: List<File>) {
+        val ok = files.filter { it.isFile && it.extension.lowercase() in leaf.pdf.PICTURE_EXTENSIONS }
+        val bad = files.size - ok.size
+        convertPictures += ok.filter { f -> convertPictures.none { sameFile(it, f) } }
+        pdfFromPicturesDone = null
+        message = if (bad > 0) Message("Some files were left out", "$bad file${if (bad == 1) " was" else "s were"} not a picture Leaf can use. Leaf reads PNG, JPG, BMP, GIF and TIFF pictures.", false) else null
+    }
+    fun movePicture(from: Int, to: Int) { if (from in convertPictures.indices && to in convertPictures.indices) convertPictures.add(to, convertPictures.removeAt(from)) }
+    fun removePicture(index: Int) { if (index in convertPictures.indices) convertPictures.removeAt(index) }
+
+    /** The PDF made from the pictures: next to the first picture, named after it, never over a file that exists. */
+    fun picturesPdfTarget(): File? {
+        val first = convertPictures.firstOrNull() ?: return null
+        var f = File(first.parentFile, first.nameWithoutExtension + ".pdf"); var n = 2
+        while (f.exists()) f = File(first.parentFile, "${first.nameWithoutExtension} $n.pdf").also { n++ }
+        return f
+    }
+
+    /** Makes one PDF with a page per picture, in the background. */
+    fun picturesToPdf(wait: Boolean = false, target: File? = picturesPdfTarget()) {
+        val to = target ?: return
+        val list = convertPictures.toList().ifEmpty { return }
+        val fit = pageFit
+        convertStop.set(false); convertProgress = 0 to list.size; pdfFromPicturesDone = null
+        background("Making a PDF from ${list.size} picture${if (list.size == 1) "" else "s"}", wait, onError = {
+            convertProgress = null
+            message = if (it is java.util.concurrent.CancellationException) Message("Stopped", "Nothing was saved.", false)
+                      else Message("Could not make the PDF", it.message ?: "Unknown problem", true)
+        }) {
+            val n = tools.picturesToPdf(list, fit, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() })
+            pdfFromPicturesDone = PdfMadeFromPictures(to, n); convertProgress = null; message = null
+        }
+    }
+
+    /** Shows the working card without running a conversion (used by the screenshot check only). */
+    internal fun previewConvertProgress(done: Int, total: Int) { convertProgress = done to total }
+    internal fun previewPicturesDone(r: leaf.pdf.PicturesResult) { picturesDone = PicturesDone(r) }
+    internal fun previewPdfDone(f: File, pages: Int) { pdfFromPicturesDone = PdfMadeFromPictures(f, pages) }
+
     // ---- Scan to text / OCR (F062) ----
     class OcrSource(val file: File, val survey: leaf.pdf.OcrSurvey)
     /** What a scan to text did: the [result], and the new [file] (when one was written). [allSkipped] is true when every page already had text. */
@@ -438,7 +553,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Scan to text page, starting with the file in the tab being shown (if any). */
     fun openOcr() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = true; ocrDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; convertOpen = false; ocrOpen = true; ocrDone = null
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
         val f = active?.file
         if (f != null && ocrSource?.file != f) setOcrSource(f)
@@ -504,7 +619,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openOrganise(): Boolean {
         if (active == null) { organiseAfterOpen = true; return false }
         flushInk()
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = true
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = true
         return true
     }
     fun closeOrganise() { organiseOpen = false; organiseAfterOpen = false }
@@ -669,6 +784,12 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
         if (mergeOpen) { addMergeFiles(files); return }
+        if (convertOpen) {
+            if (convertMode == 1) addPictures(files)
+            else if (files.size > 1) message = Message("Drop one PDF at a time", "Convert works on one PDF at a time. Drop just the one you want.", false)
+            else files.firstOrNull()?.let { setConvertSource(it) }
+            return
+        }
         if (ocrOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Scan to text works on one PDF. Drop just the one you want to read.", false) else files.firstOrNull()?.let { setOcrSource(it) }; return }
         if (compressOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Compress works on one PDF. Drop just the one you want to shrink.", false) else files.firstOrNull()?.let { setCompressSource(it) }; return }
         if (splitOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Split works on one PDF. Drop just the one you want to split.", false) else files.firstOrNull()?.let { setSplitSource(it) }; return }
@@ -740,7 +861,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Sign panel for the shown file; with no file open, [signAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openSign(): Boolean {
         val t = active ?: run { signAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
         t.signOpen = true
         return true
@@ -808,7 +929,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the form panel for the shown file; with no file open, [formAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
         t.formOpen = true
         return true
@@ -905,7 +1026,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the notes panel for the shown file; with no file open, [notesAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; organiseOpen = false
         closeSearch(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
         return true
     }
