@@ -37,6 +37,23 @@ fun main(args: Array<String>) {
                 }
                 state.chooseTool(NoteTool.Highlight)
             }
+            // draw | shapes: a rectangle, a filled ellipse, an arrow and a pen stroke written through the real code path, then the tool chosen
+            if (mode == "draw" || mode == "shapes") {
+                val t = state.active!!
+                val P = { x: Float, y: Float -> leaf.pdf.PagePoint(x, y) }
+                fun settle() { Thread.sleep(150); while (state.busy != null || t.inkBuffer.isNotEmpty()) Thread.sleep(10); Thread.sleep(150) }
+                t.penWidth = 4f; t.shapeKind = leaf.pdf.ShapeKind.Rectangle
+                state.addShape(0, leaf.pdf.ShapeKind.Rectangle, P(0.15f, 0.55f), P(0.45f, 0.7f)); settle()
+                t.penColour = leaf.pdf.NoteColours.pens[4]; t.shapeKind = leaf.pdf.ShapeKind.Ellipse; t.fillShape = true
+                state.addShape(0, leaf.pdf.ShapeKind.Ellipse, P(0.55f, 0.55f), P(0.85f, 0.7f)); settle()
+                t.penColour = leaf.pdf.NoteColours.pens[0]; t.fillShape = false
+                state.addShape(0, leaf.pdf.ShapeKind.Arrow, P(0.15f, 0.82f), P(0.6f, 0.78f)); settle()
+                t.penColour = leaf.pdf.NoteColours.pens[2]; t.penWidth = 5f
+                state.addInkStroke(0, (0..40).map { i -> val x = 0.2f + i * 0.015f; P(x, 0.4f + 0.04f * kotlin.math.sin(i / 3f)) })
+                state.flushInk(); settle()
+                t.penColour = leaf.pdf.NoteColours.pens[3]; t.penWidth = 3f
+                state.chooseTool(if (mode == "shapes") NoteTool.Shapes else NoteTool.Draw)
+            }
             // comments: a highlight and two comments, the first one opened in its box; newcomment: an empty box for a new comment
             if (mode == "comments" || mode == "newcomment") {
                 state.doc!!.view.search(0, "the").matches.getOrNull(0)?.let { state.addMarkup(0, leaf.pdf.MarkupKind.Highlight, it.rects); while (state.busy != null) Thread.sleep(10) }

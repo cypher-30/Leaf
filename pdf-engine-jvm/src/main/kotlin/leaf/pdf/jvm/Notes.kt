@@ -7,6 +7,7 @@ import leaf.pdf.NoteKind
 import leaf.pdf.PagePoint
 import leaf.pdf.PageRect
 import leaf.pdf.ShapeKind
+import leaf.pdf.lightTint
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.common.PDRectangle
@@ -44,12 +45,6 @@ internal class PageFrame(page: PDPage) {
 }
 
 private fun rgb(colour: Int) = PDColor(floatArrayOf(((colour shr 16) and 255) / 255f, ((colour shr 8) and 255) / 255f, (colour and 255) / 255f), PDDeviceRGB.INSTANCE)
-
-/** A light version of [colour] (a quarter of it, the rest white) for the inside of a filled shape. */
-internal fun lightTint(colour: Int): Int {
-    fun mix(c: Int) = (c * 0.25f + 255 * 0.75f).toInt().coerceIn(0, 255)
-    return (mix((colour shr 16) and 255) shl 16) or (mix((colour shr 8) and 255) shl 8) or mix(colour and 255)
-}
 
 private fun border(width: Float) = PDBorderStyleDictionary().also { it.width = width }
 

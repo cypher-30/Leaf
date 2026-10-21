@@ -79,6 +79,16 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var noteList by mutableStateOf<List<leaf.pdf.NoteInfo>?>(null)
     var noteListError by mutableStateOf<String?>(null)
     var noteFilter by mutableStateOf(NoteFilter.All)
+    /** Line thickness of the pen and shapes, in points. */
+    var penWidth by mutableStateOf(3f)
+    var shapeKind by mutableStateOf(leaf.pdf.ShapeKind.Rectangle)
+    var fillShape by mutableStateOf(false)
+    /**
+     * Pen strokes drawn but not yet written into the file. They are written together as ONE undoable step when drawing stops for a
+     * moment, the tool changes, or anything else is about to change the document. Counts as unsaved work meanwhile.
+     */
+    val inkBuffer = androidx.compose.runtime.mutableStateListOf<InkStroke>()
+    val inkToken = java.util.concurrent.atomic.AtomicInteger()
     /** The note chosen in the list; it gets an outline on its page. */
     var selectedNote by mutableStateOf<String?>(null)
     /** The comment box that is open (new or existing), or null. */

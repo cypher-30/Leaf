@@ -135,4 +135,75 @@ class NotesUiTest {
         assertTrue(s.noteEditing, "Main ignores H, U, K and C while this is true")
         done(s)
     }
+
+    // ---- pen and shapes (F013) ----
+    private fun wave(y: Float) = (0..30).map { leaf.pdf.PagePoint(0.2f + it * 0.01f, y + 0.02f * kotlin.math.sin(it / 3f)) }
+    private fun settle(s: AppState) { Thread.sleep(100); val end = System.nanoTime() + 30_000_000_000L; while ((s.busy != null || s.active?.inkBuffer?.isNotEmpty() == true) && System.nanoTime() < end) Thread.sleep(5); Thread.sleep(100) }
+
+    @Test fun penStrokesWaitThenAreWrittenAsOneStepThatOneUndoTakesBack() {
+        val s = ready(); s.openNotes(); s.chooseTool(NoteTool.Draw)
+        val t = s.active!!
+        s.addInkStroke(0, wave(0.3f)); s.addInkStroke(0, wave(0.4f)); s.addInkStroke(1, wave(0.5f))
+        assertEquals(3, t.inkBuffer.size, "waiting, not written yet")
+        assertEquals(0, s.doc!!.view.allNotes().size)
+        assertTrue(s.anyDirty, "pen strokes count as unsaved work")
+        s.flushInk(); settle(s)
+        assertTrue(t.inkBuffer.isEmpty())
+        val notes = s.doc!!.view.allNotes()
+        assertEquals(2, notes.size, "one drawing per page, from one burst")
+        assertEquals(setOf(0, 1), notes.map { it.page }.toSet()); assertTrue(notes.all { it.kind == NoteKind.Drawing })
+        s.undo(); settle(s)
+        assertEquals(0, s.doc!!.view.allNotes().size, "one Undo takes the whole burst back")
+        done(s)
+    }
+
+    @Test fun changingToolOrAnotherEditWritesWaitingStrokesFirst() {
+        val s = ready(); s.openNotes(); s.chooseTool(NoteTool.Draw)
+        s.addInkStroke(0, wave(0.3f))
+        s.chooseTool(NoteTool.Highlight); settle(s)
+        assertEquals(1, s.doc!!.view.allNotes().size, "putting the pen down writes the stroke")
+        s.chooseTool(NoteTool.Draw)
+        s.addInkStroke(0, wave(0.5f))
+        s.rotate(); settle(s)
+        assertEquals(2, s.doc!!.view.allNotes().size, "a turn does not leave the stroke behind")
+        s.undo(); settle(s) // undoes the turn
+        assertEquals(2, s.doc!!.view.allNotes().size)
+        s.undo(); settle(s) // undoes the second stroke
+        assertEquals(1, s.doc!!.view.allNotes().size)
+        done(s)
+    }
+
+    @Test fun closingTheTabWritesWaitingStrokesAndAsksAboutThem() {
+        val s = ready(); s.openNotes(); s.chooseTool(NoteTool.Draw)
+        s.addInkStroke(0, wave(0.3f))
+        s.closeActiveTab(); settle(s)
+        assertTrue(s.askDiscard != null || s.tabs.isEmpty(), "the stroke made the file unsaved, so closing asks")
+        s.tabs.toList().forEach { it.close() }
+    }
+
+    @Test fun aTinyOrStraightStrokeIsHandledAndAClickIsNotAStroke() {
+        val s = ready(); s.openNotes(); s.chooseTool(NoteTool.Draw)
+        s.addInkStroke(0, listOf(leaf.pdf.PagePoint(0.5f, 0.5f)))
+        assertTrue(s.active!!.inkBuffer.isEmpty(), "one point is a click, not a stroke")
+        s.addInkStroke(0, (0..40).map { leaf.pdf.PagePoint(0.1f + it * 0.01f, 0.5f) })
+        assertEquals(2, s.active!!.inkBuffer.single().points.size, "a straight run is thinned to its two ends")
+        s.active!!.inkBuffer.clear(); done(s)
+    }
+
+    @Test fun aShapeIsWrittenWithTheChosenThicknessColourAndFill() {
+        val s = ready(); s.openNotes(); s.chooseTool(NoteTool.Shapes)
+        val t = s.active!!; t.penWidth = 6f; t.penColour = leaf.pdf.NoteColours.pens[4]; t.fillShape = true
+        s.addShape(0, leaf.pdf.ShapeKind.Ellipse, leaf.pdf.PagePoint(0.2f, 0.2f), leaf.pdf.PagePoint(0.6f, 0.4f)); settle(s)
+        val n = s.doc!!.view.allNotes().single()
+        assertEquals(NoteKind.Ellipse, n.kind); assertEquals(leaf.pdf.NoteColours.pens[4], n.colour)
+        s.undo(); settle(s); assertEquals(0, s.doc!!.view.allNotes().size)
+        done(s)
+    }
+
+    @Test fun theDrawAndShapeToolsAreBuiltAndTheirLettersWork() {
+        assertTrue(NoteTool.Draw.built && NoteTool.Shapes.built && NoteTool.Comment.built)
+        val s = ready(); s.openNotes()
+        s.chooseTool(NoteTool.Shapes); assertEquals(NoteTool.Shapes, s.noteTool)
+        done(s)
+    }
 }

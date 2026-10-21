@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.runtime.Composable
@@ -35,6 +37,8 @@ import leaf.pdf.Note
 import leaf.pdf.NoteColours
 import leaf.pdf.NoteInfo
 import leaf.pdf.NoteKind
+import leaf.pdf.ShapeKind
+import leaf.pdf.thicknessName
 import leaf.ui.components.*
 import leaf.ui.icons.LeafIcons
 import leaf.ui.theme.Leaf
@@ -47,8 +51,8 @@ enum class NoteTool(val label: String, val key: Char, val icon: ImageVector, val
     Underline("Underline", 'U', LeafIcons.FormatUnderlined, true, "Drag across words to underline them.", MarkupKind.Underline),
     Strike("Strike out", 'K', LeafIcons.Strikethrough, true, "Drag across words to cross them out.", MarkupKind.Strike),
     Comment("Comment", 'C', LeafIcons.ChatBubble, true, "Click the page where the comment belongs."),
-    Draw("Draw", 'D', LeafIcons.Draw, false, "Drag on the page to draw."),
-    Shapes("Shapes", 'S', LeafIcons.Shapes, false, "Drag on the page to draw a shape."),
+    Draw("Draw", 'D', LeafIcons.Draw, true, "Drag on the page to draw. Strokes are saved when you pause."),
+    Shapes("Shapes", 'S', LeafIcons.Shapes, true, "Drag on the page to draw a shape."),
     TextBox("Text box", 'X', LeafIcons.TextBox, false, "Click the page and type."),
     Stamp("Stamp", 'T', LeafIcons.Stamp, false, "Click the page to place a stamp."),
 }
@@ -67,6 +71,9 @@ enum class NoteFilter(val label: String) {
 
 /** The comment box on a page: a new one at [at] (page fractions), or the existing [note]. */
 class CommentEdit(val page: Int, val at: leaf.pdf.PagePoint?, val note: NoteInfo?)
+
+/** One pen stroke not yet written into the file (see [DocTab.inkBuffer]). */
+class InkStroke(val page: Int, val colour: Int, val widthPt: Float, val points: List<leaf.pdf.PagePoint>)
 
 /** A note that has been asked for but is not in the rewritten file yet. [forRevision] is the document version that will contain it. */
 class PendingNote(val note: Note, val forRevision: Int)
@@ -90,7 +97,7 @@ private fun ToolTile(tool: NoteTool, selected: Boolean, onClick: () -> Unit, mod
     val shape = RoundedCornerShape(LeafRadius.md.dp)
     val fg = if (on) c.text else c.textDisabled
     Box(
-        modifier.height(62.dp).clip(shape)
+        modifier.height(54.dp).clip(shape)
             .background(if (selected) c.accentSoft else Color.Transparent)
             .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else if (on) c.borderInput else c.border, shape)
             .clickable(enabled = on, role = Role.RadioButton, onClick = onClick)
@@ -133,13 +140,16 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
             tab.noteListError = "Leaf could not read the notes in this PDF."
         }
     }
-    Column(modifier.width(340.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
+    BoxWithConstraints(modifier.width(340.dp).fillMaxHeight()) {
+    // The tools and colours scroll when the window is short, so the list of notes always keeps some room.
+    val controlsMax = maxHeight * 0.74f
+    Column(Modifier.fillMaxSize().background(c.surface).border(1.dp, c.border)) {
         Row(Modifier.fillMaxWidth().padding(start = LeafSpace.s5.dp, end = LeafSpace.s3.dp, top = LeafSpace.s4.dp, bottom = LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             Icon(LeafIcons.Highlighter, null, Modifier.size(22.dp), tint = c.accent)
             Txt("Add notes", Leaf.type.heading, modifier = Modifier.weight(1f))
             LeafIconButton(LeafIcons.Close, "Close notes", { state.closeNotes() })
         }
-        Column(Modifier.fillMaxWidth().border(1.dp, c.border).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = controlsMax).border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             NoteTool.entries.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
                     row.forEach { t -> ToolTile(t, tab.noteTool == t, { state.chooseTool(t) }, Modifier.weight(1f)) }
@@ -147,6 +157,17 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
                 }
             }
             val tool = tab.noteTool
+            if (tool == NoteTool.Shapes) {
+                Txt("Shape", Leaf.type.label)
+                Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                    ShapeChoices.forEach { (kind, icon, name) -> ShapeTile(name, icon, tab.shapeKind == kind, { tab.shapeKind = kind }, Modifier.weight(1f)) }
+                }
+                if (tab.shapeKind == ShapeKind.Rectangle || tab.shapeKind == ShapeKind.Ellipse) {
+                    LeafCheckbox(tab.fillShape, { tab.fillShape = it }, "Fill the shape")
+                    Txt("Light colour inside the outline.", Leaf.type.caption, c.textMuted)
+                }
+            }
+            if (tool == NoteTool.Draw || tool == NoteTool.Shapes) ThicknessControl(tab)
             if (tool != null && tool.built) {
                 val markers = tool == NoteTool.Highlight
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
@@ -159,6 +180,7 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
                 tool?.takeIf { it.built }?.let { it.hint + " Press Esc to stop." } ?: "Pick a tool, then mark the page. Dimmed tools are not in Leaf yet.",
                 Leaf.type.caption, c.textMuted,
             )
+            if (tool == NoteTool.Shapes) Txt("Hold Shift for a straight line or a perfect square or circle.", Leaf.type.caption, c.textMuted)
         }
         val list = tab.noteList
         Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -186,6 +208,47 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+    }
+    }
+}
+
+private val ShapeChoices = listOf(
+    Triple(ShapeKind.Line, LeafIcons.LineShape, "Line"), Triple(ShapeKind.Arrow, LeafIcons.ArrowShape, "Arrow"),
+    Triple(ShapeKind.Rectangle, LeafIcons.RectangleShape, "Rectangle"), Triple(ShapeKind.Ellipse, LeafIcons.EllipseShape, "Ellipse"),
+)
+
+@Composable
+private fun ShapeTile(name: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    Column(
+        modifier.height(56.dp).clip(shape).background(if (selected) c.accentSoft else Color.Transparent)
+            .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.borderInput, shape)
+            .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = c.text)
+        Txt(name, Leaf.type.caption)
+    }
+}
+
+/** The thickness slider with a live line beside it (design screen 39). */
+@Composable
+private fun ThicknessControl(tab: DocTab) {
+    val c = Leaf.colors
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Txt("Line thickness", Leaf.type.label, modifier = Modifier.weight(1f))
+            Txt("${thicknessName(tab.penWidth)} \u00B7 ${tab.penWidth.toInt()} pt", Leaf.type.caption, c.textMuted)
+        }
+        LeafSlider(tab.penWidth, { tab.penWidth = it }, 1f..10f, "Line thickness")
+        Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(tab.penWidth.dp).clip(RoundedCornerShape(50)).background(noteColor(tab.penColour)))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Txt("Thin", Leaf.type.caption, c.textMuted, Modifier.weight(1f))
+            Txt("Thick", Leaf.type.caption, c.textMuted)
         }
     }
 }

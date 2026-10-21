@@ -66,7 +66,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     val doc: PdfDocument? get() = active?.doc
     /** Mirrors doc.revision; reading it in composables makes them refresh after an edit, undo or redo. */
     val revision: Int get() = active?.revision ?: 0
-    val anyDirty: Boolean get() = tabs.any { it.doc.dirty }
+    val anyDirty: Boolean get() = tabs.any { it.doc.dirty || it.inkBuffer.isNotEmpty() }
     private val saved = settings?.load() ?: LeafSettings()
     private var themeState by mutableStateOf(saved.theme)
     private var reduceState by mutableStateOf(saved.reduceMotion)
@@ -197,13 +197,14 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Shows [tab]; the tab it replaces on screen lets go of its page pictures (they are drawn again when you come back). */
     fun show(tab: DocTab) {
         if (activeId == tab.id) return
+        flushInk()
         organiseOpen = false
         active?.releaseMemory()
         activeId = tab.id
     }
 
     /** Shows the Home screen. Every tab stays open. */
-    fun showHome() { organiseOpen = false; active?.releaseMemory(); activeId = null }
+    fun showHome() { flushInk(); organiseOpen = false; active?.releaseMemory(); activeId = null }
 
     /** Next or previous tab, wrapping around; with the Home screen showing, the first or last tab. */
     fun cycleTab(step: Int) {
@@ -214,6 +215,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Closes a tab. Unsaved changes in it ask first. Refused while Leaf is busy (the background work may be using that file). */
     fun closeTab(tab: DocTab) {
+        if (tab.inkBuffer.isNotEmpty()) { flushInk(tab) { closeTab(tab) }; return } // unwritten pen strokes are written first
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Close the tab in a moment.", false); return }
         val go = {
             val i = tabs.indexOf(tab)
@@ -373,6 +375,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Organise page for the shown file; with no file open, [organiseAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openOrganise(): Boolean {
         if (active == null) { organiseAfterOpen = true; return false }
+        flushInk()
         settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = true
         return true
     }
@@ -458,7 +461,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     val searchNote: String? get() = active?.searchNote
     val searchFocusTick: Int get() = active?.searchFocusTick ?: 0
 
-    fun openSearch() { val t = active ?: return; t.notesOpen = false; t.noteTool = null; t.searchOpen = true; t.searchFocusTick++ }
+    fun openSearch() { val t = active ?: return; if (t.notesOpen) closeNotes(); t.searchOpen = true; t.searchFocusTick++ }
     fun closeSearch() { val t = active ?: return; t.searchOpen = false; t.searchToken.incrementAndGet(); t.searching = false }
 
     /** Typing: waits a quarter of a second after the last key so every letter does not start a new scan of the document. */
@@ -584,8 +587,10 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     fun thumbnailFor(entry: RecentFiles.Entry): File? = recent?.thumbnailFile(File(entry.path))?.takeIf { it.isFile }
 
-    private fun guarded(what: String, label: String, soft: Boolean = false, f: (DocTab) -> Unit) {
-        val t = active ?: return
+    private fun guarded(what: String, label: String, soft: Boolean = false, tab: DocTab? = null, f: (DocTab) -> Unit) {
+        val t = tab ?: active ?: return
+        // Pen strokes still waiting are written first, so this edit (a turn, an Undo, a Save) sees them and does not leave them behind.
+        if (t.inkBuffer.isNotEmpty()) { flushInk(t) { guarded(what, label, soft, t, f) }; return }
         val d = t.doc
         background(label, onError = { t.pendingNotes.clear(); t.softFrom = -1; message = Message("Could not $what", it.message ?: "Unknown problem", true) }) {
             val before = d.revision
@@ -613,11 +618,12 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         closeSearch(); t.notesOpen = true
         return true
     }
-    fun closeNotes() { val t = active; if (t != null) { t.notesOpen = false; t.noteTool = null }; notesAfterOpen = false }
+    fun closeNotes() { flushInk(); val t = active; if (t != null) { t.notesOpen = false; t.noteTool = null }; notesAfterOpen = false }
     /** Choosing the tool that is already chosen puts it down again. Tools that are not built are ignored. */
     fun chooseTool(tool: NoteTool?) {
         val t = active ?: return
         if (tool != null && !tool.built) return
+        flushInk(t)
         t.noteTool = if (tool == t.noteTool) null else tool
     }
 
@@ -647,6 +653,48 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     }
 
     fun dropPending(p: PendingNote) { active?.pendingNotes?.remove(p) }
+
+    // ---- Pen and shapes (F013) ----
+    /** How long the pen can rest before the strokes drawn so far are written into the file. */
+    private val INK_PAUSE_MS = 1500L
+
+    /** One finished pen stroke. It shows at once and is written with the others drawn in the same burst (one Undo takes them all back). */
+    fun addInkStroke(page: Int, points: List<leaf.pdf.PagePoint>) {
+        val t = active ?: return
+        val size = t.doc.view.pageSize(page)
+        val thin = leaf.pdf.simplifyStroke(points, size.widthPt, size.heightPt)
+        if (thin.size < 2) return
+        t.inkBuffer.add(InkStroke(page, t.penColour, t.penWidth, thin))
+        val token = t.inkToken.incrementAndGet()
+        Thread { Thread.sleep(INK_PAUSE_MS); if (t.inkToken.get() == token) javax.swing.SwingUtilities.invokeLater { flushInk(t) } }.apply { isDaemon = true; name = "leaf-ink-wait" }.start()
+    }
+
+    /**
+     * Writes the waiting pen strokes (if any) as one step, then runs [then]. Waits for other work to finish first. The strokes move to
+     * [DocTab.pendingNotes] so they stay on screen until the page shows them from the file.
+     */
+    fun flushInk(tab: DocTab? = active, then: () -> Unit = {}) {
+        val t = tab
+        if (t == null || t.inkBuffer.isEmpty()) { then(); return }
+        runWhenIdle {
+            val strokes = t.inkBuffer.toList(); t.inkBuffer.clear()
+            if (strokes.isEmpty() || t !in tabs) { then(); return@runWhenIdle }
+            val notes = strokes.groupBy { Triple(it.page, it.colour, it.widthPt) }.map { (k, v) -> leaf.pdf.Note.Ink(k.first, k.second, v.map { it.points }, k.third) }
+            notes.forEach { t.pendingNotes.add(PendingNote(it, t.doc.revision + 1)) }
+            guarded("add the drawing", "Adding the drawing", soft = true, tab = t) { it.doc.addNotes(notes) }
+            runWhenIdle(then) // Leaf is busy writing now, so this waits for that to end
+        }
+    }
+
+    /** A line, arrow, rectangle or ellipse from [from] to [to] (page fractions), in the chosen colour and thickness. */
+    fun addShape(page: Int, kind: leaf.pdf.ShapeKind, from: leaf.pdf.PagePoint, to: leaf.pdf.PagePoint) {
+        val t = active ?: return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        val filled = t.fillShape && (kind == leaf.pdf.ShapeKind.Rectangle || kind == leaf.pdf.ShapeKind.Ellipse)
+        val note = leaf.pdf.Note.Shape(page, t.penColour, kind, from, to, t.penWidth, filled)
+        t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
+        guarded("add the shape", "Adding the shape", soft = true) { it.doc.addNotes(listOf(note)) }
+    }
 
     // ---- Comments (F012) ----
     val noteEditing: Boolean get() = active?.commentEdit != null

@@ -25,6 +25,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.Icon
 import androidx.compose.runtime.Composable
@@ -174,6 +187,61 @@ fun LeafTextArea(
             modifier = if (focusRequester != null) Modifier.fillMaxWidth().focusRequester(focusRequester) else Modifier.fillMaxWidth(),
         )
         if (value.isEmpty()) Txt(placeholder, Leaf.type.body, c.textMuted)
+    }
+}
+
+/**
+ * A slider for one number between [range].start and [range].endInclusive. Click or drag anywhere on the bar; with the keyboard, Left and
+ * Right move it by [step]. [label] is what a screen reader says. The value is rounded to [step].
+ */
+@Composable
+fun LeafSlider(
+    value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, label: String,
+    modifier: Modifier = Modifier, step: Float = 1f, enabled: Boolean = true,
+) {
+    val c = Leaf.colors
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val span = range.endInclusive - range.start
+    val fraction = ((value - range.start) / span).coerceIn(0f, 1f)
+    fun snap(f: Float) = (Math.round((range.start + f.coerceIn(0f, 1f) * span) / step) * step).coerceIn(range.start, range.endInclusive)
+    var widthPx by remember { mutableStateOf(1) }
+    Box(
+        modifier.fillMaxWidth().height(28.dp).focusRing(focused && enabled, c.accent, LeafRadius.md)
+            .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
+            .focusable(enabled, src)
+            .onKeyEvent { e ->
+                if (!enabled || e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false else when (e.key) {
+                    androidx.compose.ui.input.key.Key.DirectionLeft -> { onChange((value - step).coerceAtLeast(range.start)); true }
+                    androidx.compose.ui.input.key.Key.DirectionRight -> { onChange((value + step).coerceAtMost(range.endInclusive)); true }
+                    else -> false
+                }
+            }
+            .pointerInput(enabled, range, step) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    onChange(snap(down.position.x / size.width))
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val p = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!p.pressed) break
+                        onChange(snap(p.position.x / size.width)); p.consume()
+                    }
+                }
+            }
+            .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(value, range) },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val thumb = 18.dp
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.border))
+        Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (enabled) c.accent else c.textDisabled))
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val travel = with(density) { (widthPx - thumb.toPx()).coerceAtLeast(0f) }
+        Box(
+            Modifier.offset { androidx.compose.ui.unit.IntOffset((travel * fraction).toInt(), 0) }.size(thumb).clip(CircleShape)
+                .background(c.surface).border(2.dp, if (enabled) c.accent else c.textDisabled, CircleShape),
+        )
     }
 }
 

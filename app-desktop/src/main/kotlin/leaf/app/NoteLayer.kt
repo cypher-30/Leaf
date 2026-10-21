@@ -55,6 +55,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import leaf.pdf.constrainShape
+import leaf.pdf.ShapeKind
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,6 +86,91 @@ private fun DrawScope.drawMarkup(kind: MarkupKind, rects: List<PageRect>, rgb: I
     }
 }
 
+/** Freehand strokes as rounded lines, [widthPx] thick. */
+private fun DrawScope.drawInk(strokes: List<List<PagePoint>>, rgb: Int, widthPx: Float) {
+    val color = noteColor(rgb)
+    for (s in strokes) {
+        if (s.size < 2) continue
+        val path = Path()
+        path.moveTo(s[0].x * size.width, s[0].y * size.height)
+        for (i in 1 until s.size) path.lineTo(s[i].x * size.width, s[i].y * size.height)
+        drawPath(path, color, style = Stroke(widthPx, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** A line, arrow, rectangle or ellipse from [a] to [b], as it will look in the file. */
+private fun DrawScope.drawShape(kind: ShapeKind, a: PagePoint, b: PagePoint, rgb: Int, widthPx: Float, filled: Boolean) {
+    val color = noteColor(rgb)
+    val x1 = a.x * size.width; val y1 = a.y * size.height; val x2 = b.x * size.width; val y2 = b.y * size.height
+    val topLeft = Offset(minOf(x1, x2), minOf(y1, y2)); val box = Size(kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+    when (kind) {
+        ShapeKind.Line -> drawLine(color, Offset(x1, y1), Offset(x2, y2), widthPx, StrokeCap.Round)
+        ShapeKind.Arrow -> {
+            drawLine(color, Offset(x1, y1), Offset(x2, y2), widthPx, StrokeCap.Round)
+            val angle = kotlin.math.atan2(y2 - y1, x2 - x1)
+            val head = maxOf(widthPx * 5f, 10f)
+            for (turn in listOf(0.45f, -0.45f)) drawLine(color, Offset(x2, y2), Offset(x2 - head * kotlin.math.cos(angle + turn), y2 - head * kotlin.math.sin(angle + turn)), widthPx, StrokeCap.Round)
+        }
+        ShapeKind.Rectangle -> {
+            if (filled) drawRect(noteColor(leaf.pdf.lightTint(rgb)), topLeft, box)
+            drawRect(color, topLeft, box, style = Stroke(widthPx))
+        }
+        ShapeKind.Ellipse -> {
+            if (filled) drawOval(noteColor(leaf.pdf.lightTint(rgb)), topLeft, box)
+            drawOval(color, topLeft, box, style = Stroke(widthPx))
+        }
+    }
+}
+
+/** Drag with the pen or a shape tool. Pen strokes go to the waiting pile (see AppState.addInkStroke); a shape is written when you let go. */
+@Composable
+private fun DrawLayer(state: AppState, tab: DocTab, index: Int, tool: NoteTool) {
+    val page = state.doc!!.view.pageSize(index)
+    var live by remember { mutableStateOf<List<PagePoint>>(emptyList()) }
+    var shape by remember { mutableStateOf<Pair<PagePoint, PagePoint>?>(null) }
+    Box(
+        Modifier.fillMaxSize().pointerHoverIcon(PointerIcon.Crosshair).pointerInput(index, tool) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val w = size.width.toFloat(); val h = size.height.toFloat()
+                fun at(o: Offset) = PagePoint((o.x / w).coerceIn(0f, 1f), (o.y / h).coerceIn(0f, 1f))
+                val start = at(down.position)
+                if (tool == NoteTool.Draw) {
+                    val pts = ArrayList<PagePoint>(); pts += start; live = pts.toList()
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val p = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!p.pressed) break
+                        pts += at(p.position); live = pts.toList(); p.consume()
+                    }
+                    live = emptyList()
+                    state.addInkStroke(index, pts)
+                } else {
+                    val kind = tab.shapeKind
+                    var end = start
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val p = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!p.pressed) break
+                        end = at(p.position)
+                        if (ev.keyboardModifiers.isShiftPressed) end = constrainShape(kind, start, end, page.widthPt, page.heightPt)
+                        shape = start to end; p.consume()
+                    }
+                    shape = null
+                    // A click with no drag is not a shape.
+                    if (kotlin.math.hypot((end.x - start.x) * page.widthPt, (end.y - start.y) * page.heightPt) >= 3f) state.addShape(index, kind, start, end)
+                }
+            }
+        },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val widthPx = tab.penWidth * size.width / page.widthPt
+            if (live.size > 1) drawInk(listOf(live), tab.penColour, widthPx)
+            shape?.let { (a, b) -> drawShape(tab.shapeKind, a, b, tab.penColour, widthPx, tab.fillShape) }
+        }
+    }
+}
+
 /**
  * Everything the note tools put over one page: notes that are being written into the file (so they do not vanish for a moment),
  * and, with a text tool chosen, dragging across words to select them. [fresh] says the page picture already shows the latest
@@ -96,7 +187,8 @@ fun NoteLayer(state: AppState, index: Int, fresh: Boolean) {
     val mine = tab.pendingNotes.filter { it.note.page == index }
     for (p in mine) LaunchedEffect(p, fresh, revision) { if (revision >= p.forRevision && fresh) state.dropPending(p) }
     val showPending = mine.filter { revision < it.forRevision || !fresh }
-    if (showPending.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
+    val buffered = tab.inkBuffer.filter { it.page == index }
+    if (showPending.isNotEmpty() || buffered.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
         val pageW = state.doc!!.view.pageSize(index).widthPt
         for (p in showPending) {
             (p.note as? Note.Markup)?.let { drawMarkup(it.kind, it.lines, it.colour) }
@@ -104,10 +196,14 @@ fun NoteLayer(state: AppState, index: Int, fresh: Boolean) {
                 val side = size.width * leaf.pdf.NoteLayout.COMMENT_ICON_PT / pageW
                 drawRoundRect(noteColor(n.colour), Offset(n.at.x * size.width, n.at.y * size.height), Size(side, side), CornerRadius(side / 5))
             }
+            (p.note as? Note.Ink)?.let { drawInk(it.strokes, it.colour, it.widthPt * size.width / pageW) }
+            (p.note as? Note.Shape)?.let { drawShape(it.kind, it.from, it.to, it.colour, it.widthPt * size.width / pageW, it.filled) }
         }
+        for (s in buffered) drawInk(listOf(s.points), s.colour, s.widthPt * size.width / pageW)
     }
 
     if (markup != null) TextSelectLayer(state, tab, index, markup)
+    if (tool != null && (tool == NoteTool.Draw || tool == NoteTool.Shapes)) DrawLayer(state, tab, index, tool)
     if (tab.notesOpen) {
         if (tool == NoteTool.Comment) CommentPlacer(state, index)
         NoteMarks(state, tab, index)
