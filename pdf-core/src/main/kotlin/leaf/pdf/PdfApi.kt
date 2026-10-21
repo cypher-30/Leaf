@@ -22,6 +22,46 @@ class TextMatch(val snippet: String, val matchStart: Int, val matchEnd: Int, val
 /** Result of searching one page. [hasText] is false when the page has no text at all (for example a scanned image). */
 class PageSearch(val hasText: Boolean, val matches: List<TextMatch>)
 
+/** A point on a page as fractions (0..1) of the page as displayed, origin top-left. */
+class PagePoint(val x: Float, val y: Float)
+
+enum class MarkupKind { Highlight, Underline, Strike }
+enum class ShapeKind { Line, Arrow, Rectangle, Ellipse }
+
+/**
+ * Colours of the notes Leaf writes into PDFs (0xRRGGBB). They are document content, not interface theme, so they live here and
+ * not in the design tokens (decision 2026-10-21). Values are from the Claude Design "Add notes" screens 04 and 39.
+ */
+object NoteColours {
+    val markers = listOf(0xF5E27A, 0x9AD3A0, 0x9CC8F0, 0xF0B7C8)
+    val pens = listOf(0x2B2A26, 0x5F5B52, 0x2F7A4A, 0x1F5C99, 0xB4372B, 0x7A4FA0)
+}
+
+/** A note to add to a page. Everything is in page fractions (see [PagePoint]); [colour] is 0xRRGGBB; sizes are in points. */
+sealed class Note(val page: Int, val colour: Int) {
+    /** Highlight, underline or strikethrough over [lines] (one box per line of text). */
+    class Markup(page: Int, colour: Int, val kind: MarkupKind, val lines: List<PageRect>) : Note(page, colour)
+    /** A pop-up comment pinned at [at]. */
+    class Comment(page: Int, colour: Int, val at: PagePoint, val text: String) : Note(page, colour)
+    /** Freehand strokes, each a list of points. */
+    class Ink(page: Int, colour: Int, val strokes: List<List<PagePoint>>, val widthPt: Float) : Note(page, colour)
+    /** A line, arrow, rectangle or ellipse dragged from [from] to [to]. [filled] adds a light version of the colour inside. */
+    class Shape(page: Int, colour: Int, val kind: ShapeKind, val from: PagePoint, val to: PagePoint, val widthPt: Float, val filled: Boolean) : Note(page, colour)
+    /** Typed text in a box. */
+    class TextBox(page: Int, colour: Int, val rect: PageRect, val text: String, val sizePt: Float) : Note(page, colour)
+}
+
+enum class NoteKind { Highlight, Underline, Strike, Comment, Drawing, Line, Arrow, Rectangle, Ellipse, Text, Other }
+
+/**
+ * A note found in a PDF (made by Leaf or by another program). [id] stays valid for one document version and is what delete and edit take.
+ * [text] is the comment, or for a highlight/underline/strikethrough the words it covers. [bounds] is where to jump to.
+ */
+class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: Int, val text: String, val bounds: PageRect)
+
+/** The characters of one page: [codes] are code points, [boxes] one box per character as page fractions (white space may have an empty box). */
+class PageChars(val codes: IntArray, val boxes: List<PageRect>)
+
 /** Read side of a document. Implementations own native resources and must be closed. */
 interface PdfView : AutoCloseable {
     val pageCount: Int
@@ -34,6 +74,10 @@ interface PdfView : AutoCloseable {
     fun links(index: Int): List<PageLink>
     /** Finds [query] on page [index] (case and line breaks do not matter). Blocks; call off the UI thread. */
     fun search(index: Int, query: String): PageSearch
+    /** Every character of page [index] with its box, for selecting text. Empty when the page has no text. Blocks; call off the UI thread. */
+    fun chars(index: Int): PageChars
+    /** Notes (not links, form fields or pop-ups) on page [index]. Blocks; call off the UI thread. */
+    fun notes(index: Int): List<NoteInfo>
 }
 
 /**
@@ -58,6 +102,12 @@ interface PdfDocument : AutoCloseable {
     fun extractPages(pages: List<Int>, target: java.io.File)
     /** Adds [pages] (zero-based) of another PDF so they start at page index [at] (the count puts them last). One undoable step. */
     fun insertPagesFrom(source: java.io.File, pages: List<Int>, at: Int)
+    /** Adds [notes] in one undoable step. */
+    fun addNotes(notes: List<Note>)
+    /** Removes the note [id] (from [PdfView.notes]) in one undoable step. */
+    fun deleteNote(id: String)
+    /** Changes the comment or text of note [id] in one undoable step. */
+    fun updateNoteText(id: String, text: String)
     fun undo()
     fun redo()
     fun save()

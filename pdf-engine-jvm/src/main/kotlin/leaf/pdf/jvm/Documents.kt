@@ -210,6 +210,15 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         }
     }
 
+    override fun addNotes(notes: List<leaf.pdf.Note>) = edit { d ->
+        require(notes.isNotEmpty()) { "No notes to add." }
+        notes.forEach { NoteWriter.add(d, it) }
+    }
+
+    override fun deleteNote(id: String) = edit { d -> NoteWriter.delete(d, id) }
+
+    override fun updateNoteText(id: String, text: String) = edit { d -> NoteWriter.setText(d, id, text) }
+
     override fun undo() {
         val (prev, cur) = synchronized(lock) { (undoStack.lastOrNull() ?: return) to current }
         val newView = PdfiumView(prev.file)

@@ -152,6 +152,42 @@ internal class PdfiumView(private val file: File) : PdfView {
         return PageSearch(true, matches)
     }
 
+    override fun chars(index: Int): leaf.pdf.PageChars {
+        val chars = onPdfium {
+            recycleIfNeeded()
+            val p = PdfiumNative.loadPage(doc, index)
+            try { PdfiumNative.chars(p) } finally { PdfiumNative.closePage(p) }
+        }
+        val g = geometry[index]
+        val boxes = List(chars.count) { i ->
+            val l = normaliseLink(chars.boxes[i * 4], chars.boxes[i * 4 + 1], chars.boxes[i * 4 + 2], chars.boxes[i * 4 + 3], g.x0, g.y0, g.w, g.h, g.rotation, null, null)
+            PageRect(l.left, l.top, l.right, l.bottom)
+        }
+        return leaf.pdf.PageChars(chars.codes.copyOf(chars.count), boxes)
+    }
+
+    override fun notes(index: Int): List<leaf.pdf.NoteInfo> {
+        val raw = Loader.loadPDF(file).use { d -> NoteReader.read(d.getPage(index), index) }
+        if (raw.none { it.quads.isNotEmpty() }) return raw.map { it.info }
+        // Highlights, underlines and strikethroughs are listed by the words they cover: the characters whose middle lies inside a quad.
+        val c = onPdfium {
+            recycleIfNeeded()
+            val p = PdfiumNative.loadPage(doc, index)
+            try { PdfiumNative.chars(p) } finally { PdfiumNative.closePage(p) }
+        }
+        return raw.map { r ->
+            if (r.quads.isEmpty() || r.info.text.isNotBlank()) r.info
+            else {
+                val sb = StringBuilder()
+                for (i in 0 until c.count) {
+                    val mx = (c.boxes[i * 4] + c.boxes[i * 4 + 2]) / 2; val my = (c.boxes[i * 4 + 1] + c.boxes[i * 4 + 3]) / 2
+                    if (r.quads.any { mx >= it[0] && mx <= it[2] && my >= it[1] && my <= it[3] }) sb.appendCodePoint(c.codes[i].coerceAtLeast(32))
+                }
+                leaf.pdf.NoteInfo(r.info.id, r.info.page, r.info.kind, r.info.colour, sb.toString().replace(Regex("\\s+"), " ").trim(), r.info.bounds)
+            }
+        }
+    }
+
     override fun links(index: Int): List<PageLink> {
         val raw = onPdfium {
             recycleIfNeeded()
