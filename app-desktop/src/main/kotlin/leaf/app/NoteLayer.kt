@@ -429,7 +429,7 @@ private fun TextSelectLayer(state: AppState, tab: DocTab, index: Int, kind: Mark
         if (ch != null && anchor >= 0 && head >= 0) {
             val rects = remember(ch, anchor, head) { selectionRects(ch, anchor, head) }
             Canvas(Modifier.fillMaxSize()) {
-                for (r in rects) drawRect(c.selection, Offset(r.left * size.width, r.top * size.height), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height))
+                for (r in rects) drawRect(c.selection.copy(alpha = 0.4f), Offset(r.left * size.width, r.top * size.height), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height))
             }
         }
     }
