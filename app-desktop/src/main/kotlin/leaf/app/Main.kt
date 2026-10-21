@@ -153,6 +153,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.settingsOpen) { state.settingsOpen = false; true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.mergeOpen && !state.paletteOpen) { state.closeMerge(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.splitOpen && !state.paletteOpen) { state.closeSplit(); true }
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.compressOpen && !state.paletteOpen) { state.closeCompress(); true }
             else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && (e.key == Key.Escape || e.key == Key.Delete || (e.isCtrlPressed && e.key == Key.A))) {
                 when (e.key) { Key.Escape -> state.closeOrganise(); Key.Delete -> state.deleteSelection(); else -> state.selectAllPages() }; true
             }
@@ -246,6 +247,13 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                     state,
                     onChooseFile = { pickFile(window, "Choose the PDF to split", false)?.let { state.setSplitSource(it) } },
                     onSplit = { state.split() },
+                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                )
+                if (state.compressOpen) CompressScreen(
+                    state,
+                    onChooseFile = { pickFile(window, "Choose the PDF to make smaller", false)?.let { state.setCompressSource(it) } },
+                    onCompress = { state.compress() },
+                    onOpenResult = { f -> state.closeCompress(); state.open(f) },
                     onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
                 )
                 if (state.settingsOpen) SettingsScreen(state, onShowFolder = { state.dataFolder?.let { f -> runCatching { f.mkdirs(); java.awt.Desktop.getDesktop().open(f) } } })

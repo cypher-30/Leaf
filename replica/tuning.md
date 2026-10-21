@@ -14,7 +14,7 @@ Method: engine numbers from `:app-desktop:bench -Ppdf=<file>` (one process, 1000
 | Under 600 MB with 300 pages | text300 in the app: **282 MB** working set, 364 MB private | **Pass** |
 | Under 1.2 GB with the 1 GB scan | 409 MB scan in the app: **about 295 MB** working set, 370 MB private (idle at first page). Engine process after rendering 60 scan pages: 291 MB working set, 129 MB private | **Pass at 409 MB; the 1 GB file itself is not tested.** Memory no longer follows the file size |
 | Merge 2x100 pages under 5 s | Feature not built | Not measurable |
-| Compress a 50 MB scan under 30 s | Feature not built | Not measurable |
+| Compress a 50 MB scan under 30 s | 12.1 s for a generated 152 MB, 25-page, 300 dpi noisy scan (Balanced; 9.5 MB result; JVM test run, not the exe) | Pass, by a wide margin; synthetic noise, so the 94% saving is flattering |
 | OCR under 6 s/page at 300 dpi | Not built in the app (spike: 4.8 s typical, 7.6 s dense page) | Not measurable in the app |
 | Edit one word under 1 s | Feature not built | Not measurable |
 

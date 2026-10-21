@@ -242,7 +242,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     private var nextMergeId = 1
     private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools
 
-    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; organiseOpen = false }
+    fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; organiseOpen = false }
     fun closeMerge() { mergeOpen = false }
 
     /** Adds PDFs to the end of the list. Their page counts are read in the background; files that cannot be read are skipped with a plain message. */
@@ -317,7 +317,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     /** Opens the Split page, starting with the file in the tab being shown (if any). */
     fun openSplit() {
-        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = true; splitDone = null
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; compressOpen = false; splitOpen = true; splitDone = null
         val f = active?.file
         if (f != null && splitSource?.file != f) setSplitSource(f)
     }
@@ -367,6 +367,56 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         }
     }
 
+    // ---- Compress (F059) ----
+    class CompressSource(val file: File, val survey: leaf.pdf.CompressSurvey)
+    /** What a compression did: the [result], the [preset] used, and the new [file] (when one was written). */
+    class CompressDone(val result: leaf.pdf.CompressResult, val preset: leaf.pdf.CompressPreset, val file: File)
+    var compressOpen by mutableStateOf(false)
+    var compressSource by mutableStateOf<CompressSource?>(null)
+        private set
+    var compressPreset by mutableStateOf(leaf.pdf.CompressPreset.Balanced)
+    var compressDone by mutableStateOf<CompressDone?>(null)
+        private set
+
+    /** Opens the Compress page, starting with the file in the tab being shown (if any). */
+    fun openCompress() {
+        settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = true; compressDone = null
+        val f = active?.file
+        if (f != null && compressSource?.file != f) setCompressSource(f)
+    }
+    fun closeCompress() { compressOpen = false }
+
+    /** Chooses the PDF to compress; the pictures in it are counted in the background. */
+    fun setCompressSource(file: File, wait: Boolean = false) {
+        if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be compressed.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        background("Reading ${file.name}", wait, onError = {
+            message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot compress it.", true)
+        }) { compressSource = CompressSource(file, tools.survey(file)); compressDone = null; message = null }
+    }
+
+    /** The smaller copy: next to the original, named after it, and never a file that already exists. */
+    fun compressTarget(): File? {
+        val s = compressSource ?: return null
+        val base = s.file.name.removeSuffix(".pdf").removeSuffix(".PDF") + " (compressed)"
+        var f = File(s.file.parentFile, "$base.pdf"); var n = 2
+        while (f.exists()) f = File(s.file.parentFile, "$base $n.pdf").also { n++ }
+        return f
+    }
+    /** Open tabs whose unsaved changes the compression will not see (it reads the saved file). */
+    val compressUnsaved: Boolean get() = compressSource?.let { s -> tabs.any { it.doc.dirty && sameFile(it.file, s.file) } } == true
+
+    /** Makes the smaller copy in the background. The original is never changed. */
+    fun compress(wait: Boolean = false, target: File? = compressTarget()) {
+        val s = compressSource ?: return
+        val to = target ?: return
+        val preset = compressPreset
+        background("Making ${s.file.name} smaller", wait, onError = { message = Message("Could not compress", it.message ?: "Unknown problem", true) }) {
+            val r = tools.compress(s.file, preset, to)
+            compressDone = CompressDone(r, preset, to); message = null
+        }
+    }
+
     // ---- Organise pages (F037, F038, F040) ----
     /** The Organise page (a grid of every page) covers the reader while true. */
     var organiseOpen by mutableStateOf(false)
@@ -378,7 +428,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openOrganise(): Boolean {
         if (active == null) { organiseAfterOpen = true; return false }
         flushInk()
-        settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = true
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; organiseOpen = true
         return true
     }
     fun closeOrganise() { organiseOpen = false; organiseAfterOpen = false }
@@ -543,6 +593,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Files dropped on the window. One PDF opens (through [open], so unsaved edits still get the discard prompt); anything else gets a plain message. */
     fun openDropped(files: List<File>) {
         if (mergeOpen) { addMergeFiles(files); return }
+        if (compressOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Compress works on one PDF. Drop just the one you want to shrink.", false) else files.firstOrNull()?.let { setCompressSource(it) }; return }
         if (splitOpen) { if (files.size > 1) message = Message("Drop one PDF at a time", "Split works on one PDF. Drop just the one you want to split.", false) else files.firstOrNull()?.let { setSplitSource(it) }; return }
         when {
             files.isEmpty() -> return
@@ -612,7 +663,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the Sign panel for the shown file; with no file open, [signAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openSign(): Boolean {
         val t = active ?: run { signAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
         t.signOpen = true
         return true
@@ -680,7 +731,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the form panel for the shown file; with no file open, [formAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; organiseOpen = false
         closeSearch(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
         t.formOpen = true
         return true
@@ -777,7 +828,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     /** Opens the notes panel for the shown file; with no file open, [notesAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
-        settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; organiseOpen = false
         closeSearch(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
         return true
     }
