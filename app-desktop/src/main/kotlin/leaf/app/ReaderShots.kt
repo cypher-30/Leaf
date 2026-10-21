@@ -110,6 +110,20 @@ fun main(args: Array<String>) {
                 if (mode == "picked") kotlinx.coroutines.runBlocking { state.loadPictures(t) }
             }
         }
+        // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
+        System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
+            val t = state.active!!
+            state.openRedact()
+            if (mode == "marked" || mode == "done") {
+                state.addRedaction(0, 0.12f, 0.18f, 0.55f, 0.24f)
+                t.redactFind = System.getenv("LEAF_SHOT_REDACT_WORD") ?: "the"; state.markMatches(wait = true)
+            }
+            if (mode == "done") {
+                t.redactKeepText = false
+                val out = java.io.File(java.nio.file.Files.createTempDirectory("leaf-redact-shot").toFile(), "Sample (redacted).pdf")
+                state.applyRedactions(wait = true, target = out)
+            }
+        }
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) {

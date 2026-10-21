@@ -69,10 +69,11 @@ fun PageImage(
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         if (links) SearchHighlightLayer(state, index)
-        if (links && state.noteTool == null && !state.formOpen && !state.signOpen) PageLinkLayer(state, index)
+        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.redactOpen) PageLinkLayer(state, index)
         if (links) NoteLayer(state, index, fresh)
         if (links) FormLayer(state, index, fresh)
         if (links) SignLayer(state, index)
+        if (links) RedactLayer(state, index)
         if (links) PictureEditLayer(state, index, fresh)
     }
 }
@@ -265,6 +266,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafIconButton(LeafIcons.Highlighter, "Add notes: highlight, underline, comment and draw", { if (state.notesOpen) state.closeNotes() else state.openNotes() })
             LeafIconButton(LeafIcons.Edit, "Fill in a form: type in fields, tick boxes, choose answers", { if (state.formOpen) state.closeForm() else state.openForm() })
             LeafIconButton(LeafIcons.Signature, "Sign: add a picture of your signature", { if (state.signOpen) state.closeSign() else state.openSign() })
+            LeafIconButton(LeafIcons.Redact, "Redact: black out private details for good", { if (state.redactOpen) state.closeRedact() else state.openRedact() })
             Spacer(Modifier.weight(1f))
             if (wide) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.widthIn(max = 220.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
@@ -288,7 +290,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
                 }
                 PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
-                if (state.searchOpen) FindPanel(state) else if (state.notesOpen) NotesPanel(state) else if (state.formOpen) FormPanel(state) else if (state.signOpen) SignPanel(state)
+                if (state.searchOpen) FindPanel(state) else if (state.notesOpen) NotesPanel(state) else if (state.formOpen) FormPanel(state) else if (state.signOpen) SignPanel(state) else if (state.redactOpen) RedactPanel(state)
             }
             if (showBusy) state.busy?.let {
                 LeafBanner("$it...", "Leaf is working on this. You can keep reading while it finishes.", BannerKind.Info,

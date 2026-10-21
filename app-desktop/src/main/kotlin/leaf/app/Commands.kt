@@ -93,6 +93,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
+    out += PaletteCommand("redact", "Redact", "Black out private details for good: drag boxes over them or find words, then make a copy where they are really gone.", LeafIcons.Redact, "Tools", null,
+        listOf("redact", "black out", "blackout", "hide", "censor", "private", "confidential", "remove text", "obscure"), idle, busyNote) { if (!state.openRedact()) onOpen() }
     out += PaletteCommand("protect", "Protect", "Add a password to a PDF, limit what people can do with it, or remove a password you know.", LeafIcons.Lock, "Tools", null,
         TOOL_SYNONYMS["Protect"].orEmpty() + listOf("add password", "remove password", "unlock", "encrypt", "decrypt", "password protect"), idle, busyNote) { state.openProtect() }
     out += PaletteCommand("convert", "Convert", "Save PDF pages as PNG or JPG pictures, or put pictures together into a PDF.", LeafIcons.SwapHoriz, "Tools", null,

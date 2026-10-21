@@ -191,6 +191,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
             organiseOpen = organiseAfterOpen; organiseAfterOpen = false // a newly opened file is read first unless Organise was what was asked for
             if (formAfterOpen) { tab.formOpen = true; formAfterOpen = false }
             if (signAfterOpen) { tab.signOpen = true; signAfterOpen = false }
+            if (redactAfterOpen) { tab.redactOpen = true; redactAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
             saveThumbnailLater(file, d)
@@ -813,7 +814,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     val searchNote: String? get() = active?.searchNote
     val searchFocusTick: Int get() = active?.searchFocusTick ?: 0
 
-    fun openSearch() { val t = active ?: return; if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.searchOpen = true; t.searchFocusTick++ }
+    fun openSearch() { val t = active ?: return; if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.searchOpen = true; t.searchFocusTick++ }
     fun closeSearch() { val t = active ?: return; t.searchOpen = false; t.searchToken.incrementAndGet(); t.searching = false }
 
     /** Typing: waits a quarter of a second after the last key so every letter does not start a new scan of the document. */
@@ -963,6 +964,120 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         }
     }
 
+    // ---- Redact (F065) ----
+    val redactOpen: Boolean get() = active?.redactOpen ?: false
+    var redactAfterOpen = false
+    private var nextMarkId = 1
+    private val redactStop = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Opens the Redact panel for the shown file; with no file open, [redactAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openRedact(): Boolean {
+        val t = active ?: run { redactAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
+        closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign()
+        t.redactOpen = true; t.redactDone = null
+        if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
+        return true
+    }
+    /** Closes the panel. The marked areas are kept in the tab until the copy is made or they are cleared. */
+    fun closeRedact() { val t = active; if (t != null && t.redactProgress == null) t.redactOpen = false; redactAfterOpen = false }
+
+    /** Marks a box on [page] (page fractions). A click or a speck smaller than a few points is ignored. */
+    fun addRedaction(page: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        val t = active ?: return; val d = doc ?: return
+        val size = d.view.pageSize(page)
+        if ((right - left) * size.widthPt < 3f || (bottom - top) * size.heightPt < 3f) return
+        if (t.redactMarks.isEmpty() || t.redactRevision != revision) { t.redactMarks.clear(); t.redactRevision = revision }
+        t.redactDone = null; t.redactNote = null
+        t.redactMarks += RedactMark(nextMarkId++, page, left.coerceIn(0f, 1f), top.coerceIn(0f, 1f), right.coerceIn(0f, 1f), bottom.coerceIn(0f, 1f))
+    }
+    fun removeRedaction(id: Int) { active?.redactMarks?.removeAll { it.id == id } }
+    /** Takes every marked area off one page. */
+    fun removePageRedactions(page: Int) { active?.redactMarks?.removeAll { it.page == page } }
+    fun clearRedactions() { val t = active ?: return; t.redactMarks.clear(); t.redactNote = null }
+
+    /** Finds [DocTab.redactFind] on every page and marks each match. */
+    fun markMatches(wait: Boolean = false) {
+        val t = active ?: return; val d = t.doc
+        val q = t.redactFind.trim().ifEmpty { return }
+        if (t.redactMarks.isEmpty() || t.redactRevision != revision) { t.redactMarks.clear(); t.redactRevision = revision }
+        background("Looking for \"$q\"", wait, onError = { message = Message("Could not search", it.message ?: "Unknown problem", true) }) {
+            var matches = 0; val pages = java.util.TreeSet<Int>(); val found = ArrayList<RedactMark>()
+            for (p in 0 until d.view.pageCount) {
+                for (m in d.view.search(p, q).matches) {
+                    matches++; pages += p
+                    for (r in mergeRects(m.rects.map { floatArrayOf(it.left, it.top, it.right, it.bottom) })) found += RedactMark(nextMarkId++, p, r[0].coerceIn(0f, 1f), r[1].coerceIn(0f, 1f), r[2].coerceIn(0f, 1f), r[3].coerceIn(0f, 1f))
+                }
+            }
+            // a second press must not stack the same boxes on top of the first
+            found.removeAll { f -> t.redactMarks.any { e -> e.page == f.page && e.left <= f.left + 0.002f && e.top <= f.top + 0.002f && e.right >= f.right - 0.002f && e.bottom >= f.bottom - 0.002f } }
+            t.redactMarks += found; t.redactDone = null
+            t.redactNote = if (matches == 0) "No matches. If this PDF is a scan (pictures of paper), run Scan to text first, or drag boxes by hand."
+                           else "Marked $matches match${if (matches == 1) "" else "es"} on ${pages.size} page${if (pages.size == 1) "" else "s"}. Look at each box on the page before you make the copy."
+            message = null
+        }
+    }
+
+    /** Joins letter boxes that touch into one box per word or line, so a match is one mark and not one per letter. */
+    private fun mergeRects(rects: List<FloatArray>): List<FloatArray> {
+        val out = rects.map { it.copyOf() }.toMutableList()
+        var changed = true
+        while (changed) {
+            changed = false
+            loop@ for (i in out.indices) for (j in i + 1 until out.size) {
+                val a = out[i]; val b = out[j]
+                val g = 0.08f * maxOf(a[2] - a[0], a[3] - a[1], b[2] - b[0], b[3] - b[1])
+                if (a[0] - g <= b[2] && b[0] - g <= a[2] && a[1] - g <= b[3] && b[1] - g <= a[3]) {
+                    out[i] = floatArrayOf(minOf(a[0], b[0]), minOf(a[1], b[1]), maxOf(a[2], b[2]), maxOf(a[3], b[3])); out.removeAt(j); changed = true; break@loop
+                }
+            }
+        }
+        return out
+    }
+
+    /** The languages used to read the redrawn pages again (the ones ticked on the Scan to text page, English at first). */
+    fun redactLanguages(): List<String> = ocrLanguages.map { it.code }.filter { it in ocrChosen }.ifEmpty { listOf("eng") }
+    fun redactLanguageNames(): String = redactLanguages().joinToString(", ") { c -> ocrLanguages.firstOrNull { it.code == c }?.name ?: c }
+
+    /** The redacted copy: named after the file, next to it (or in Documents for a file-less working copy), never over a file that exists. */
+    fun redactTarget(t: DocTab): File? {
+        val dir = t.file?.parentFile ?: File(System.getProperty("user.home"), "Documents").takeIf { it.isDirectory } ?: File(System.getProperty("user.home"))
+        val base = t.doc.sourceName.removeSuffix(".pdf").removeSuffix(".PDF") + " (redacted)"
+        var f = File(dir, "$base.pdf"); var n = 2
+        while (f.exists()) f = File(dir, "$base $n.pdf").also { n++ }
+        return f
+    }
+
+    fun stopRedact() { redactStop.set(true) }
+
+    /** Makes the redacted copy in the background from the open document (including unsaved changes). The open document and its file are never changed. */
+    fun applyRedactions(wait: Boolean = false, target: File? = null) {
+        val t = active ?: return
+        val marks = t.redactMarks.toList()
+        if (marks.isEmpty() || t.redactRevision != revision) return
+        val to = target ?: redactTarget(t) ?: return
+        val boxes = marks.map { leaf.pdf.RedactBox(it.page, it.left, it.top, it.right, it.bottom) }
+        val options = leaf.pdf.RedactOptions(200, t.redactKeepText, redactLanguages(), t.redactClear)
+        redactStop.set(false); t.redactDone = null
+        t.redactProgress = 0 to boxes.map { it.page }.distinct().size
+        background("Blacking out ${boxes.size} area${if (boxes.size == 1) "" else "s"}", wait, onError = {
+            t.redactProgress = null
+            message = if (it is java.util.concurrent.CancellationException) Message("Stopped", "Nothing was saved and your file was not changed.", false)
+                      else Message("Could not redact", it.message ?: "Unknown problem", true)
+        }) {
+            val dir = java.nio.file.Files.createTempDirectory("leaf-redact").toFile()
+            try {
+                val snapshot = File(dir, "source.pdf")
+                t.doc.saveCopy(snapshot)
+                val r = tools.redact(snapshot, boxes, options, to, onProgress = { d, n -> t.redactProgress = d to n }, cancelled = { redactStop.get() })
+                t.redactDone = RedactDone(to, r); message = null
+            } finally { t.redactProgress = null; dir.deleteRecursively() }
+        }
+    }
+
+    /** Opens the redacted copy in a new tab and closes the panel on the one it came from. */
+    fun openRedacted(file: File) { closeRedact(); open(file) }
+
     // ---- Sign (F033): signatures are kept on this PC (only the real app gives a store; tests keep them in memory) ----
     val signatures = androidx.compose.runtime.mutableStateListOf<SavedSignature>().also { l -> signStore?.list()?.let { l.addAll(it) } }
     val signOpen: Boolean get() = active?.signOpen ?: false
@@ -972,7 +1087,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openSign(): Boolean {
         val t = active ?: run { signAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
-        closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
+        closeSearch(); if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
         t.signOpen = true
         return true
     }
@@ -1040,7 +1155,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
-        closeSearch(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
+        closeSearch(); if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
         t.formOpen = true
         return true
     }
@@ -1137,7 +1252,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; organiseOpen = false
-        closeSearch(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
+        closeSearch(); if (t.redactOpen) closeRedact(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
         return true
     }
     fun closeNotes() { flushInk(); val t = active; if (t != null) { t.notesOpen = false; t.noteTool = null }; notesAfterOpen = false }

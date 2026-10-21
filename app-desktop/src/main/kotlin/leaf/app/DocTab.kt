@@ -81,6 +81,21 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** Where a picture is being moved to, drawn until the new page picture shows it. */
     var pictureGhost by mutableStateOf<PictureGhost?>(null)
 
+    // ---- Redact (F065), one set per tab ----
+    /** The "Redact" panel is shown beside the pages while true. */
+    var redactOpen by mutableStateOf(false)
+    /** Areas marked to be blacked out. Only a copy made from them changes anything; they are not written into this file. */
+    val redactMarks = androidx.compose.runtime.mutableStateListOf<RedactMark>()
+    /** The document revision the marks were made on; the boxes are only right while it is unchanged. */
+    var redactRevision = 0
+    var redactFind by mutableStateOf("")
+    var redactNote by mutableStateOf<String?>(null)
+    var redactKeepText by mutableStateOf(true)
+    var redactClear by mutableStateOf(true)
+    var redactDone by mutableStateOf<RedactDone?>(null)
+    /** (pages done, pages to do) while a redaction runs, else null. */
+    var redactProgress by mutableStateOf<Pair<Int, Int>?>(null)
+
     // ---- Fill in form (F029), one set per tab ----
     /** The "Fill in form" panel is shown beside the pages while true. */
     var formOpen by mutableStateOf(false)

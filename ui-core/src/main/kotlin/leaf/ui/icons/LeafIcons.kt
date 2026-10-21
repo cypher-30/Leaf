@@ -66,6 +66,7 @@ object LeafIcons {
     val Stamp by lazy { icon("Stamp", "M12 2C9.24 2 7 4.24 7 7c0 1.9 1.07 3.55 2.64 4.4L9 14H5v2h14v-2h-4l-.64-2.6C15.93 10.55 17 8.9 17 7c0-2.76-2.24-5-5-5zM4 18h16v2H4v-2z") }
     val LineShape by lazy { icon("LineShape", "M4 11h16v2H4z") }
     val ArrowShape by lazy { icon("ArrowShape", "M16.01 11H4v2h12.01v3L20 12l-3.99-4v3z") }
+    val Redact by lazy { icon("Redact", "M4 5h16v2H4V5zm0 5h12v4H4v-4zm0 7h16v2H4v-2z") }
     val RectangleShape by lazy { icon("RectangleShape", "M3 5v14h18V5H3zm16 12H5V7h14v10z") }
     val EllipseShape by lazy { icon("EllipseShape", "M12 4C7.03 4 3 7.58 3 12s4.03 8 9 8 9-3.58 9-8-4.03-8-9-8zm0 14c-3.86 0-7-2.69-7-6s3.14-6 7-6 7 2.69 7 6-3.14 6-7 6z") }
 }
