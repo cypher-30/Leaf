@@ -100,7 +100,7 @@ Spikes in order: (1) render and scroll, (2) change one word in place, (3) OCR sp
 6. **Installer and update check** (button-only), `THIRD-PARTY-NOTICES`, then the diff stage against both original apps with your captures.
 
 ### Build status (2026-10-21)
-Slice, Home, splash, Find, command palette, Settings, tabs, Merge, Split and Organise pages are built (rows `partial`, see `HANDOFF.md` and `build-log.md`). Not started: annotate, fill and sign, edit text, protect, convert, compress, OCR, batch, print, recovery, installer. Structure that grew from the plan: `PdfDocument.arrange` (one undoable page-list replacement), `PdfTools` (make new files: merge, split), `DocTab` per open file.
+Slice, Home, splash, Find, command palette, Settings, tabs, Merge, Split, Organise pages and Add notes (F011-F014) are built (rows `partial`, see `HANDOFF.md` and `build-log.md`). Not started: fill and sign, edit text, protect, convert, compress, OCR, batch, print, recovery, installer. Structure that grew from the plan: `PdfDocument.arrange` (one undoable page-list replacement), `PdfTools` (make new files: merge, split), `DocTab` per open file.
 
 ## 8. Decisions I need from you
 
