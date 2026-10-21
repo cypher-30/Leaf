@@ -206,4 +206,60 @@ class NotesUiTest {
         s.chooseTool(NoteTool.Shapes); assertEquals(NoteTool.Shapes, s.noteTool)
         done(s)
     }
+
+    // ---- text boxes (F014) ----
+    private val where = leaf.pdf.PageRect(0.12f, 0.3f, 0.6f, 0.36f)
+
+    @Test fun aTextBoxIsTypedSavedChangedAndDeleted() {
+        val s = ready(); s.openNotes(); s.chooseTool(NoteTool.TextBox)
+        val t = s.active!!; t.textSize = 20f; t.penColour = leaf.pdf.NoteColours.pens[4]
+        s.startTextBox(0, where); val first = t.textEdit!!
+        assertTrue(s.noteEditing, "while typing, the tool letters are left to the box")
+        s.saveTextBox(first, "  Check the date  "); idle(s)
+        assertFalse(s.noteEditing)
+        val n = s.doc!!.view.allNotes().single()
+        assertEquals(NoteKind.Text, n.kind); assertEquals("Check the date", n.text); assertEquals(leaf.pdf.NoteColours.pens[4], n.colour)
+        s.openTextBox(n); assertTrue(s.noteEditing); assertEquals(n.id, t.selectedNote)
+        s.saveTextBox(t.textEdit!!, "Check the date again"); idle(s)
+        assertEquals("Check the date again", s.doc!!.view.allNotes().single().text)
+        s.undo(); idle(s); assertEquals("Check the date", s.doc!!.view.allNotes().single().text)
+        s.deleteNote(s.doc!!.view.allNotes().single()); idle(s)
+        assertEquals(0, s.doc!!.view.allNotes().size)
+        s.undo(); idle(s); assertEquals(1, s.doc!!.view.allNotes().size)
+        done(s)
+    }
+
+    @Test fun emptyTextClosesTheBoxAndCancelWritesNothing() {
+        val s = ready(); s.openNotes()
+        s.startTextBox(0, where); s.saveTextBox(s.active!!.textEdit!!, "   \n  "); idle(s)
+        assertFalse(s.noteEditing); assertEquals(0, s.doc!!.view.allNotes().size); assertFalse(s.doc!!.dirty)
+        s.startTextBox(0, where); s.cancelTextBox(); assertFalse(s.noteEditing); assertFalse(s.doc!!.dirty)
+        done(s)
+    }
+
+    @Test fun textLeafCannotWriteKeepsTheBoxOpenWithItsWordsAndSaysWhy() {
+        val s = ready(); s.openNotes()
+        s.startTextBox(0, where); val e = s.active!!.textEdit!!
+        s.saveTextBox(e, "Привет"); idle(s)
+        assertTrue(s.noteEditing, "the box stays open, so nothing typed is lost")
+        assertTrue(s.message!!.body.contains("Latin-alphabet") && s.message!!.danger)
+        assertEquals(0, s.doc!!.view.allNotes().size); assertFalse(s.doc!!.dirty)
+        s.saveTextBox(e, "Privet"); idle(s)
+        assertFalse(s.noteEditing); assertEquals("Privet", s.doc!!.view.allNotes().single().text)
+        done(s)
+    }
+
+    @Test fun savingATextBoxThatIsNoLongerTheOpenOneDoesNothing() {
+        val s = ready(); s.openNotes()
+        s.startTextBox(0, where); val old = s.active!!.textEdit!!
+        s.cancelTextBox(); s.startTextBox(0, where)
+        s.saveTextBox(old, "stale"); idle(s)
+        assertTrue(s.noteEditing, "the new box is still open"); assertEquals(0, s.doc!!.view.allNotes().size)
+        done(s)
+    }
+
+    @Test fun textSizesAreSmallMediumLarge() {
+        assertEquals(listOf(10f, 14f, 20f), leaf.app.TextSizes)
+        assertTrue(NoteTool.TextBox.built)
+    }
 }

@@ -54,6 +54,17 @@ fun main(args: Array<String>) {
                 t.penColour = leaf.pdf.NoteColours.pens[3]; t.penWidth = 3f
                 state.chooseTool(if (mode == "shapes") NoteTool.Shapes else NoteTool.Draw)
             }
+            // text | textedit: two text boxes written through the real code path; textedit also opens the first one for typing
+            if (mode == "text" || mode == "textedit") {
+                val t = state.active!!
+                t.penColour = leaf.pdf.NoteColours.pens[3]
+                state.startTextBox(0, leaf.pdf.PageRect(0.12f, 0.22f, 0.6f, 0.27f)); state.saveTextBox(t.textEdit!!, "Remember to confirm the dates with the plot secretary before this goes out."); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150)
+                t.textSize = 20f; t.penColour = leaf.pdf.NoteColours.pens[4]
+                state.startTextBox(0, leaf.pdf.PageRect(0.62f, 0.3f, 0.92f, 0.35f)); state.saveTextBox(t.textEdit!!, "Draft"); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150)
+                t.textSize = 14f; t.penColour = leaf.pdf.NoteColours.pens[3]
+                state.chooseTool(NoteTool.TextBox)
+                if (mode == "textedit") state.doc!!.view.allNotes().firstOrNull { it.kind == leaf.pdf.NoteKind.Text }?.let { state.openTextBox(it) }
+            }
             // comments: a highlight and two comments, the first one opened in its box; newcomment: an empty box for a new comment
             if (mode == "comments" || mode == "newcomment") {
                 state.doc!!.view.search(0, "the").matches.getOrNull(0)?.let { state.addMarkup(0, leaf.pdf.MarkupKind.Highlight, it.rects); while (state.busy != null) Thread.sleep(10) }

@@ -112,6 +112,8 @@ interface PdfDocument : AutoCloseable {
     fun insertPagesFrom(source: java.io.File, pages: List<Int>, at: Int)
     /** Adds [notes] in one undoable step. */
     fun addNotes(notes: List<Note>)
+    /** A plain-words reason why [text] cannot be written in a text box (for example a script Leaf has no font for), or null when it can. */
+    fun noteTextProblem(text: String): String?
     /** Removes the note [id] (from [PdfView.notes]) in one undoable step. */
     fun deleteNote(id: String)
     /** Changes the comment or text of note [id] in one undoable step. */

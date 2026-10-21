@@ -55,6 +55,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.heightIn
 import leaf.pdf.constrainShape
 import leaf.pdf.ShapeKind
 import androidx.compose.ui.input.pointer.isShiftPressed
@@ -187,6 +194,7 @@ fun NoteLayer(state: AppState, index: Int, fresh: Boolean) {
     val mine = tab.pendingNotes.filter { it.note.page == index }
     for (p in mine) LaunchedEffect(p, fresh, revision) { if (revision >= p.forRevision && fresh) state.dropPending(p) }
     val showPending = mine.filter { revision < it.forRevision || !fresh }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val buffered = tab.inkBuffer.filter { it.page == index }
     if (showPending.isNotEmpty() || buffered.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
         val pageW = state.doc!!.view.pageSize(index).widthPt
@@ -198,12 +206,19 @@ fun NoteLayer(state: AppState, index: Int, fresh: Boolean) {
             }
             (p.note as? Note.Ink)?.let { drawInk(it.strokes, it.colour, it.widthPt * size.width / pageW) }
             (p.note as? Note.Shape)?.let { drawShape(it.kind, it.from, it.to, it.colour, it.widthPt * size.width / pageW, it.filled) }
+            (p.note as? Note.TextBox)?.let { n ->
+                val sizePx = n.sizePt * size.width / pageW
+                val width = (((n.rect.right - n.rect.left) * size.width) - 4f * size.width / pageW).toInt().coerceAtLeast(1)
+                val layout = measurer.measure(androidx.compose.ui.text.AnnotatedString(n.text), style = TextStyle(fontSize = sizePx.toSp(), lineHeight = (sizePx * 1.3f).toSp(), color = noteColor(n.colour)), constraints = Constraints(maxWidth = width))
+                drawText(layout, topLeft = Offset(n.rect.left * size.width + 2f * size.width / pageW, n.rect.top * size.height + 2f * size.width / pageW))
+            }
         }
         for (s in buffered) drawInk(listOf(s.points), s.colour, s.widthPt * size.width / pageW)
     }
 
     if (markup != null) TextSelectLayer(state, tab, index, markup)
     if (tool != null && (tool == NoteTool.Draw || tool == NoteTool.Shapes)) DrawLayer(state, tab, index, tool)
+    if (tool == NoteTool.TextBox) TextBoxPlacer(state, tab, index)
     if (tab.notesOpen) {
         if (tool == NoteTool.Comment) CommentPlacer(state, index)
         NoteMarks(state, tab, index)
@@ -241,16 +256,18 @@ private fun NoteMarks(state: AppState, tab: DocTab, index: Int) {
         drawRoundRect(c.accent, Offset(b.left * size.width - pad, b.top * size.height - pad), Size((b.right - b.left) * size.width + pad * 2, (b.bottom - b.top) * size.height + pad * 2), CornerRadius(3.dp.toPx()), style = Stroke(2.dp.toPx()))
     }
     val edit = tab.commentEdit?.takeIf { it.page == index }
+    val textEdit = tab.textEdit?.takeIf { it.page == index }
+    val pageWidthPt = state.doc!!.view.pageSize(index).widthPt
     // The popup is not put inside a size-dependent box (BoxWithConstraints): opening a popup there asks for a layout in the middle of a layout.
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }) {
-        for (n in here.filter { it.kind == NoteKind.Comment }) {
+        for (n in here.filter { it.kind == NoteKind.Comment || it.kind == NoteKind.Text }) {
             val b = n.bounds
             Box(
                 Modifier.offset { IntOffset((b.left * box.width).toInt(), (b.top * box.height).toInt()) }
                     .size(with(density) { ((b.right - b.left) * box.width).toDp() }, with(density) { ((b.bottom - b.top) * box.height).toDp() })
-                    .pointerHoverIcon(PointerIcon.Hand).clickable(role = Role.Button) { state.openComment(n) },
+                    .pointerHoverIcon(PointerIcon.Hand).clickable(role = Role.Button) { if (n.kind == NoteKind.Text) state.openTextBox(n) else state.openComment(n) },
             )
         }
         if (edit != null && box.width > 0) {
@@ -258,7 +275,83 @@ private fun NoteMarks(state: AppState, tab: DocTab, index: Int) {
             val ay = edit.note?.bounds?.bottom ?: edit.at!!.y
             CommentPopup(state, edit, IntOffset((box.width * ax).toInt(), (box.height * ay).toInt() + with(density) { 6.dp.roundToPx() }))
         }
+        if (textEdit != null && box.width > 0) TextBoxEditor(state, tab, textEdit, box, pageWidthPt)
     }
+}
+
+/** Click or drag on the page (with the Text box tool) to start a text box there. */
+@Composable
+private fun TextBoxPlacer(state: AppState, tab: DocTab, index: Int) {
+    val c = Leaf.colors
+    val page = state.doc!!.view.pageSize(index)
+    var drag by remember { mutableStateOf<PageRect?>(null) }
+    Box(
+        Modifier.fillMaxSize().pointerHoverIcon(PointerIcon.Text).pointerInput(index) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val w = size.width.toFloat(); val h = size.height.toFloat()
+                fun at(o: Offset) = PagePoint((o.x / w).coerceIn(0f, 1f), (o.y / h).coerceIn(0f, 1f))
+                val a = at(down.position)
+                var b = a; var moved = false
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val p = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!p.pressed) break
+                    b = at(p.position)
+                    if ((p.position - down.position).getDistance() > 6f) moved = true
+                    drag = PageRect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y)); p.consume()
+                }
+                drag = null
+                // At least 40 points wide and two lines high; a plain click makes a box about 180 points wide that stays on the page.
+                val minW = if (moved) 40f / page.widthPt else 180f / page.widthPt
+                val minH = tab.textSize * 2f / page.heightPt
+                val left = minOf(a.x, b.x).coerceAtMost(1f - minW).coerceAtLeast(0f)
+                val top = minOf(a.y, b.y).coerceAtMost(1f - minH).coerceAtLeast(0f)
+                val right = maxOf(maxOf(a.x, b.x), left + minW).coerceAtMost(1f)
+                val bottom = maxOf(maxOf(a.y, b.y), top + minH).coerceAtMost(1f)
+                state.startTextBox(index, PageRect(left, top, right, bottom))
+            }
+        },
+    ) {
+        drag?.let { r -> Canvas(Modifier.fillMaxSize()) {
+            drawRect(c.accent, Offset(r.left * size.width, r.top * size.height), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
+        } }
+    }
+}
+
+/**
+ * The box where text is typed in place, drawn at the size it will have on the page. Clicking outside it (or Ctrl+Enter) saves; Esc closes
+ * it without saving. It covers the old picture of the text while an existing box is being changed.
+ */
+@Composable
+private fun TextBoxEditor(state: AppState, tab: DocTab, edit: TextEdit, box: androidx.compose.ui.unit.IntSize, pageWidthPt: Float) {
+    val c = Leaf.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var text by remember(edit) { mutableStateOf(edit.note?.text ?: "") }
+    var seenFocus by remember(edit) { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(edit) { focus.requestFocus() }
+    val px = tab.textSize * box.width / pageWidthPt // one point of the page in screen pixels, times the size
+    val shape = RoundedCornerShape(2.dp)
+    androidx.compose.foundation.text.BasicTextField(
+        text, { text = it },
+        textStyle = Leaf.type.body.copy(fontSize = with(density) { px.toSp() }, lineHeight = with(density) { (px * 1.3f).toSp() }, color = noteColor(tab.penColour)),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
+        modifier = Modifier
+            .offset { IntOffset((edit.rect.left * box.width).toInt(), (edit.rect.top * box.height).toInt()) }
+            .width(with(density) { ((edit.rect.right - edit.rect.left) * box.width).toDp() })
+            .heightIn(min = with(density) { ((edit.rect.bottom - edit.rect.top) * box.height).toDp() })
+            .background(c.page, shape).border(1.5.dp, c.accent, shape).padding(with(density) { (2f * box.width / pageWidthPt).toDp() })
+            .focusRequester(focus)
+            .onFocusChanged { if (it.isFocused) seenFocus = true else if (seenFocus) state.saveTextBox(edit, text) }
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) false else when {
+                    e.key == Key.Escape -> { state.cancelTextBox(); true }
+                    e.key == Key.Enter && e.isCtrlPressed -> { state.saveTextBox(edit, text); true }
+                    else -> false
+                }
+            },
+    )
 }
 
 /** The small box where a comment is typed or read. Ctrl+Enter saves, Esc leaves without saving. */

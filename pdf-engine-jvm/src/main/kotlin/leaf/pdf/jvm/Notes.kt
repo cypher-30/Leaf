@@ -10,6 +10,10 @@ import leaf.pdf.ShapeKind
 import leaf.pdf.lightTint
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
+import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm
+import org.apache.pdfbox.pdmodel.font.PDType0Font
+import org.apache.pdfbox.pdmodel.font.PDFont
+import org.apache.pdfbox.pdmodel.PDResources
 import org.apache.pdfbox.pdmodel.common.PDRectangle
 import org.apache.pdfbox.pdmodel.graphics.color.PDColor
 import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB
@@ -38,6 +42,11 @@ internal fun displayedToUser(
 internal class PageFrame(page: PDPage) {
     private val box = page.cropBox
     private val rotation = ((page.rotation % 360) + 360) % 360
+    /** The page's /Rotate (0, 90, 180, 270). */
+    val turn: Int get() = rotation
+    /** Size of the page as displayed, in points (width and height swap on a quarter turn). */
+    val displayedWidth: Float get() = if (rotation == 90 || rotation == 270) box.height else box.width
+    val displayedHeight: Float get() = if (rotation == 90 || rotation == 270) box.width else box.height
     fun point(p: PagePoint) = displayedToUser(p.x, p.y, box.lowerLeftX, box.lowerLeftY, box.width, box.height, rotation)
     fun point(x: Float, y: Float) = displayedToUser(x, y, box.lowerLeftX, box.lowerLeftY, box.width, box.height, rotation)
     fun fractions(left: Float, bottom: Float, right: Float, top: Float): PageRect =
@@ -159,10 +168,10 @@ internal object NoteWriter {
     }
 
     fun setText(d: PDDocument, id: String, text: String) {
-        val (_, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
+        val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
         a.contents = text
         a.setModifiedDate(Calendar.getInstance())
-        if (a is PDAnnotationFreeText) NoteText.rebuild(d, a, text)
+        if (a is PDAnnotationFreeText) NoteText.rebuild(d, page, a, text)
     }
 
     /** Side of the comment icon in points. */
@@ -199,7 +208,7 @@ internal object NoteReader {
         page.annotations.forEachIndexed { i, a ->
             if (!isNote(a)) return@forEachIndexed
             val r = a.rectangle ?: return@forEachIndexed
-            val colour = try { a.color?.toRGB()?.and(0xFFFFFF) ?: 0 } catch (_: Exception) { 0 }
+            val colour = if (a is PDAnnotationFreeText) NoteText.colourOf(a) else try { a.color?.toRGB()?.and(0xFFFFFF) ?: 0 } catch (_: Exception) { 0 }
             val quads = (a as? PDAnnotationTextMarkup)?.quadPoints?.toList()?.chunked(8)?.filter { it.size == 8 }?.map { q ->
                 val xs = q.filterIndexed { n, _ -> n % 2 == 0 }; val ys = q.filterIndexed { n, _ -> n % 2 == 1 }
                 floatArrayOf(xs.min(), ys.min(), xs.max(), ys.max())
@@ -212,8 +221,130 @@ internal object NoteReader {
     }
 }
 
-/** Text boxes (free text). Step 4 of the annotate plan fills this in; until then adding one says so plainly. */
+/**
+ * Text boxes: PDF free-text annotations drawn by PDFBox's own appearance builder, which wraps the lines. The text is written in the bundled
+ * Atkinson Hyperlegible Next (Latin alphabets, with accents), embedded whole: PDFBox's subsetting does not survive its free-text builder
+ * (found 2026-10-21: the saved font had no font program, so the text drew in a substitute font with the wrong letters). A document that
+ * already holds that font from an earlier text box reuses it, so the cost is paid once per document. Other alphabets (Greek, Cyrillic,
+ * Arabic, CJK) get a plain message until a font that covers them is bundled.
+ */
 internal object NoteText {
-    fun freeText(d: PDDocument, f: PageFrame, n: Note.TextBox): PDAnnotation = throw UnsupportedOperationException("Text boxes are not in Leaf yet.")
-    fun rebuild(d: PDDocument, a: PDAnnotationFreeText, text: String) {}
+    /** Space kept free inside the box on every side, in points. */
+    private const val INSET = 2f
+    private const val LINE = 1.3f
+    private const val FONT_NAME = "AtkinsonHyperlegibleNext-Regular"
+
+    private val bundled: ByteArray by lazy { NoteText::class.java.getResourceAsStream("/fonts/AtkinsonHyperlegibleNext.ttf")!!.use { it.readBytes() } }
+    /** Which characters the bundled font has, read once. */
+    private val coverage by lazy { org.apache.fontbox.ttf.TTFParser().parse(org.apache.pdfbox.io.RandomAccessReadBuffer(bundled)).unicodeCmapLookup }
+
+    /** The first character of [text] the font cannot draw, or null when it can draw everything. */
+    private fun missing(text: String): Int? = text.codePoints().toArray().firstOrNull { cp -> cp > 32 && coverage.getGlyphId(cp) == 0 }
+
+    /** Throws the plain-words refusal when [text] cannot be written. */
+    fun check(text: String) {
+        val bad = missing(text) ?: return
+        throw IllegalArgumentException("Leaf cannot write the character \"" + String(Character.toChars(bad)) + "\" in a text box yet. English and other Latin-alphabet languages work; other alphabets need a font that Leaf does not include yet.")
+    }
+
+    /** A font already embedded by an earlier text box in this document, if there is one. */
+    private fun existingFont(d: PDDocument): PDFont? = try {
+        d.pages.asSequence().flatMap { it.annotations.asSequence() }.filterIsInstance<PDAnnotationFreeText>().mapNotNull { a ->
+            val res = a.appearance?.normalAppearance?.appearanceStream?.resources ?: return@mapNotNull null
+            res.fontNames.asSequence().mapNotNull { res.getFont(it) }.firstOrNull { it is PDType0Font && it.isEmbedded && it.name == FONT_NAME }
+        }.firstOrNull()
+    } catch (_: Exception) { null }
+
+    /** The font that writes [text]: the one already in the document, else the bundled one embedded now. */
+    private fun fontFor(d: PDDocument, text: String): PDFont {
+        check(text)
+        return existingFont(d) ?: PDType0Font.load(d, bundled.inputStream(), false)
+    }
+
+    /** Number of lines [text] takes at [sizePt] in a box [widthPt] wide: words wrap at spaces, a new line starts at each Enter. */
+    internal fun lineCount(font: PDFont, text: String, sizePt: Float, widthPt: Float): Int {
+        val space = font.getStringWidth(" ") / 1000f * sizePt
+        var lines = 0
+        for (para in text.split('\n')) {
+            var cur = 0f; var started = false
+            for (word in para.split(' ')) {
+                val w = font.getStringWidth(word) / 1000f * sizePt
+                if (!started) { started = true; lines++; cur = w } else if (cur + space + w <= widthPt) cur += space + w else { lines++; cur = w }
+                if (w > widthPt && widthPt > 1f) lines += (w / widthPt).toInt() // one very long word breaks over several lines
+            }
+            if (!started) lines++
+        }
+        return maxOf(1, lines)
+    }
+
+    /** Height in points that [text] needs in a box [widthPt] wide, including the space kept free round it. */
+    private fun neededHeight(font: PDFont, text: String, sizePt: Float, widthPt: Float): Float =
+        lineCount(font, text, sizePt, widthPt - 2 * INSET) * sizePt * LINE + 2 * INSET
+
+    private fun da(font: org.apache.pdfbox.cos.COSName, sizePt: Float, rgb: Int) =
+        "/${font.name} ${sizePt} Tf ${((rgb shr 16) and 255) / 255f} ${((rgb shr 8) and 255) / 255f} ${(rgb and 255) / 255f} rg"
+
+    fun freeText(d: PDDocument, f: PageFrame, n: Note.TextBox): PDAnnotation {
+        require(n.text.isNotBlank()) { "Type some text first." }
+        val a = PDAnnotationFreeText()
+        a.intent = PDAnnotationFreeText.IT_FREE_TEXT
+        a.contents = n.text
+        a.borderStyle = PDBorderStyleDictionary().also { it.width = 0f }
+        a.setRectDifferences(INSET)
+        a.cosObject.setInt(org.apache.pdfbox.cos.COSName.ROTATE, f.turn) // the text turns with the page
+        val font = fontFor(d, n.text)
+        // The box grows downwards when the text needs more room than was asked for, and stops at the page edge.
+        val widthPt = (n.rect.right - n.rect.left) * f.displayedWidth
+        val need = neededHeight(font, n.text, n.sizePt, widthPt)
+        val bottom = maxOf(n.rect.bottom, n.rect.top + need / f.displayedHeight).coerceAtMost(1f)
+        val (x1, y1) = f.point(n.rect.left, n.rect.top); val (x2, y2) = f.point(n.rect.right, bottom)
+        a.rectangle = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+        build(d, a, font, n.sizePt, n.colour)
+        return a
+    }
+
+    private val DA_PATTERN = Regex("""([0-9.]+)\s+Tf\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+rg""")
+    private fun defaultAppearanceMatch(a: PDAnnotationFreeText) = DA_PATTERN.find(a.defaultAppearance ?: "")
+
+    /** The colour of a text box's words (0xRRGGBB), read from its default appearance; the annotation's own colour is the background and is left empty. */
+    fun colourOf(a: PDAnnotationFreeText): Int {
+        val m = defaultAppearanceMatch(a) ?: return 0x2B2A26
+        val (r, g, b) = m.groupValues.drop(2).map { ((it.toFloatOrNull() ?: 0f) * 255).toInt().coerceIn(0, 255) }
+        return (r shl 16) or (g shl 8) or b
+    }
+
+    /** Rewrites the appearance of a text box after its words changed, keeping its size and colour; the box grows if the new text needs it. */
+    fun rebuild(d: PDDocument, page: PDPage, a: PDAnnotationFreeText, text: String) {
+        require(text.isNotBlank()) { "A text box needs some text. Use Delete to remove it." }
+        val size = defaultAppearanceMatch(a)?.groupValues?.get(1)?.toFloatOrNull() ?: 14f
+        val rgb = colourOf(a)
+        val font = fontFor(d, text)
+        val f = PageFrame(page)
+        val r = a.rectangle
+        val shown = f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY)
+        val need = neededHeight(font, text, size, (shown.right - shown.left) * f.displayedWidth)
+        val bottom = maxOf(shown.bottom, shown.top + need / f.displayedHeight).coerceAtMost(1f)
+        val (x1, y1) = f.point(shown.left, shown.top); val (x2, y2) = f.point(shown.right, bottom)
+        a.rectangle = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+        build(d, a, font, size, rgb)
+    }
+
+    /**
+     * PDFBox looks a free-text font up by name in the form's default resources, so the font is put there for the moment of drawing and taken
+     * out again (and the form removed if it was only made for this), leaving the document as it was except for the note.
+     */
+    private fun build(d: PDDocument, a: PDAnnotationFreeText, font: PDFont, sizePt: Float, rgb: Int) {
+        val catalog = d.documentCatalog
+        val madeForm = catalog.acroForm == null
+        val form = catalog.acroForm ?: PDAcroForm(d).also { catalog.acroForm = it }
+        val resources = form.defaultResources ?: PDResources().also { form.defaultResources = it }
+        val name = resources.add(font)
+        try {
+            a.defaultAppearance = da(name, sizePt, rgb)
+            a.constructAppearances(d)
+        } finally {
+            resources.cosObject.getDictionaryObject(org.apache.pdfbox.cos.COSName.FONT)?.let { (it as? org.apache.pdfbox.cos.COSDictionary)?.removeItem(name) }
+            if (madeForm) catalog.acroForm = null
+        }
+    }
 }

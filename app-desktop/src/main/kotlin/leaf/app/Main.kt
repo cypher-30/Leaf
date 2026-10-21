@@ -163,6 +163,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 else state.chooseTool(NoteTool.entries.first { it.built && keyOf(it) == e.key })
                 true
             }
+            else if (state.noteEditing && e.type == KeyEventType.KeyDown && e.isCtrlPressed && (e.key == Key.Z || e.key == Key.Y)) false // typing in a note: Undo belongs to the text box
             else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }
                 Key.W -> { state.closeActiveTab(); true }

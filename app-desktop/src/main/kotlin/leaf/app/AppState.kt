@@ -697,10 +697,35 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     }
 
     // ---- Comments (F012) ----
-    val noteEditing: Boolean get() = active?.commentEdit != null
+    val noteEditing: Boolean get() = active?.let { it.commentEdit != null || it.textEdit != null } ?: false
     fun startComment(page: Int, at: leaf.pdf.PagePoint) { active?.let { it.commentEdit = CommentEdit(page, at, null); it.selectedNote = null } }
     fun openComment(n: leaf.pdf.NoteInfo) { active?.let { it.commentEdit = CommentEdit(n.page, null, n); it.selectedNote = n.id } }
     fun cancelComment() { active?.commentEdit = null }
+
+    // ---- Text boxes (F014) ----
+    fun startTextBox(page: Int, rect: leaf.pdf.PageRect) { active?.let { it.commentEdit = null; it.textEdit = TextEdit(page, rect, null); it.selectedNote = null } }
+    fun openTextBox(n: leaf.pdf.NoteInfo) { active?.let { it.commentEdit = null; it.textEdit = TextEdit(n.page, n.bounds, n); it.selectedNote = n.id } }
+    fun cancelTextBox() { active?.textEdit = null }
+
+    /**
+     * Writes the text box being typed. Empty text just closes it. If the text cannot be written (a script Leaf has no font for) or Leaf is
+     * busy, the box stays open with its words and a message says why, so nothing typed is lost.
+     */
+    fun saveTextBox(edit: TextEdit, text: String) {
+        val t = active ?: return
+        if (t.textEdit !== edit) return
+        val clean = text.trim()
+        if (clean.isEmpty()) { t.textEdit = null; return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Click outside the box again in a moment.", false); return }
+        t.doc.noteTextProblem(clean)?.let { message = Message("This text cannot go in a text box", it, true); return }
+        t.textEdit = null
+        val old = edit.note
+        if (old == null) {
+            val note = leaf.pdf.Note.TextBox(edit.page, t.penColour, edit.rect, clean, t.textSize)
+            t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
+            guarded("add the text box", "Adding the text box", soft = true) { it.doc.addNotes(listOf(note)) }
+        } else if (clean != old.text) guarded("change the text", "Saving the text", soft = true) { it.doc.updateNoteText(old.id, clean) }
+    }
 
     /** Saves the comment box: a new comment is added, an existing one gets its words changed. Blank text is ignored. */
     fun saveComment(text: String) {

@@ -93,6 +93,10 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var selectedNote by mutableStateOf<String?>(null)
     /** The comment box that is open (new or existing), or null. */
     var commentEdit by mutableStateOf<CommentEdit?>(null)
+    /** The text box being typed (new or existing), or null. */
+    var textEdit by mutableStateOf<TextEdit?>(null)
+    /** Size of new text, in points: small 10, medium 14, large 20. */
+    var textSize by mutableStateOf(14f)
     /** Characters per "revision:page", for selecting text; loaded off the UI thread by the note layer. */
     val charCache = java.util.concurrent.ConcurrentHashMap<String, leaf.pdf.PageChars>()
     /** Notes shown on the pages while the file is being rewritten with them (see [PendingNote]). */

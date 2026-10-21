@@ -37,6 +37,7 @@ import leaf.pdf.Note
 import leaf.pdf.NoteColours
 import leaf.pdf.NoteInfo
 import leaf.pdf.NoteKind
+import leaf.pdf.PageRect
 import leaf.pdf.ShapeKind
 import leaf.pdf.thicknessName
 import leaf.ui.components.*
@@ -53,7 +54,7 @@ enum class NoteTool(val label: String, val key: Char, val icon: ImageVector, val
     Comment("Comment", 'C', LeafIcons.ChatBubble, true, "Click the page where the comment belongs."),
     Draw("Draw", 'D', LeafIcons.Draw, true, "Drag on the page to draw. Strokes are saved when you pause."),
     Shapes("Shapes", 'S', LeafIcons.Shapes, true, "Drag on the page to draw a shape."),
-    TextBox("Text box", 'X', LeafIcons.TextBox, false, "Click the page and type."),
+    TextBox("Text box", 'X', LeafIcons.TextBox, true, "Click or drag on the page, then type. Click outside the box when you are done."),
     Stamp("Stamp", 'T', LeafIcons.Stamp, false, "Click the page to place a stamp."),
 }
 
@@ -71,6 +72,9 @@ enum class NoteFilter(val label: String) {
 
 /** The comment box on a page: a new one at [at] (page fractions), or the existing [note]. */
 class CommentEdit(val page: Int, val at: leaf.pdf.PagePoint?, val note: NoteInfo?)
+
+/** The text box being typed: a new one at [rect] (page fractions), or the existing [note]. */
+class TextEdit(val page: Int, val rect: PageRect, val note: NoteInfo?)
 
 /** One pen stroke not yet written into the file (see [DocTab.inkBuffer]). */
 class InkStroke(val page: Int, val colour: Int, val widthPt: Float, val points: List<leaf.pdf.PagePoint>)
@@ -167,6 +171,10 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
                     Txt("Light colour inside the outline.", Leaf.type.caption, c.textMuted)
                 }
             }
+            if (tool == NoteTool.TextBox) {
+                Txt("Text size", Leaf.type.label)
+                LeafSegmented(listOf("Small", "Medium", "Large"), TextSizes.indexOf(tab.textSize).coerceAtLeast(1), { tab.textSize = TextSizes[it] })
+            }
             if (tool == NoteTool.Draw || tool == NoteTool.Shapes) ThicknessControl(tab)
             if (tool != null && tool.built) {
                 val markers = tool == NoteTool.Highlight
@@ -212,6 +220,9 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
     }
     }
 }
+
+/** Small, medium and large text in points. */
+val TextSizes = listOf(10f, 14f, 20f)
 
 private val ShapeChoices = listOf(
     Triple(ShapeKind.Line, LeafIcons.LineShape, "Line"), Triple(ShapeKind.Arrow, LeafIcons.ArrowShape, "Arrow"),

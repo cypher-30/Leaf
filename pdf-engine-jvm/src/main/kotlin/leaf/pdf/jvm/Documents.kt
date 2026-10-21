@@ -215,6 +215,8 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         notes.forEach { NoteWriter.add(d, it) }
     }
 
+    override fun noteTextProblem(text: String): String? = try { NoteText.check(text); null } catch (e: IllegalArgumentException) { e.message }
+
     override fun deleteNote(id: String) = edit { d -> NoteWriter.delete(d, id) }
 
     override fun updateNoteText(id: String, text: String) = edit { d -> NoteWriter.setText(d, id, text) }
