@@ -19,6 +19,9 @@ object PdfBoxTools : PdfTools {
     /** Where Leaf keeps its own data (language files for scanning to text). The app sets this at start; tests set a temporary folder. */
     @Volatile var dataDir: File = File(System.getProperty("java.io.tmpdir"), "leaf-engine-data")
 
+    override fun redact(source: File, boxes: List<leaf.pdf.RedactBox>, options: leaf.pdf.RedactOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.RedactResult =
+        PdfRedact.redact(source, boxes, options, dataDir, target, onProgress, cancelled)
+
     override fun protection(file: File): leaf.pdf.Protection = PdfProtect.protection(file)
 
     override fun addPassword(source: File, openPassword: String, ownerPassword: String, permissions: leaf.pdf.PdfPermissions, target: File) =

@@ -217,6 +217,14 @@ interface PdfTools {
      */
     fun pdfToPictures(source: java.io.File, pages: List<Int>, format: PictureFormat, detail: PictureDetail, folder: java.io.File,
                       onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): PicturesResult
+    /**
+     * Writes a copy of [source] to [target] (which must not exist) with every box in [boxes] blacked out for good. Pages with a box become
+     * pictures, so the covered text, pictures, notes and form answers are really gone from the file, not just hidden. Pages without a box
+     * are untouched. Never changes [source]. [onProgress] gets (pages done, pages to do); [cancelled] is checked between pages.
+     */
+    fun redact(source: java.io.File, boxes: List<RedactBox>, options: RedactOptions, target: java.io.File,
+               onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): RedactResult
+
     /** Whether [file] needs a password to open, only has limits, or is not protected. Throws if it is not a readable PDF. */
     fun protection(file: java.io.File): Protection
     /**
@@ -279,6 +287,21 @@ fun sizeLabel(bytes: Long): String = when {
     bytes < 1024L * 1024 * 1024 -> "${"%.1f".format(bytes / 1048576.0)} MB"
     else -> "${"%.1f".format(bytes / 1073741824.0)} GB"
 }
+
+// ---- Redact (black out private details for good) ----
+
+/** One area to black out: zero-based [page] and the box in page fractions (0..1, origin top-left, as the page is shown). */
+class RedactBox(val page: Int, val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+/**
+ * How a redaction is done. Every page with a box is redrawn as a picture at [dpi] with the boxes painted black, so nothing underneath
+ * (text, pictures, notes, form answers) can be recovered. With [keepSearchableText] those pages are read again (OCR in [languages]) so they
+ * can still be searched; the black areas are not read. With [clearDetails] the file's title, author and other details are removed.
+ */
+class RedactOptions(val dpi: Int = 200, val keepSearchableText: Boolean = true, val languages: List<String> = listOf("eng"), val clearDetails: Boolean = true)
+
+/** What a redaction did: [pages] redrawn, [boxes] blacked out and [wordsKept] words read back so the redrawn pages stay searchable. */
+class RedactResult(val pages: Int, val boxes: Int, val wordsKept: Int)
 
 // ---- Protect (passwords and limits) ----
 

@@ -81,7 +81,7 @@ internal object PdfOcr {
 
     fun ocr(
         source: File, dataDir: File, languages: List<String>, quality: OcrQuality, skipPagesWithText: Boolean, target: File,
-        onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean,
+        onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, onlyPages: Set<Int>? = null,
     ): OcrResult {
         require(languages.isNotEmpty()) { "Choose at least one language." }
         val folder = OcrData.folder(dataDir)
@@ -93,8 +93,8 @@ internal object PdfOcr {
             Loader.loadPDF(RandomAccessReadBufferedFile(source)).use { d ->
                 val total = d.numberOfPages
                 val stripper = PDFTextStripper()
-                val todo = (0 until total).filter { !(skipPagesWithText && pageHasText(stripper, d, it)) }
-                skipped = total - todo.size
+                val todo = (0 until total).filter { (onlyPages == null || it in onlyPages) && !(skipPagesWithText && pageHasText(stripper, d, it)) }
+                skipped = (0 until total).count { it !in todo && (onlyPages == null || it in onlyPages) }
                 if (todo.isEmpty()) return OcrResult(0, skipped, 0, written = false)
                 val font = PDType0Font.load(d, NoteText.bundledFont.inputStream(), false)
                 val renderer = PDFRenderer(d)
