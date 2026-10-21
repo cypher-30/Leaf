@@ -103,6 +103,8 @@ interface PdfView : AutoCloseable {
     fun notes(index: Int): List<NoteInfo>
     /** Every note in the document, in page order, reading the file once. Blocks; call off the UI thread. */
     fun allNotes(): List<NoteInfo>
+    /** The picture of note [id] (a signature or other picture) as an upright PNG, or null if that note is not a picture. Blocks; call off the UI thread. */
+    fun notePicture(id: String): ByteArray?
     /** Every fill-in field of the document in page order (empty if it has no form). Reads the file once. Blocks; call off the UI thread. */
     fun formFields(): List<FormField>
 }
@@ -135,6 +137,8 @@ interface PdfDocument : AutoCloseable {
     fun noteTextProblem(text: String): String?
     /** Removes the note [id] (from [PdfView.notes]) in one undoable step. */
     fun deleteNote(id: String)
+    /** Moves and resizes picture note [id] to [rect] (page fractions) in one undoable step. Other kinds of note are refused in plain words. */
+    fun moveNote(id: String, rect: PageRect)
     /** Changes the comment or text of note [id] in one undoable step. */
     fun updateNoteText(id: String, text: String)
     /** A plain-words reason why [values] cannot be put in field [name], or null when they can. */

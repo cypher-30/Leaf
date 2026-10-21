@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -40,6 +41,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.withContext
 import leaf.pdf.NoteColours
 import leaf.pdf.PagePoint
 import leaf.ui.components.*
@@ -61,6 +64,8 @@ private enum class MakeBy(val label: String) { Draw("Draw"), Type("Type"), Pictu
 fun SignPanel(state: AppState, modifier: Modifier = Modifier) {
     val c = Leaf.colors
     val tab = state.active ?: return
+    val revision = state.revision
+    androidx.compose.runtime.LaunchedEffect(tab, revision) { state.loadPictures(tab) }
     var by by remember { mutableStateOf(MakeBy.Draw) }
     Column(modifier.width(340.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
         Row(Modifier.fillMaxWidth().padding(start = LeafSpace.s5.dp, end = LeafSpace.s3.dp, top = LeafSpace.s4.dp, bottom = LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
@@ -75,6 +80,12 @@ fun SignPanel(state: AppState, modifier: Modifier = Modifier) {
             if (state.signatures.isEmpty()) Txt("None yet. Make one below. Signatures stay on this PC.", Leaf.type.body, c.textMuted)
             state.signatures.forEach { s -> SignatureRow(state, s, tab.signChosen == s.id) }
             tab.signChosen?.let { Txt("Now click the page where it should go, or drag to choose its size. Press Esc to stop.", Leaf.type.label, c.accent) }
+            if (tab.signChosen == null && tab.pictures?.isNotEmpty() == true) {
+                if (tab.pictureSelected != null) Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                    Txt("A signature on the page is picked. Drag it to move it, or drag a corner to make it bigger or smaller. Esc lets go.", Leaf.type.label, c.accent)
+                    LeafButton("Delete from the page", { state.deleteSelectedPicture() }, kind = ButtonKind.Quiet, icon = LeafIcons.Delete, enabled = state.busy == null)
+                } else Txt("Click a signature on the page to move or resize it.", Leaf.type.caption, c.textMuted)
+            }
 
             Spacer(Modifier.height(LeafSpace.s2.dp))
             Txt("Make a new signature", Leaf.type.label)
@@ -287,6 +298,134 @@ fun SignLayer(state: AppState, index: Int) {
             val tl = Offset(r.left * size.width, r.top * size.height)
             val sz = Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height)
             drawImage(bmp, dstOffset = androidx.compose.ui.unit.IntOffset(tl.x.toInt(), tl.y.toInt()), dstSize = androidx.compose.ui.unit.IntSize(sz.width.toInt().coerceAtLeast(1), sz.height.toInt().coerceAtLeast(1)), alpha = 0.6f)
+        }
+    }
+}
+
+/** A picture on its way to a new place: drawn there until the page picture catches up. */
+class PictureGhost(val id: String, val page: Int, val rect: leaf.pdf.PageRect, val png: ByteArray?, val forRevision: Int)
+
+private enum class Corner { TopLeft, TopRight, BottomLeft, BottomRight }
+
+/**
+ * With the Sign panel open and no signature chosen: click a placed signature to pick it, drag it to move it, drag a corner to resize it
+ * (the shape stays the same). Letting go writes the change as one undoable edit.
+ */
+@Composable
+fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
+    val tab = state.active ?: return
+    if (!tab.signOpen || tab.signChosen != null) return
+    val c = Leaf.colors
+    val revision = state.revision
+    val all = tab.pictures ?: return
+    val ghost = tab.pictureGhost
+    androidx.compose.runtime.LaunchedEffect(ghost, fresh, revision) { if (ghost != null && revision >= ghost.forRevision && fresh) tab.pictureGhost = null }
+    val page = state.doc!!.view.pageSize(index)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    // live: the rectangle while a drag is going on
+    var live by remember { mutableStateOf<Pair<String, leaf.pdf.PageRect>?>(null) }
+    val mine = all.filter { it.page == index }
+    val picked = mine.firstOrNull { it.id == tab.pictureSelected }
+    val pickedPng by androidx.compose.runtime.produceState<ByteArray?>(null, picked?.id, revision) { value = picked?.let { n -> withContext(kotlinx.coroutines.Dispatchers.IO) { try { tab.doc.view.notePicture(n.id) } catch (_: Exception) { null } } } }
+    fun baseRect(n: leaf.pdf.NoteInfo): leaf.pdf.PageRect = ghost?.takeIf { it.id == n.id }?.rect ?: n.bounds
+    fun shownRect(n: leaf.pdf.NoteInfo): leaf.pdf.PageRect = live?.takeIf { it.first == n.id }?.second ?: baseRect(n)
+    val aspect = { r: leaf.pdf.PageRect -> ((r.right - r.left) * page.widthPt) / ((r.bottom - r.top) * page.heightPt) }
+
+    Box(Modifier.fillMaxSize().onSizeChanged { box = it }) {
+        // faint copy while dragging, then the full picture at its new place until the page picture shows it
+        val showing = live?.let { (id, r) -> mine.firstOrNull { it.id == id }?.let { r to 0.6f } } ?: ghost?.takeIf { it.page == index && (revision < it.forRevision || !fresh) }?.let { it.rect to 1f }
+        Canvas(Modifier.fillMaxSize()) {
+            if (showing != null) {
+                val (r, alpha) = showing
+                val bmp = (pickedPng ?: ghost?.png)?.let { pictureOf(it) }
+                val x = (r.left * size.width).toInt(); val y = (r.top * size.height).toInt()
+                val w = ((r.right - r.left) * size.width).toInt().coerceAtLeast(1); val h = ((r.bottom - r.top) * size.height).toInt().coerceAtLeast(1)
+                if (bmp != null) drawImage(bmp, dstOffset = androidx.compose.ui.unit.IntOffset(x, y), dstSize = androidx.compose.ui.unit.IntSize(w, h), alpha = alpha)
+            }
+            if (picked != null) {
+                val r = shownRect(picked)
+                drawRect(c.accent, Offset(r.left * size.width, r.top * size.height), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height), style = Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 6f))))
+                for (cx in listOf(r.left, r.right)) for (cy in listOf(r.top, r.bottom)) {
+                    val o = Offset(cx * size.width - 7.dp.toPx(), cy * size.height - 7.dp.toPx())
+                    drawRoundRect(c.surface, o, Size(14.dp.toPx(), 14.dp.toPx()), CornerRadius(3.dp.toPx()))
+                    drawRoundRect(c.accent, o, Size(14.dp.toPx(), 14.dp.toPx()), CornerRadius(3.dp.toPx()), style = Stroke(2.dp.toPx()))
+                }
+            }
+        }
+        if (box.width > 0) for (n in mine) {
+            val r = baseRect(n)
+            val w = with(density) { ((r.right - r.left) * box.width).toDp() }; val h = with(density) { ((r.bottom - r.top) * box.height).toDp() }
+            Box(
+                Modifier.offset { androidx.compose.ui.unit.IntOffset((r.left * box.width).toInt(), (r.top * box.height).toInt()) }.size(w, h)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .semantics { contentDescription = "Signature on the page. Drag to move it." }
+                    .pointerInput(n.id, revision) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            state.selectPicture(n.id)
+                            val start = baseRect(n)
+                            var moved = false
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val p = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!p.pressed) break
+                                val dx = (p.position.x - down.position.x) / box.width; val dy = (p.position.y - down.position.y) / box.height
+                                if (kotlin.math.abs(dx) * box.width + kotlin.math.abs(dy) * box.height > 6f) moved = true
+                                if (moved) {
+                                    val rw = start.right - start.left; val rh = start.bottom - start.top
+                                    val l = (start.left + dx).coerceIn(0f, 1f - rw); val t = (start.top + dy).coerceIn(0f, 1f - rh)
+                                    live = n.id to leaf.pdf.PageRect(l, t, l + rw, t + rh)
+                                }
+                                p.consume()
+                            }
+                            val done = live?.takeIf { it.first == n.id }?.second
+                            live = null
+                            if (moved && done != null) state.movePicture(n, done, pickedPng)
+                        }
+                    },
+            )
+        }
+        if (box.width > 0 && picked != null) {
+            val r = baseRect(picked)
+            for (corner in Corner.entries) {
+                val cx = if (corner == Corner.TopLeft || corner == Corner.BottomLeft) r.left else r.right
+                val cy = if (corner == Corner.TopLeft || corner == Corner.TopRight) r.top else r.bottom
+                Box(
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset((cx * box.width - 9.dp.toPx()).toInt(), (cy * box.height - 9.dp.toPx()).toInt()) }.size(18.dp)
+                        .pointerHoverIcon(PointerIcon.Crosshair)
+                        .semantics { contentDescription = "Resize the signature" }
+                        .pointerInput(picked.id, revision, corner) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val start = baseRect(picked)
+                                val ratio = aspect(start)
+                                // the opposite corner stays where it is
+                                val ax = if (corner == Corner.TopLeft || corner == Corner.BottomLeft) start.right else start.left
+                                val ay = if (corner == Corner.TopLeft || corner == Corner.TopRight) start.bottom else start.top
+                                var moved = false
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val p = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!p.pressed) break
+                                    moved = true
+                                    val px = ((cx * box.width - 9.dp.toPx()) + p.position.x) / box.width
+                                    val wFrac = kotlin.math.abs(px - ax).coerceIn(30f / page.widthPt, 1f)
+                                    val hFrac = (wFrac * page.widthPt / ratio) / page.heightPt
+                                    val goLeft = corner == Corner.TopLeft || corner == Corner.BottomLeft
+                                    val goUp = corner == Corner.TopLeft || corner == Corner.TopRight
+                                    var l = if (goLeft) ax - wFrac else ax; var t = if (goUp) ay - hFrac else ay
+                                    l = l.coerceIn(0f, 1f - wFrac); t = t.coerceIn(0f, 1f - hFrac)
+                                    live = picked.id to leaf.pdf.PageRect(l, t, l + wFrac, t + hFrac)
+                                    p.consume()
+                                }
+                                val done = live?.takeIf { it.first == picked.id }?.second
+                                live = null
+                                if (moved && done != null) state.movePicture(picked, done, pickedPng)
+                            }
+                        },
+                )
+            }
         }
     }
 }

@@ -73,6 +73,7 @@ fun PageImage(
         if (links) NoteLayer(state, index, fresh)
         if (links) FormLayer(state, index, fresh)
         if (links) SignLayer(state, index)
+        if (links) PictureEditLayer(state, index, fresh)
     }
 }
 

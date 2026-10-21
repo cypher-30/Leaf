@@ -114,4 +114,58 @@ class SignUiTest {
         assertFalse(s.openSign()); s.open(report, wait = true); assertTrue(s.signOpen)
         done(s)
     }
+
+    private fun placed(): AppState {
+        val s = ready(); s.openSign()
+        s.saveSignature(SignatureImages.fromText("Amina", SignatureImages.TypedStyle.Flowing, 0)!!)
+        s.placeSignature(0, PageRect(0.5f, 0.6f, 0.8f, 0.68f)); idle(s)
+        kotlinx.coroutines.runBlocking { s.loadPictures(s.active!!) }
+        return s
+    }
+
+    @Test fun afterPlacingTheSignatureIsPutDownAndPickedSoItCanBeMoved() {
+        val s = placed()
+        assertNull(s.active!!.signChosen, "put down, so the next click picks it up instead of placing another")
+        assertNotNull(s.active!!.pictureSelected)
+        assertEquals(s.active!!.pictures!!.single().id, s.active!!.pictureSelected)
+        done(s)
+    }
+
+    @Test fun movingAPlacedSignatureIsOneUndoStepAndKeepsItsSize() {
+        val s = placed()
+        val n = s.active!!.pictures!!.single()
+        val w = n.bounds.right - n.bounds.left; val h = n.bounds.bottom - n.bounds.top
+        s.movePicture(n, PageRect(0.1f, 0.2f, 0.1f + w, 0.2f + h), null); idle(s)
+        kotlinx.coroutines.runBlocking { s.loadPictures(s.active!!) }
+        val moved = s.active!!.pictures!!.single()
+        assertTrue(kotlin.math.abs(moved.bounds.left - 0.1f) < 0.01f && kotlin.math.abs(moved.bounds.top - 0.2f) < 0.01f, "${moved.bounds}")
+        assertEquals(n.id, moved.id, "the same note, so it stays picked")
+        s.undo(); idle(s); kotlinx.coroutines.runBlocking { s.loadPictures(s.active!!) }
+        assertTrue(kotlin.math.abs(s.active!!.pictures!!.single().bounds.left - 0.5f) < 0.01f, "one Undo puts it back")
+        assertEquals(1, s.doc!!.view.allNotes().size)
+        done(s)
+    }
+
+    @Test fun resizingChangesTheSizeAndEscapeLetsGo() {
+        val s = placed()
+        val n = s.active!!.pictures!!.single()
+        val w = n.bounds.right - n.bounds.left; val h = n.bounds.bottom - n.bounds.top
+        s.movePicture(n, PageRect(n.bounds.left, n.bounds.top, n.bounds.left + w * 1.5f, n.bounds.top + h * 1.5f), null); idle(s)
+        kotlinx.coroutines.runBlocking { s.loadPictures(s.active!!) }
+        val b = s.active!!.pictures!!.single().bounds
+        assertTrue(kotlin.math.abs((b.right - b.left) - w * 1.5f) < 0.01f && kotlin.math.abs((b.bottom - b.top) - h * 1.5f) < 0.01f, "$b")
+        s.selectPicture(null); assertNull(s.active!!.pictureSelected)
+        done(s)
+    }
+
+    @Test fun choosingASignatureLetsGoOfThePickedOneAndDeleteRemovesIt() {
+        val s = placed()
+        val id = s.signatures.single().id
+        s.chooseSignature(id); assertNull(s.active!!.pictureSelected)
+        s.selectPicture(s.active!!.pictures!!.single().id); assertNull(s.active!!.signChosen)
+        s.deleteSelectedPicture(); idle(s)
+        assertEquals(0, s.doc!!.view.allNotes().size); assertNull(s.active!!.pictureSelected)
+        s.undo(); idle(s); assertEquals(1, s.doc!!.view.allNotes().size)
+        done(s)
+    }
 }

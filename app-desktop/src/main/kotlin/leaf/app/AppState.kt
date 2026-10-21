@@ -617,8 +617,32 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         t.signOpen = true
         return true
     }
-    fun closeSign() { val t = active; if (t != null) { t.signOpen = false; t.signChosen = null }; signAfterOpen = false }
-    fun chooseSignature(id: String?) { active?.signChosen = id }
+    fun closeSign() { val t = active; if (t != null) { t.signOpen = false; t.signChosen = null; t.pictureSelected = null; t.pictureGhost = null }; signAfterOpen = false }
+    fun chooseSignature(id: String?) { val t = active ?: return; t.signChosen = id; if (id != null) t.pictureSelected = null }
+
+    /** Reads the pictures of [tab] again (after every edit) so a placed signature can be picked up and moved. */
+    suspend fun loadPictures(tab: DocTab) {
+        try {
+            tab.pictures = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.allNotes().filter { it.kind == leaf.pdf.NoteKind.Picture } }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { tab.pictures = emptyList() }
+    }
+    fun selectPicture(id: String?) { val t = active ?: return; t.pictureSelected = id; if (id != null) t.signChosen = null }
+
+    /** Moves or resizes a placed picture to [rect] as one undoable edit; its new place is drawn at once, until the new page picture arrives. */
+    fun movePicture(n: leaf.pdf.NoteInfo, rect: leaf.pdf.PageRect, png: ByteArray?) {
+        val t = active ?: return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        t.pictureGhost = PictureGhost(n.id, n.page, rect, png, t.doc.revision + 1)
+        guarded("move the signature", "Moving the signature", soft = true) { it.doc.moveNote(n.id, rect) }
+    }
+
+    /** Takes the picked signature off the page (one undoable step). */
+    fun deleteSelectedPicture() {
+        val t = active ?: return
+        val n = t.pictures?.firstOrNull { it.id == t.pictureSelected } ?: return
+        t.pictureSelected = null
+        deleteNote(n)
+    }
 
     /** Keeps a new signature picture and chooses it, ready to place. False (with a message) when it could not be kept. */
     fun saveSignature(png: ByteArray): Boolean {
@@ -639,7 +663,11 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val note = leaf.pdf.Note.Picture(page, rect, sig.png(), "Signature")
         t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
-        guarded("place the signature", "Adding the signature", soft = true) { it.doc.addNotes(listOf(note)) }
+        t.signChosen = null // put down, so the next click picks the signature up to move it
+        guarded("place the signature", "Adding the signature", soft = true) {
+            it.doc.addNotes(listOf(note))
+            it.pictureSelected = it.doc.view.allNotes().lastOrNull { n -> n.kind == leaf.pdf.NoteKind.Picture }?.id
+        }
     }
 
     // ---- Fill in form (F029) ----

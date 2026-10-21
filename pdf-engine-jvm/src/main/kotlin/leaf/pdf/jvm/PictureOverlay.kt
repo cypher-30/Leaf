@@ -30,26 +30,13 @@ internal class PictureOverlay(private val file: File) {
                     val image = res.xObjectNames.asSequence().mapNotNull { res.getXObject(it) as? PDImageXObject }.firstOrNull()?.image ?: return@mapNotNull null
                     val r = a.rectangle ?: return@mapNotNull null
                     val shown = frame.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY)
-                    Pic(shown.left, shown.top, shown.right, shown.bottom, turnWith(image, frame.turn))
+                    Pic(shown.left, shown.top, shown.right, shown.bottom, uprightPicture(image, frame.turn))
                 }
                 if (pics.isNotEmpty()) out[i] = pics
             }
             out
         }
     } catch (_: Exception) { emptyMap() }
-
-    /** [img] turned clockwise by [turn] degrees: the picture is stored turned against the page, this brings it upright for the picture as displayed. */
-    private fun turnWith(img: BufferedImage, turn: Int): BufferedImage {
-        if (turn == 0) return img
-        val w = img.width; val h = img.height
-        val swap = turn == 90 || turn == 270
-        val out = BufferedImage(if (swap) h else w, if (swap) w else h, BufferedImage.TYPE_INT_ARGB)
-        for (y in 0 until h) for (x in 0 until w) {
-            val (nx, ny) = when (turn) { 90 -> (h - 1 - y) to x; 180 -> (w - 1 - x) to (h - 1 - y); else -> y to (w - 1 - x) }
-            out.setRGB(nx, ny, img.getRGB(x, y))
-        }
-        return out
-    }
 
     /** Draws the pictures of [page] over [rgba] (R, G, B, A bytes, [w] by [h]) and returns the result; unchanged when there are none. */
     fun apply(page: Int, rgba: ByteArray, w: Int, h: Int): ByteArray {
@@ -75,4 +62,17 @@ internal class PictureOverlay(private val file: File) {
         }
         return out
     }
+}
+
+/** [img] (stored turned against the page) turned clockwise by [turn] degrees, so it reads upright as displayed. */
+internal fun uprightPicture(img: BufferedImage, turn: Int): BufferedImage {
+    if (turn == 0) return img
+    val w = img.width; val h = img.height
+    val swap = turn == 90 || turn == 270
+    val out = BufferedImage(if (swap) h else w, if (swap) w else h, BufferedImage.TYPE_INT_ARGB)
+    for (y in 0 until h) for (x in 0 until w) {
+        val (nx, ny) = when (turn) { 90 -> (h - 1 - y) to x; 180 -> (w - 1 - x) to (h - 1 - y); else -> y to (w - 1 - x) }
+        out.setRGB(nx, ny, img.getRGB(x, y))
+    }
+    return out
 }

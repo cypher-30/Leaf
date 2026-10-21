@@ -168,6 +168,14 @@ internal object NoteWriter {
         page.annotations = ArrayList(page.annotations).also { l -> l.removeAll { it.cosObject === a.cosObject } }
     }
 
+    /** Moves and resizes a picture note. Other kinds are refused (they keep their place; delete and add again). */
+    fun setRect(d: PDDocument, id: String, rect: PageRect) {
+        val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
+        require(a is PDAnnotationRubberStamp && a.name == NotePicture.NAME) { "Only signatures and pictures can be moved so far. Delete this note and add it again where you want it." }
+        NotePicture.place(d, PageFrame(page), a, rect)
+        a.setModifiedDate(Calendar.getInstance())
+    }
+
     fun setText(d: PDDocument, id: String, text: String) {
         val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
         a.contents = text
@@ -239,10 +247,15 @@ internal object NotePicture {
         val rect = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
         require(rect.width > 1f && rect.height > 1f) { "The picture is too small to place." }
         val a = PDAnnotationRubberStamp()
-        a.rectangle = rect
         a.contents = n.label
         a.name = NAME
-        val image = org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d, turned)
+        draw(d, a, rect, org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d, turned))
+        return a
+    }
+
+    /** Gives [a] the rectangle [rect] and an appearance that draws [image] to fill it. */
+    private fun draw(d: PDDocument, a: PDAnnotationRubberStamp, rect: PDRectangle, image: org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject) {
+        a.rectangle = rect
         val stream = PDAppearanceStream(d)
         stream.bBox = PDRectangle(rect.width, rect.height)
         stream.resources = PDResources()
@@ -250,7 +263,27 @@ internal object NotePicture {
         val ap = PDAppearanceDictionary()
         ap.setNormalAppearance(stream)
         a.appearance = ap
-        return a
+    }
+
+    /** The picture inside a stamp made by [stamp], or null. */
+    private fun imageOf(a: PDAnnotation): org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject? {
+        val res = a.appearance?.normalAppearance?.appearanceStream?.resources ?: return null
+        return res.xObjectNames.asSequence().mapNotNull { res.getXObject(it) as? org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject }.firstOrNull()
+    }
+
+    /** Moves and resizes the picture of [a] to [shown] (page fractions as displayed), keeping the same picture. */
+    fun place(d: PDDocument, f: PageFrame, a: PDAnnotationRubberStamp, shown: PageRect) {
+        require(shown.right - shown.left > 0.005f && shown.bottom - shown.top > 0.005f) { "The picture is too small to place." }
+        val image = imageOf(a) ?: throw IllegalArgumentException("Leaf could not find the picture in this note.")
+        val (x1, y1) = f.point(shown.left, shown.top); val (x2, y2) = f.point(shown.right, shown.bottom)
+        draw(d, a, PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1)), image)
+    }
+
+    /** The picture of [a] as an upright PNG (turned back by the page's [turn]), or null when [a] is not one of Leaf's pictures. */
+    fun upright(a: PDAnnotation, turn: Int): ByteArray? {
+        if (a !is PDAnnotationRubberStamp || a.name != NAME) return null
+        val img = imageOf(a)?.image ?: return null
+        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(uprightPicture(img, turn), "png", it) }.toByteArray()
     }
 
     /** [img] turned back by the page's [turn] degrees, so that after the page's own turn it reads upright. */

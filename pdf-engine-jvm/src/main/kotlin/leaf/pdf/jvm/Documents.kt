@@ -219,6 +219,8 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     override fun deleteNote(id: String) = edit { d -> NoteWriter.delete(d, id) }
 
+    override fun moveNote(id: String, rect: leaf.pdf.PageRect) = edit { d -> NoteWriter.setRect(d, id, rect) }
+
     override fun updateNoteText(id: String, text: String) = edit { d -> NoteWriter.setText(d, id, text) }
 
     override fun formValueProblem(name: String, values: List<String>): String? =

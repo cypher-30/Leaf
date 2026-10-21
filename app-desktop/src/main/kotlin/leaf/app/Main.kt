@@ -165,7 +165,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             }
             else if (state.formEditing && e.type == KeyEventType.KeyDown && (!e.isCtrlPressed || e.key == Key.Z || e.key == Key.Y)) false // typing in a field or choosing: keys belong to it
             else if (state.formOpen && e.type == KeyEventType.KeyDown && e.key == Key.Escape && !state.paletteOpen && !state.settingsOpen) { state.closeForm(); true }
-            else if (state.signOpen && state.active?.signChosen != null && e.type == KeyEventType.KeyDown && e.key == Key.Escape && !state.paletteOpen && !state.settingsOpen) { state.chooseSignature(null); true }
+            else if (state.signOpen && (state.active?.signChosen != null || state.active?.pictureSelected != null) && e.type == KeyEventType.KeyDown && e.key == Key.Escape && !state.paletteOpen && !state.settingsOpen) { if (state.active?.signChosen != null) state.chooseSignature(null) else state.selectPicture(null); true }
             else if (state.noteEditing && e.type == KeyEventType.KeyDown && e.isCtrlPressed && (e.key == Key.Z || e.key == Key.Y)) false // typing in a note: Undo belongs to the text box
             else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }

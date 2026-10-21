@@ -105,8 +105,9 @@ fun main(args: Array<String>) {
             val drawn = SignatureImages.fromStrokes(listOf((0..60).map { i -> P(10f + i * 3.5f, 45f + 28f * kotlin.math.sin(i / 5f) * (1f - i / 90f)) }, listOf(P(20f, 75f), P(190f, 70f), P(215f, 74f))), leaf.pdf.NoteColours.pens[3], 2.5f)!!
             state.saveSignature(drawn)
             state.saveSignature(SignatureImages.fromText("Amina Wanjiru", SignatureImages.TypedStyle.Flowing, leaf.pdf.NoteColours.pens[0])!!)
-            if (mode == "placed") {
+            if (mode == "placed" || mode == "picked") {
                 state.placeSignature(0, leaf.pdf.PageRect(0.5f, 0.62f, 0.85f, 0.72f)); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(250)
+                if (mode == "picked") kotlinx.coroutines.runBlocking { state.loadPictures(t) }
             }
         }
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)

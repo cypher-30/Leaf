@@ -74,6 +74,12 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var signOpen by mutableStateOf(false)
     /** The saved signature chosen to place (its id), or null. */
     var signChosen by mutableStateOf<String?>(null)
+    /** Every picture note in the document (read after each change while the Sign panel is open), so a placed signature can be picked up. */
+    var pictures by mutableStateOf<List<leaf.pdf.NoteInfo>?>(null)
+    /** The placed signature picked on the page (a note id), or null. */
+    var pictureSelected by mutableStateOf<String?>(null)
+    /** Where a picture is being moved to, drawn until the new page picture shows it. */
+    var pictureGhost by mutableStateOf<PictureGhost?>(null)
 
     // ---- Fill in form (F029), one set per tab ----
     /** The "Fill in form" panel is shown beside the pages while true. */

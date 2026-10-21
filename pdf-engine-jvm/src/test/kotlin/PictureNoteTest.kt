@@ -132,3 +132,57 @@ class PictureOverFormTest {
         }
     }
 }
+
+/** Moving and resizing a placed picture, and reading its image back. */
+class PictureMoveTest {
+    private fun marked(): ByteArray {
+        val img = BufferedImage(80, 40, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until 40) for (x in 0 until 80) img.setRGB(x, y, if (x < 20 && y < 20) 0xFFFF0000.toInt() else 0xFF0000FF.toInt())
+        return ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
+    }
+    private fun page(turn: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        PDDocument().use { d -> val p = PDPage(PDRectangle(400f, 300f)); p.cropBox = PDRectangle(20f, 30f, 300f, 220f); p.rotation = turn; d.addPage(p); d.save(out) }
+        return out.toByteArray()
+    }
+    private fun PageBitmap.px(x: Int, y: Int): Triple<Int, Int, Int> { val i = (y * width + x) * 4; return Triple(bgra[i].toInt() and 255, bgra[i + 1].toInt() and 255, bgra[i + 2].toInt() and 255) }
+
+    @Test fun movingAndResizingKeepsThePictureUprightOnEveryTurnAndIsOneUndoStep() {
+        for (turn in listOf(0, 90, 180, 270)) Pdf.open("p.pdf", page(turn)).use { doc ->
+            doc.addNotes(listOf(Note.Picture(0, PageRect(0.1f, 0.1f, 0.4f, 0.25f), marked(), "Signature")))
+            val id = doc.view.allNotes().single().id
+            val to = PageRect(0.5f, 0.5f, 0.9f, 0.5f + 0.4f * 300f / 220f * 0.5f * (if (turn == 90 || turn == 270) 220f / 300f else 1f))
+            doc.moveNote(id, to)
+            val moved = doc.view.allNotes().single()
+            assertTrue(kotlin.math.abs(moved.bounds.left - to.left) < 0.01f && kotlin.math.abs(moved.bounds.top - to.top) < 0.01f && kotlin.math.abs(moved.bounds.right - to.right) < 0.01f, "turn $turn: ${moved.bounds}")
+            val bmp = doc.view.render(0, 1200)
+            val x0 = (to.left * bmp.width).toInt(); val y0 = (to.top * bmp.height).toInt(); val w = ((to.right - to.left) * bmp.width).toInt(); val h = ((to.bottom - to.top) * bmp.height).toInt()
+            val tl = bmp.px(x0 + w / 16, y0 + h / 8); val br = bmp.px(x0 + w - w / 16, y0 + h - h / 8)
+            assertTrue(tl.first > 200 && tl.third < 80, "turn $turn: red corner stays top-left, was $tl")
+            assertTrue(br.third > 200 && br.first < 80, "turn $turn: the rest is blue, was $br")
+            val old = bmp.px((0.15f * bmp.width).toInt(), (0.15f * bmp.height).toInt())
+            assertTrue(old.first > 240 && old.second > 240 && old.third > 240, "turn $turn: nothing is left at the old place, was $old")
+            doc.undo(); assertTrue(kotlin.math.abs(doc.view.allNotes().single().bounds.left - 0.1f) < 0.01f, "undo brings it back")
+        }
+    }
+
+    @Test fun thePictureCanBeReadBackUpright() {
+        for (turn in listOf(0, 90, 180, 270)) Pdf.open("p.pdf", page(turn)).use { doc ->
+            doc.addNotes(listOf(Note.Picture(0, PageRect(0.1f, 0.1f, 0.4f, 0.25f), marked(), "Signature")))
+            val png = doc.view.notePicture(doc.view.allNotes().single().id)!!
+            val img = javax.imageio.ImageIO.read(png.inputStream())
+            assertEquals(80, img.width); assertEquals(40, img.height)
+            assertEquals(0xFFFF0000.toInt(), img.getRGB(5, 5), "turn $turn: red corner top-left"); assertEquals(0xFF0000FF.toInt(), img.getRGB(70, 30))
+        }
+    }
+
+    @Test fun otherNotesCannotBeMovedAndNothingIsLeftBehind() {
+        Pdf.open("p.pdf", page(0)).use { doc ->
+            doc.addNotes(listOf(Note.Comment(0, 0xB4372B, leaf.pdf.PagePoint(0.3f, 0.3f), "hi")))
+            val e = assertFailsWith<IllegalArgumentException> { doc.moveNote(doc.view.allNotes().single().id, PageRect(0.5f, 0.5f, 0.6f, 0.6f)) }
+            assertTrue(e.message!!.contains("Only signatures and pictures"), e.message)
+            doc.undo(); assertEquals(0, doc.view.allNotes().size, "the failed move left no extra undo step")
+            assertEquals(null, doc.view.notePicture("nm:nothing"))
+        }
+    }
+}
