@@ -26,7 +26,9 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -122,12 +124,16 @@ fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier =
                 itemsIndexed(List(view.pageCount) { it }) { i, _ ->
                     val s = view.pageSize(i)
                     val h = pageW * (s.heightPt / s.widthPt)
-                    PageImage(
-                        state, i, widthPx,
-                        Modifier.width(pageW).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp))
-                            .border(1.dp, Leaf.colors.border),
-                        links = true,
-                    )
+                    var menuAt by remember(i) { mutableStateOf<IntOffset?>(null) }
+                    Box(Modifier.onSecondaryClick(i) { menuAt = it.round() }) {
+                        PageImage(
+                            state, i, widthPx,
+                            Modifier.width(pageW).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp))
+                                .border(1.dp, Leaf.colors.border),
+                            links = true,
+                        )
+                        menuAt?.let { ContextMenu(it, readerPageMenu(state, i), "Page ${i + 1} menu") { menuAt = null } }
+                    }
                 }
             }
         }

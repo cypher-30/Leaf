@@ -39,7 +39,7 @@ F037,"Thumbnail grid: reorder, rotate, delete, extract, insert, duplicate",organ
 F038,Replace pages; reverse page order,organise,should,yes,yes,partial,https://userguide.pdfsam.org/Public/Default.aspx,,inferred,,unverified,yes,,paid-only in sources read (Stirling reorder not checked),S,
 F039,Crop with page preview (multi-page); resize pages; margins,organise,should,yes,yes,todo,https://www.pdfgear.com/whats-new ; https://userguide.pdfsam.org/Public/Default.aspx,,inferred,Review asked for page resize. Theme T8.,"yes (crop); newer (resize, multi-page crop)",yes,,free in PDFgear,M,
 F040,Insert blank page; page background,organise,should,yes,yes,partial,https://www.pdfgear.com/whats-new ; https://userguide.pdfsam.org/Public/Default.aspx,,inferred,,yes (2.1.8 blank PDF),yes,,free in PDFgear,S,
-F041,Right-click menu on pages and thumbnails,organise,must,yes,yes,todo,https://www.pdfgear.com/whats-new,,inferred,Needs U03 capture.,yes (2.1.10),unverified,,free,S,
+F041,Right-click menu on pages and thumbnails,organise,must,yes,yes,partial,https://www.pdfgear.com/whats-new,,inferred,Needs U03 capture.,yes (2.1.10),unverified,,free,S,
 F042,Remove blank pages; auto-rotate,organise,could,no,yes,todo,https://docs.stirlingpdf.com/Tools/,,inferred,,no,no,Stirling,free,M,
 F043,"N-up layout, booklet imposition, one large page",organise,could,no,yes,todo,https://docs.stirlingpdf.com/Tools/,,inferred,,no,no,Stirling,free,M,
 F044,Merge files with drag to reorder and page ranges per file,merge,must,yes,yes,partial,https://pdfgear.com/windows-user-guide/merge-and-split-pdfs.htm ; https://www.pdfgear.com/whats-new ; https://pdfsam.org/pdf-merge/ ; https://userguide.pdfsam.org/Public/Default.aspx,,inferred,,yes,yes,,free in PDFgear and Basic,M,

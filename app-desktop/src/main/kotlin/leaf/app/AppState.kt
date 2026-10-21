@@ -995,6 +995,10 @@ class AppState(
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = true
         return true
     }
+    /** Opens Organise with page [i] chosen (from the right-click menu). */
+    fun openOrganiseWith(i: Int) { if (openOrganise()) selectPage(i) }
+    /** Opens Print with only page [i] chosen (from the right-click menu). */
+    fun printOnePage(i: Int) { val t = active ?: return; t.currentPage = i; if (openPrint()) printPagesMode = 1 }
     fun closeOrganise() { organiseOpen = false; organiseAfterOpen = false }
 
     /** Click = just that page; Ctrl-click = add or remove it; Shift-click = everything from the last clicked page. */
@@ -1020,13 +1024,13 @@ class AppState(
         }
     }
     private fun pageCountNow() = doc?.view?.pageCount ?: 0
-    fun turnSelection(degrees: Int) { val s = selection; if (s.isNotEmpty()) arrange("turn the pages", "Turning ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.rotate(pageCountNow(), s, degrees)) }
-    fun deleteSelection() {
-        val s = selection; if (s.isEmpty()) return
+    fun turnSelection(degrees: Int, s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("turn the pages", "Turning ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.rotate(pageCountNow(), s, degrees)) }
+    fun deleteSelection(s: Set<Int> = selection) {
+        if (s.isEmpty()) return
         arrange("delete the pages", "Deleting ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.delete(pageCountNow(), s), "A PDF needs at least one page, so not every page can be deleted. Keep one, or close the file instead.")
     }
-    fun duplicateSelection() { val s = selection; if (s.isNotEmpty()) arrange("copy the pages", "Copying ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.duplicate(pageCountNow(), s)) }
-    fun nudgeSelection(step: Int) { val s = selection; if (s.isNotEmpty()) arrange("move the pages", "Moving pages", leaf.pdf.Arrange.nudge(pageCountNow(), s, step)) }
+    fun duplicateSelection(s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("copy the pages", "Copying ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.duplicate(pageCountNow(), s)) }
+    fun nudgeSelection(step: Int, s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("move the pages", "Moving pages", leaf.pdf.Arrange.nudge(pageCountNow(), s, step)) }
     /** Moves the selected pages so they sit just before page [before] (the page count puts them last). Used by dragging. */
     fun moveSelectionBefore(before: Int) { val s = selection; if (s.isNotEmpty()) arrange("move the pages", "Moving pages", leaf.pdf.Arrange.move(pageCountNow(), s, before)) }
     fun reversePages() { if (pageCountNow() > 1) arrange("reverse the pages", "Reversing the page order", leaf.pdf.Arrange.reverse(pageCountNow())) }

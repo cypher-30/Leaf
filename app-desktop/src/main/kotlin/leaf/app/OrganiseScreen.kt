@@ -117,7 +117,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
             Txt(
                 when {
                     busy != null -> "Leaf is ${busy.replaceFirstChar { it.lowercase() }}."
-                    !has -> "Click a page to choose it. Ctrl-click chooses more, Shift-click chooses a run. Drag a page to move it. New pages and blank pages go after the last chosen page."
+                    !has -> "Click a page to choose it. Ctrl-click chooses more, Shift-click chooses a run. Drag a page to move it, or right-click it for more. New pages and blank pages go after the last chosen page."
                     else -> "Drag a chosen page to move all chosen pages. Nothing changes the file on disk until you save; Undo reverses any step."
                 },
                 Leaf.type.caption, c.textMuted,
@@ -134,6 +134,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                 val wPx = with(density) { CELL_W.toPx() }.toInt()
                 DisposableEffect(i) { onDispose { rects.remove(i) } }
                 var accum by remember(i) { mutableStateOf(Offset.Zero) }
+                var menuAt by remember(i) { mutableStateOf<androidx.compose.ui.unit.IntOffset?>(null) }
                 Column(
                     Modifier.fillMaxWidth()
                         .onGloballyPositioned { rects[i] = Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
@@ -141,7 +142,8 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                         .semantics { contentDescription = "Page ${i + 1}${if (chosen) ", chosen" else ""}"; selected = chosen },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
                 ) {
-                    Box(Modifier.width(CELL_W)) {
+                    Box(Modifier.width(CELL_W).onSecondaryClick(i) { if (i !in state.selection) state.selectPage(i); menuAt = androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) }) {
+                        menuAt?.let { ContextMenu(it, organisePageMenu(state, onExtract), "Page ${i + 1} menu") { menuAt = null } }
                         PageImage(
                             state, i, wPx,
                             Modifier.width(CELL_W).height(CELL_W * (s.heightPt / s.widthPt))
