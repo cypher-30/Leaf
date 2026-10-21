@@ -59,7 +59,7 @@ val HOME_TASKS = listOf(
     HomeTask("Read", "Open a PDF and move through it.", LeafIcons.MenuBook, true),
     HomeTask("Edit text", "Change words and pictures on the page.", LeafIcons.Title, false),
     HomeTask("Add notes", "Highlight, comment, draw and stamp.", LeafIcons.Highlighter, true),
-    HomeTask("Fill and sign", "Type into forms and add your signature.", LeafIcons.Edit, false),
+    HomeTask("Fill and sign", "Type into forms and tick boxes. Signing comes later.", LeafIcons.Edit, true),
     HomeTask("Organise pages", "Reorder, turn, copy, delete and add pages.", LeafIcons.GridView, true),
     HomeTask("Merge", "Join several PDFs into one file.", LeafIcons.CallMerge, true),
     HomeTask("Split", "Break one PDF into smaller files.", LeafIcons.CallSplit, true),
@@ -130,7 +130,7 @@ fun Home(state: AppState, onOpen: () -> Unit) {
                     }
                     Grid(HOME_TASKS + null, taskCols, gap) { task ->
                         if (task == null) DropCard(onOpen, Modifier.fillMaxSize())
-                        else LeafTaskCard(task.title, task.description, task.icon, when (task.title) { "Merge" -> ({ state.openMerge() }); "Split" -> ({ state.openSplit() }); "Organise pages" -> ({ if (!state.openOrganise()) onOpen() }); "Add notes" -> ({ if (!state.openNotes()) onOpen() }); else -> onOpen }, Modifier.fillMaxSize(), enabled = task.live, note = "Not in Leaf yet.")
+                        else LeafTaskCard(task.title, task.description, task.icon, when (task.title) { "Merge" -> ({ state.openMerge() }); "Split" -> ({ state.openSplit() }); "Organise pages" -> ({ if (!state.openOrganise()) onOpen() }); "Add notes" -> ({ if (!state.openNotes()) onOpen() }); "Fill and sign" -> ({ if (!state.openForm()) onOpen() }); else -> onOpen }, Modifier.fillMaxSize(), enabled = task.live, note = "Not in Leaf yet.")
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp), verticalAlignment = Alignment.Bottom) {

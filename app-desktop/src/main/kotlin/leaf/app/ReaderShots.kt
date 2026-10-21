@@ -77,6 +77,26 @@ fun main(args: Array<String>) {
                 state.active!!.noteList = all
             }
         }
+        // LEAF_SHOT_FORM=panel|filled|edit|choice: open Fill in form on the form test file. filled types and ticks through the real code path first;
+        // edit leaves the email field open for typing (with words in it); choice opens the plot size list.
+        System.getenv("LEAF_SHOT_FORM")?.let { mode ->
+            val t = state.active!!
+            state.openForm()
+            fun load() = kotlinx.coroutines.runBlocking { state.loadForm(t) }
+            fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150); load() }
+            load()
+            fun field(n: String) = t.formFields!!.first { it.name == n }
+            if (mode == "filled" || mode == "edit" || mode == "choice") {
+                state.clickField(field("email"), 0); state.saveField(t.formEdit!!, "amina@example.org"); settle()
+                state.clickField(field("street"), 0); state.saveField(t.formEdit!!, "14 Mango Lane"); settle()
+                state.clickField(field("fruit"), 0); settle()
+                state.clickField(field("veg"), 0); settle()
+                state.clickField(field("heard"), 2); settle()
+                t.chosenField = null
+            }
+            if (mode == "edit") state.clickField(field("start_date"), 0)
+            if (mode == "choice") state.clickField(field("plot_size"), 0)
+        }
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) {

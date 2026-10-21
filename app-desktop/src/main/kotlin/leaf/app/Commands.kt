@@ -8,7 +8,7 @@ import java.io.File
 private val TOOL_SYNONYMS = mapOf(
     "Edit text" to listOf("change", "words", "type", "rewrite", "typewriter", "replace"),
     "Add notes" to listOf("highlight", "comment", "annotate", "underline", "draw", "stamp", "markup"),
-    "Fill and sign" to listOf("form", "signature", "sign", "initial", "complete"),
+    "Fill and sign" to listOf("form", "fill", "type in", "tick", "checkbox", "complete", "application"),
     "Merge" to listOf("combine", "join", "append", "together", "unite"),
     "Split" to listOf("divide", "separate", "extract", "cut", "break"),
     "Convert" to listOf("export", "word", "image", "images", "jpg", "png", "text", "docx"),
@@ -89,6 +89,10 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("pages", "reorder", "rearrange", "arrange", "reverse", "duplicate", "extract", "insert", "blank", "grid", "thumbnails", "sort"), idle, busyNote) { if (!state.openOrganise()) onOpen() }
     out += PaletteCommand("notes", "Add notes", "Highlight, underline and strike out words on the page. Comments, drawing and text boxes are coming.", LeafIcons.Highlighter, "Tools", null,
         TOOL_SYNONYMS["Add notes"].orEmpty() + listOf("note", "marker", "strikethrough", "strike", "mark up"), idle, busyNote) { if (!state.openNotes()) onOpen() }
+    out += PaletteCommand("form", "Fill in form", "Type into form fields, tick boxes and choose answers. Fields are tinted so you can see where to type.", LeafIcons.Edit, "Tools", null,
+        TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
+    out += PaletteCommand("tool-sign", "Sign a PDF", "Draw, type or add a picture of your signature.", LeafIcons.Edit, "Not in Leaf yet", null,
+        listOf("signature", "sign", "initial", "autograph"), false, "Not in Leaf yet.")
     out += PaletteCommand("merge", "Merge PDFs", "Join several PDFs into one new file. The originals are not changed.", LeafIcons.CallMerge, "Tools", null,
         TOOL_SYNONYMS["Merge"].orEmpty() + listOf("merge", "concatenate", "combine files"), idle, busyNote) { state.openMerge() }
     out += PaletteCommand("split", "Split a PDF", "Break one PDF into several smaller files. The original is not changed.", LeafIcons.CallSplit, "Tools", null,

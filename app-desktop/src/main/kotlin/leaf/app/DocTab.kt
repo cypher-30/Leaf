@@ -1,6 +1,7 @@
 package leaf.app
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -67,6 +68,21 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** Counts up each time the search box should grab the keyboard (Ctrl+F). */
     var searchFocusTick by mutableStateOf(0)
     val searchToken = java.util.concurrent.atomic.AtomicInteger()
+
+    // ---- Fill in form (F029), one set per tab ----
+    /** The "Fill in form" panel is shown beside the pages while true. */
+    var formOpen by mutableStateOf(false)
+    /** Every field of the document, read in the background after each change; null until the first read finishes. */
+    var formFields by mutableStateOf<List<leaf.pdf.FormField>?>(null)
+    var formError by mutableStateOf<String?>(null)
+    /** Tint every field so it is easy to see where to type. Never written into the file. */
+    var showFields by mutableStateOf(true)
+    var chosenField by mutableStateOf<String?>(null)
+    /** The text field being typed, if any. */
+    var formEdit by mutableStateOf<FormEdit?>(null)
+    /** The dropdown or list whose choices are open, if any (the same shape as [FormEdit]). */
+    var formChoice by mutableStateOf<FormEdit?>(null)
+    val formPending = mutableStateListOf<PendingField>()
 
     // ---- Add notes (F011-F014), one set per tab ----
     /** The "Add notes" panel is shown beside the pages while true. */

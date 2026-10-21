@@ -188,6 +188,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
             active?.releaseMemory()
             tabs.add(tab); activeId = tab.id; message = null
             organiseOpen = organiseAfterOpen; organiseAfterOpen = false // a newly opened file is read first unless Organise was what was asked for
+            if (formAfterOpen) { tab.formOpen = true; formAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
             saveThumbnailLater(file, d)
@@ -461,7 +462,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     val searchNote: String? get() = active?.searchNote
     val searchFocusTick: Int get() = active?.searchFocusTick ?: 0
 
-    fun openSearch() { val t = active ?: return; if (t.notesOpen) closeNotes(); t.searchOpen = true; t.searchFocusTick++ }
+    fun openSearch() { val t = active ?: return; if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); t.searchOpen = true; t.searchFocusTick++ }
     fun closeSearch() { val t = active ?: return; t.searchOpen = false; t.searchToken.incrementAndGet(); t.searching = false }
 
     /** Typing: waits a quarter of a second after the last key so every letter does not start a new scan of the document. */
@@ -592,7 +593,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         // Pen strokes still waiting are written first, so this edit (a turn, an Undo, a Save) sees them and does not leave them behind.
         if (t.inkBuffer.isNotEmpty()) { flushInk(t) { guarded(what, label, soft, t, f) }; return }
         val d = t.doc
-        background(label, onError = { t.pendingNotes.clear(); t.softFrom = -1; message = Message("Could not $what", it.message ?: "Unknown problem", true) }) {
+        background(label, onError = { t.pendingNotes.clear(); t.formPending.clear(); t.softFrom = -1; message = Message("Could not $what", it.message ?: "Unknown problem", true) }) {
             val before = d.revision
             t.softFrom = if (soft) before else -1
             f(t)
@@ -600,6 +601,101 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
             message = null; t.refresh()
             if (d.revision != before) researchAfterEdit(t)
         }
+    }
+
+    // ---- Fill in form (F029) ----
+    val formOpen: Boolean get() = active?.formOpen ?: false
+    /** Set by the Home card when no file is open yet: the panel opens as soon as the chosen file is open. */
+    var formAfterOpen = false
+    /** True while a form field is being typed or its choices are open, so tool letters and Esc are left to the field. */
+    val formEditing: Boolean get() = active?.let { it.formEdit != null || it.formChoice != null } ?: false
+
+    /** Opens the form panel for the shown file; with no file open, [formAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openForm(): Boolean {
+        val t = active ?: run { formAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
+        closeSearch(); if (t.notesOpen) closeNotes()
+        t.formOpen = true
+        return true
+    }
+    fun closeForm() { val t = active; if (t != null) { t.formOpen = false; t.formEdit = null; t.formChoice = null; t.chosenField = null }; formAfterOpen = false }
+
+    /** Reads the fields of [tab] again (after every edit) so the panel and the page tint are current. */
+    suspend fun loadForm(tab: DocTab) {
+        try {
+            val all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.formFields() }
+            tab.formFields = all; tab.formError = null
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            tab.formError = "Leaf could not read the form fields in this PDF."
+        }
+    }
+
+    fun dropPendingField(p: PendingField) { active?.formPending?.remove(p) }
+
+    /** What a click on place [spot] of [f] does: type in a text field, tick a box, pick a radio choice, or open the choices. */
+    fun clickField(f: leaf.pdf.FormField, spot: Int) {
+        val t = active ?: return
+        if (f.readOnly) return
+        t.chosenField = f.name
+        t.formChoice = null
+        when (f.kind) {
+            leaf.pdf.FieldKind.Text -> t.formEdit = FormEdit(f.name, spot)
+            leaf.pdf.FieldKind.Check -> fillField(f, if (f.values.isEmpty()) listOf(f.spots[spot].choice ?: "Yes") else emptyList())
+            leaf.pdf.FieldKind.Radio -> f.spots[spot].choice?.let { fillField(f, listOf(it)) }
+            leaf.pdf.FieldKind.Dropdown, leaf.pdf.FieldKind.List -> { t.formEdit = null; t.formChoice = FormEdit(f.name, spot) }
+        }
+    }
+
+    /** The "Fill in form" panel's list: scroll to the field and, for a text field, start typing in it. */
+    fun goToField(f: leaf.pdf.FormField) {
+        val t = active ?: return
+        val s = f.spots.first()
+        t.chosenField = f.name; t.formChoice = null
+        scrollFraction = (s.bounds.top - 0.05f).coerceAtLeast(0f); scrollRequest = s.page
+        t.formEdit = if (f.kind == leaf.pdf.FieldKind.Text && !f.readOnly) FormEdit(f.name, 0) else null
+    }
+
+    fun cancelField() { active?.formEdit = null }
+    fun closeChoice() { active?.formChoice = null }
+
+    /** Picks [option] in a dropdown (closes the list) or toggles it in a multi-select list (stays open). */
+    fun chooseOption(f: leaf.pdf.FormField, option: String) {
+        val t = active ?: return
+        if (f.kind == leaf.pdf.FieldKind.List && f.multiSelect) fillField(f, if (option in f.values) f.values - option else f.values + option)
+        else { t.formChoice = null; fillField(f, listOf(option)) }
+    }
+
+    /**
+     * Saves the typed text of [edit]. An unchanged field writes nothing. [moveBy] of 1 or -1 goes on to the next or previous field (Tab).
+     * A refusal (a locked field, text the field's font cannot draw) leaves the box open and says why, so nothing typed is lost.
+     */
+    fun saveField(edit: FormEdit, text: String, moveBy: Int = 0) {
+        val t = active ?: return
+        if (t.formEdit !== edit) return
+        val fields = t.formFields ?: return
+        val f = fields.firstOrNull { it.name == edit.name } ?: run { t.formEdit = null; return }
+        val clean = if (f.multiline) text.trimEnd() else text.trim()
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Click outside the box again in a moment.", false); return }
+        val unchanged = clean == (f.values.firstOrNull() ?: "")
+        if (!unchanged) {
+            t.doc.formValueProblem(f.name, listOf(clean))?.let { message = Message("This text cannot go in the field", it, true); return }
+        }
+        t.formEdit = null
+        if (!unchanged) fillField(f, if (clean.isEmpty()) emptyList() else listOf(clean))
+        if (moveBy != 0) {
+            val order = orderedFields(fields)
+            val i = order.indexOfFirst { it.name == f.name }
+            val next = order.getOrNull(if (i < 0) 0 else (i + moveBy + order.size) % order.size)
+            if (next != null) { t.chosenField = next.name; if (next.kind == leaf.pdf.FieldKind.Text) { t.formEdit = FormEdit(next.name, 0); goToField(next) } else goToField(next) }
+        }
+    }
+
+    /** Writes [values] into [f] as one undoable edit. The value is drawn over the page at once, until the new picture arrives. */
+    private fun fillField(f: leaf.pdf.FormField, values: List<String>) {
+        val t = active ?: return
+        t.formPending.removeAll { it.name == f.name }
+        t.formPending.add(PendingField(f.name, values, t.doc.revision + 1))
+        guarded("fill in the field", "Filling in the form", soft = true) { it.doc.setFormValue(f.name, values) }
     }
 
     // ---- Add notes (F011-F014): the tool and colours live in each tab, these act on the tab being shown ----
@@ -615,7 +711,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
-        closeSearch(); t.notesOpen = true
+        closeSearch(); if (t.formOpen) closeForm(); t.notesOpen = true
         return true
     }
     fun closeNotes() { flushInk(); val t = active; if (t != null) { t.notesOpen = false; t.noteTool = null }; notesAfterOpen = false }
