@@ -221,6 +221,11 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     override fun updateNoteText(id: String, text: String) = edit { d -> NoteWriter.setText(d, id, text) }
 
+    override fun formValueProblem(name: String, values: List<String>): String? =
+        try { FormFiller.check(name, values); null } catch (e: IllegalArgumentException) { e.message }
+
+    override fun setFormValue(name: String, values: List<String>) = edit { d -> FormFiller.set(d, name, values) }
+
     override fun undo() {
         val (prev, cur) = synchronized(lock) { (undoStack.lastOrNull() ?: return) to current }
         val newView = PdfiumView(prev.file)

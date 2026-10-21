@@ -59,6 +59,21 @@ enum class NoteKind { Highlight, Underline, Strike, Comment, Drawing, Line, Arro
  */
 class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: Int, val text: String, val bounds: PageRect)
 
+enum class FieldKind { Text, Check, Radio, Dropdown, List }
+
+/** One place on a page where a form field is drawn. [choice] is the value this spot stands for in a check box or radio group, else null. */
+class FormSpot(val page: Int, val bounds: PageRect, val choice: String?)
+
+/**
+ * A fill-in field. [name] is the field's full name and is what [PdfDocument.setFormValue] takes. [values] is what is filled in now
+ * (empty for blank; a text field has at most one; a multi-select list may have several; a check box has its on-value or nothing).
+ * [options] are the choices of a dropdown or list, as shown. [spots] is every place it appears (a radio group has one per choice).
+ */
+class FormField(
+    val name: String, val label: String, val kind: FieldKind, val values: List<String>, val options: List<String>,
+    val multiline: Boolean, val multiSelect: Boolean, val readOnly: Boolean, val required: Boolean, val spots: List<FormSpot>,
+)
+
 /**
  * The characters of one page: [codes] are code points, [boxes] one box per character as page fractions (white space may have an empty box),
  * and [lines] the line each character belongs to (counting from 0; -1 for white space). Lines are worked out in the page's own space,
@@ -86,6 +101,8 @@ interface PdfView : AutoCloseable {
     fun notes(index: Int): List<NoteInfo>
     /** Every note in the document, in page order, reading the file once. Blocks; call off the UI thread. */
     fun allNotes(): List<NoteInfo>
+    /** Every fill-in field of the document in page order (empty if it has no form). Reads the file once. Blocks; call off the UI thread. */
+    fun formFields(): List<FormField>
 }
 
 /**
@@ -118,6 +135,10 @@ interface PdfDocument : AutoCloseable {
     fun deleteNote(id: String)
     /** Changes the comment or text of note [id] in one undoable step. */
     fun updateNoteText(id: String, text: String)
+    /** A plain-words reason why [values] cannot be put in field [name], or null when they can. */
+    fun formValueProblem(name: String, values: List<String>): String?
+    /** Fills in field [name] in one undoable step. An empty list clears it; a check box takes its on-value or nothing; a radio group takes one choice. */
+    fun setFormValue(name: String, values: List<String>)
     fun undo()
     fun redo()
     fun save()
