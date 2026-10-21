@@ -648,6 +648,41 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
 
     fun dropPending(p: PendingNote) { active?.pendingNotes?.remove(p) }
 
+    // ---- Comments (F012) ----
+    val noteEditing: Boolean get() = active?.commentEdit != null
+    fun startComment(page: Int, at: leaf.pdf.PagePoint) { active?.let { it.commentEdit = CommentEdit(page, at, null); it.selectedNote = null } }
+    fun openComment(n: leaf.pdf.NoteInfo) { active?.let { it.commentEdit = CommentEdit(n.page, null, n); it.selectedNote = n.id } }
+    fun cancelComment() { active?.commentEdit = null }
+
+    /** Saves the comment box: a new comment is added, an existing one gets its words changed. Blank text is ignored. */
+    fun saveComment(text: String) {
+        val t = active ?: return
+        val e = t.commentEdit ?: return
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        t.commentEdit = null
+        val old = e.note
+        if (old == null) {
+            val note = leaf.pdf.Note.Comment(e.page, t.penColour, e.at!!, clean)
+            t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
+            guarded("add the comment", "Adding the comment", soft = true) { it.doc.addNotes(listOf(note)) }
+        } else guarded("change the comment", "Saving the comment", soft = true) { it.doc.updateNoteText(old.id, clean) }
+    }
+
+    /** Removes a note; Undo brings it back. */
+    fun deleteNote(n: leaf.pdf.NoteInfo) {
+        val t = active ?: return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        t.commentEdit = null; t.selectedNote = null
+        guarded("delete the note", "Deleting the note", soft = true) { it.doc.deleteNote(n.id) }
+    }
+
+    fun copyNoteText(n: leaf.pdf.NoteInfo) {
+        try { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(n.text), null) }
+        catch (e: Exception) { message = Message("Could not copy", "Windows did not let Leaf use the clipboard just now. Try again.", true) }
+    }
+
     /** Scrolls to a note in the list so it is in view. */
     fun goToNote(n: leaf.pdf.NoteInfo) { scrollFraction = n.bounds.top; scrollRequest = n.page }
 

@@ -11,6 +11,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import leaf.pdf.MarkupKind
 import leaf.pdf.Note
@@ -41,12 +46,27 @@ enum class NoteTool(val label: String, val key: Char, val icon: ImageVector, val
     Highlight("Highlight", 'H', LeafIcons.Highlighter, true, "Drag across words to highlight them.", MarkupKind.Highlight),
     Underline("Underline", 'U', LeafIcons.FormatUnderlined, true, "Drag across words to underline them.", MarkupKind.Underline),
     Strike("Strike out", 'K', LeafIcons.Strikethrough, true, "Drag across words to cross them out.", MarkupKind.Strike),
-    Comment("Comment", 'C', LeafIcons.ChatBubble, false, "Click the page to leave a comment."),
+    Comment("Comment", 'C', LeafIcons.ChatBubble, true, "Click the page where the comment belongs."),
     Draw("Draw", 'D', LeafIcons.Draw, false, "Drag on the page to draw."),
     Shapes("Shapes", 'S', LeafIcons.Shapes, false, "Drag on the page to draw a shape."),
     TextBox("Text box", 'X', LeafIcons.TextBox, false, "Click the page and type."),
     Stamp("Stamp", 'T', LeafIcons.Stamp, false, "Click the page to place a stamp."),
 }
+
+/** Which notes the list shows. */
+enum class NoteFilter(val label: String) {
+    All("All"), Highlights("Highlights"), Comments("Comments"), Drawings("Drawings"), Text("Text");
+    fun matches(k: NoteKind) = when (this) {
+        All -> true
+        Highlights -> k == NoteKind.Highlight || k == NoteKind.Underline || k == NoteKind.Strike
+        Comments -> k == NoteKind.Comment
+        Drawings -> k == NoteKind.Drawing || k == NoteKind.Line || k == NoteKind.Arrow || k == NoteKind.Rectangle || k == NoteKind.Ellipse
+        Text -> k == NoteKind.Text
+    }
+}
+
+/** The comment box on a page: a new one at [at] (page fractions), or the existing [note]. */
+class CommentEdit(val page: Int, val at: leaf.pdf.PagePoint?, val note: NoteInfo?)
 
 /** A note that has been asked for but is not in the rewritten file yet. [forRevision] is the document version that will contain it. */
 class PendingNote(val note: Note, val forRevision: Int)
@@ -99,6 +119,7 @@ private val markerNames = listOf("Yellow", "Green", "Blue", "Pink")
 private val penNames = listOf("Black", "Grey", "Green", "Blue", "Red", "Purple")
 
 /** The right-hand "Add notes" panel (screen 04): tools, colours, and the list of notes in the document. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
     val c = Leaf.colors
@@ -144,29 +165,63 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
             Txt("Notes in this document", Leaf.type.label, modifier = Modifier.weight(1f))
             if (list != null) Txt("${list.size}", Leaf.type.caption, c.textMuted)
         }
+        if (list != null && list.isNotEmpty()) {
+            // Only kinds that are there get a chip, so the row never offers an empty list.
+            val kinds = NoteFilter.entries.filter { f -> f == NoteFilter.All || list.any { f.matches(it.kind) } }
+            if (kinds.size > 2) FlowRow(Modifier.padding(horizontal = LeafSpace.s5.dp).padding(bottom = LeafSpace.s3.dp), horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                kinds.forEach { f -> FilterChip(f.label, tab.noteFilter == f) { tab.noteFilter = f } }
+            }
+        }
         when {
             tab.noteListError != null -> Txt(tab.noteListError!!, Leaf.type.body, c.danger, Modifier.padding(horizontal = LeafSpace.s5.dp))
             list == null -> Txt("Reading the notes...", Leaf.type.body, c.textMuted, Modifier.padding(horizontal = LeafSpace.s5.dp))
             list.isEmpty() -> Txt("No notes yet. Pick a tool above, then mark the page.", Leaf.type.body, c.textMuted, Modifier.padding(horizontal = LeafSpace.s5.dp))
-            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s1.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
-                items(list, key = { it.id }) { n -> NoteRow(n) { state.goToNote(n) } }
+            else -> {
+                val shown = list.filter { tab.noteFilter.matches(it.kind) }
+                if (shown.isEmpty()) Txt("There are no ${tab.noteFilter.label.lowercase()} in this document.", Leaf.type.body, c.textMuted, Modifier.padding(horizontal = LeafSpace.s5.dp))
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s1.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                    items(shown, key = { it.id }) { n ->
+                        NoteRow(n, selected = tab.selectedNote == n.id, busy = state.busy != null,
+                            onClick = { tab.selectedNote = n.id; state.goToNote(n) }, onCopy = { state.copyNoteText(n) }, onDelete = { state.deleteNote(n) })
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun NoteRow(n: NoteInfo, onClick: () -> Unit) {
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.md.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).border(1.dp, c.border, shape).clickable(role = Role.Button, onClick = onClick).padding(LeafSpace.s4.dp),
-        horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp),
+    Box(
+        Modifier.clip(shape).background(if (selected) c.accentSoft else Color.Transparent).border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.borderInput, shape)
+            .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected }.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp),
+    ) { Txt(label, Leaf.type.caption) }
+}
+
+/** One note in the list. The chosen one also shows Copy and Delete; Delete is a single click because Undo takes it back. */
+@Composable
+private fun NoteRow(n: NoteInfo, selected: Boolean, busy: Boolean, onClick: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(if (selected) c.accentSoft else Color.Transparent).border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.border, shape)
+            .clickable(role = Role.Button, onClick = onClick).padding(LeafSpace.s4.dp),
+        verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
     ) {
-        Box(Modifier.padding(top = 4.dp).size(10.dp).clip(CircleShape).background(noteColor(n.colour)).border(1.dp, c.borderInput, CircleShape))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt("${n.kind.label()} · p. ${n.page + 1}", Leaf.type.caption, c.textMuted)
-            if (n.text.isNotBlank()) Txt(n.text, Leaf.type.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
+            Box(Modifier.padding(top = 4.dp).size(10.dp).clip(CircleShape).background(noteColor(n.colour)).border(1.dp, c.borderInput, CircleShape))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Txt("${n.kind.label()} · p. ${n.page + 1}", Leaf.type.caption, c.textMuted)
+                if (n.text.isNotBlank()) Txt(n.text, Leaf.type.label, maxLines = if (selected) 12 else 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (selected) Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+            if (n.text.isNotBlank()) LeafButton(if (copied) "Copied" else "Copy text", { onCopy(); copied = true }, kind = ButtonKind.Quiet, icon = LeafIcons.ContentCopy)
+            LeafButton("Delete", onDelete, kind = ButtonKind.Quiet, icon = LeafIcons.Delete, enabled = !busy)
         }
     }
 }

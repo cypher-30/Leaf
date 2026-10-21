@@ -78,6 +78,11 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** Every note in the document, read in the background after each change; null until the first read finishes. */
     var noteList by mutableStateOf<List<leaf.pdf.NoteInfo>?>(null)
     var noteListError by mutableStateOf<String?>(null)
+    var noteFilter by mutableStateOf(NoteFilter.All)
+    /** The note chosen in the list; it gets an outline on its page. */
+    var selectedNote by mutableStateOf<String?>(null)
+    /** The comment box that is open (new or existing), or null. */
+    var commentEdit by mutableStateOf<CommentEdit?>(null)
     /** Characters per "revision:page", for selecting text; loaded off the UI thread by the note layer. */
     val charCache = java.util.concurrent.ConcurrentHashMap<String, leaf.pdf.PageChars>()
     /** Notes shown on the pages while the file is being rewritten with them (see [PendingNote]). */

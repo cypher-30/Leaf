@@ -37,6 +37,17 @@ fun main(args: Array<String>) {
                 }
                 state.chooseTool(NoteTool.Highlight)
             }
+            // comments: a highlight and two comments, the first one opened in its box; newcomment: an empty box for a new comment
+            if (mode == "comments" || mode == "newcomment") {
+                state.doc!!.view.search(0, "the").matches.getOrNull(0)?.let { state.addMarkup(0, leaf.pdf.MarkupKind.Highlight, it.rects); while (state.busy != null) Thread.sleep(10) }
+                state.startComment(0, leaf.pdf.PagePoint(0.78f, 0.22f)); state.saveComment("Check the title spelling with the author before this goes out."); while (state.busy != null) Thread.sleep(10)
+                state.startComment(0, leaf.pdf.PagePoint(0.2f, 0.7f)); state.saveComment("Is this sentence still true?"); while (state.busy != null) Thread.sleep(10)
+                state.chooseTool(NoteTool.Comment)
+                val all = state.doc!!.view.allNotes()
+                if (mode == "comments") all.firstOrNull { it.kind == leaf.pdf.NoteKind.Comment }?.let { state.openComment(it) }
+                else state.startComment(0, leaf.pdf.PagePoint(0.5f, 0.45f))
+                state.active!!.noteList = all
+            }
         }
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {

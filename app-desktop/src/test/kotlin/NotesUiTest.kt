@@ -89,4 +89,50 @@ class NotesUiTest {
         if (s.busy != null) { s.addMarkup(0, MarkupKind.Highlight, hit.rects); assertTrue(s.message!!.title.contains("busy")) }
         idle(s); done(s)
     }
+
+    @Test fun aCommentIsAddedEditedAndDeleted() {
+        val s = ready(); s.openNotes(); s.chooseTool(NoteTool.Comment)
+        assertFalse(s.noteEditing)
+        s.startComment(0, leaf.pdf.PagePoint(0.5f, 0.5f)); assertTrue(s.noteEditing)
+        s.saveComment("   "); assertTrue(s.noteEditing, "blank text is not saved and the box stays open")
+        s.saveComment("  Check this date  "); idle(s)
+        assertFalse(s.noteEditing)
+        val c = s.doc!!.view.allNotes().single()
+        assertEquals(NoteKind.Comment, c.kind); assertEquals("Check this date", c.text); assertEquals(0, c.page)
+        s.openComment(c); assertTrue(s.noteEditing); assertEquals(c.id, s.active!!.selectedNote)
+        s.saveComment("Date is wrong"); idle(s)
+        assertEquals("Date is wrong", s.doc!!.view.allNotes().single().text)
+        s.undo(); idle(s); assertEquals("Check this date", s.doc!!.view.allNotes().single().text, "undo brings back the old words")
+        s.deleteNote(s.doc!!.view.allNotes().single()); idle(s)
+        assertEquals(0, s.doc!!.view.allNotes().size); assertNull(s.active!!.selectedNote)
+        s.undo(); idle(s); assertEquals(1, s.doc!!.view.allNotes().size)
+        done(s)
+    }
+
+    @Test fun cancellingACommentWritesNothing() {
+        val s = ready(); s.openNotes()
+        s.startComment(1, leaf.pdf.PagePoint(0.2f, 0.2f)); s.cancelComment(); idle(s)
+        assertFalse(s.noteEditing); assertEquals(0, s.doc!!.view.allNotes().size); assertFalse(s.doc!!.dirty)
+        done(s)
+    }
+
+    @Test fun theListFiltersByKind() {
+        val s = ready()
+        s.addMarkup(0, MarkupKind.Highlight, s.doc!!.view.search(0, "Honey").matches.first().rects); idle(s)
+        s.startComment(0, leaf.pdf.PagePoint(0.6f, 0.6f)); s.saveComment("Note to self"); idle(s)
+        val all = s.doc!!.view.allNotes()
+        assertEquals(2, all.size)
+        assertEquals(1, all.count { leaf.app.NoteFilter.Highlights.matches(it.kind) })
+        assertEquals(1, all.count { leaf.app.NoteFilter.Comments.matches(it.kind) })
+        assertEquals(0, all.count { leaf.app.NoteFilter.Drawings.matches(it.kind) })
+        assertEquals(2, all.count { leaf.app.NoteFilter.All.matches(it.kind) })
+        done(s)
+    }
+
+    @Test fun whileACommentBoxIsOpenTheToolLettersAreLeftToTheTextBox() {
+        val s = ready(); s.openNotes()
+        s.startComment(0, leaf.pdf.PagePoint(0.5f, 0.5f))
+        assertTrue(s.noteEditing, "Main ignores H, U, K and C while this is true")
+        done(s)
+    }
 }

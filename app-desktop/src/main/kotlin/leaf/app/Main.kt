@@ -156,7 +156,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && (e.key == Key.Escape || e.key == Key.Delete || (e.isCtrlPressed && e.key == Key.A))) {
                 when (e.key) { Key.Escape -> state.closeOrganise(); Key.Delete -> state.deleteSelection(); else -> state.selectAllPages() }; true
             }
-            else if (e.type == KeyEventType.KeyDown && state.notesOpen && !e.isCtrlPressed && !e.isAltPressed && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && !state.organiseOpen &&
+            else if (e.type == KeyEventType.KeyDown && state.notesOpen && !state.noteEditing && !e.isCtrlPressed && !e.isAltPressed && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen && !state.organiseOpen &&
                 (e.key == Key.Escape || NoteTool.entries.any { it.built && keyOf(it) == e.key })) {
                 // Letters pick a tool while the notes panel is open; Esc puts the tool down, and a second Esc closes the panel.
                 if (e.key == Key.Escape) { if (state.noteTool != null) state.chooseTool(null) else state.closeNotes() }

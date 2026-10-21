@@ -171,7 +171,7 @@ internal object NoteWriter {
     }
 
     /** Side of the comment icon in points. */
-    const val COMMENT_ICON = 20f
+    const val COMMENT_ICON = leaf.pdf.NoteLayout.COMMENT_ICON_PT
 }
 
 /** Notes found on a page, in the shape the interface wants. */

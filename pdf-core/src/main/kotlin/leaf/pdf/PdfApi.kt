@@ -324,3 +324,9 @@ object Arrange {
         return ArrangePlan(specs, setOf(after + 1))
     }
 }
+
+/** Sizes of things Leaf writes into pages, shared by the writer and the screen so a pending note and the saved one match. */
+object NoteLayout {
+    /** Side of the comment icon, in points. */
+    const val COMMENT_ICON_PT = 20f
+}

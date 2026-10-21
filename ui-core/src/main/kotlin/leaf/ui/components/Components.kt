@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -147,6 +148,32 @@ fun LeafTextInput(
             if (value.isEmpty()) Txt(placeholder, Leaf.type.body, c.textMuted)
         }
         if (error != null) Txt(error, Leaf.type.caption, c.danger)
+    }
+}
+
+/** A text box for several lines (comments, notes). Like [LeafTextInput] but it grows from [minHeight] and Enter starts a new line. */
+@Composable
+fun LeafTextArea(
+    value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "",
+    enabled: Boolean = true, minHeight: androidx.compose.ui.unit.Dp = 88.dp, focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+) {
+    val c = Leaf.colors
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    Box(
+        modifier.fillMaxWidth().heightIn(min = minHeight).clip(shape)
+            .background(if (enabled) c.surface else c.surfaceDisabled)
+            .border(if (focused) 2.dp else 1.dp, if (focused) c.accent else c.borderInput, shape)
+            .padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
+    ) {
+        BasicTextField(
+            value, onChange, enabled = enabled, interactionSource = src,
+            textStyle = Leaf.type.body.copy(color = if (enabled) c.text else c.textDisabled),
+            cursorBrush = SolidColor(c.accent),
+            modifier = if (focusRequester != null) Modifier.fillMaxWidth().focusRequester(focusRequester) else Modifier.fillMaxWidth(),
+        )
+        if (value.isEmpty()) Txt(placeholder, Leaf.type.body, c.textMuted)
     }
 }
 
