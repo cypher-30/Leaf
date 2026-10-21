@@ -91,8 +91,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Add notes"].orEmpty() + listOf("note", "marker", "strikethrough", "strike", "mark up"), idle, busyNote) { if (!state.openNotes()) onOpen() }
     out += PaletteCommand("form", "Fill in form", "Type into form fields, tick boxes and choose answers. Fields are tinted so you can see where to type.", LeafIcons.Edit, "Tools", null,
         TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
-    out += PaletteCommand("tool-sign", "Sign a PDF", "Draw, type or add a picture of your signature.", LeafIcons.Edit, "Not in Leaf yet", null,
-        listOf("signature", "sign", "initial", "autograph"), false, "Not in Leaf yet.")
+    out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
+        listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
     out += PaletteCommand("merge", "Merge PDFs", "Join several PDFs into one new file. The originals are not changed.", LeafIcons.CallMerge, "Tools", null,
         TOOL_SYNONYMS["Merge"].orEmpty() + listOf("merge", "concatenate", "combine files"), idle, busyNote) { state.openMerge() }
     out += PaletteCommand("split", "Split a PDF", "Break one PDF into several smaller files. The original is not changed.", LeafIcons.CallSplit, "Tools", null,

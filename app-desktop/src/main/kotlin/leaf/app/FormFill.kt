@@ -113,6 +113,7 @@ fun FormPanel(state: AppState, modifier: Modifier = Modifier) {
         }
         Column(Modifier.fillMaxWidth().border(1.dp, c.border).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             LeafCheckbox(tab.showFields, { tab.showFields = it }, "Show where to fill in")
+            LeafButton("Add your signature...", { state.openSign() }, kind = ButtonKind.Quiet, icon = LeafIcons.Signature)
             Txt("Tints every field on the page so you can see where to type. The tint is never saved in your file.", Leaf.type.caption, c.textMuted)
             if (fields != null && fields.isNotEmpty()) {
                 val empty = fields.count { it.required && it.values.isEmpty() && !it.readOnly }

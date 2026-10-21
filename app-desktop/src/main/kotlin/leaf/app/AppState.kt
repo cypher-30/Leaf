@@ -54,7 +54,7 @@ class PageCache(private val maxBytes: Long = 256L * 1024 * 1024) {
 
 private const val MAX_HITS = 500
 
-class AppState(private val recent: RecentFiles? = null, private val settings: SettingsStore? = null) {
+class AppState(private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null) {
     /** Every open file, in the order of the tab strip. */
     val tabs = androidx.compose.runtime.mutableStateListOf<DocTab>()
     /** The tab being shown, or null when the Home screen is showing. */
@@ -189,6 +189,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
             tabs.add(tab); activeId = tab.id; message = null
             organiseOpen = organiseAfterOpen; organiseAfterOpen = false // a newly opened file is read first unless Organise was what was asked for
             if (formAfterOpen) { tab.formOpen = true; formAfterOpen = false }
+            if (signAfterOpen) { tab.signOpen = true; signAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
             saveThumbnailLater(file, d)
@@ -462,7 +463,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     val searchNote: String? get() = active?.searchNote
     val searchFocusTick: Int get() = active?.searchFocusTick ?: 0
 
-    fun openSearch() { val t = active ?: return; if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); t.searchOpen = true; t.searchFocusTick++ }
+    fun openSearch() { val t = active ?: return; if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.searchOpen = true; t.searchFocusTick++ }
     fun closeSearch() { val t = active ?: return; t.searchOpen = false; t.searchToken.incrementAndGet(); t.searching = false }
 
     /** Typing: waits a quarter of a second after the last key so every letter does not start a new scan of the document. */
@@ -603,6 +604,44 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
         }
     }
 
+    // ---- Sign (F033): signatures are kept on this PC (only the real app gives a store; tests keep them in memory) ----
+    val signatures = androidx.compose.runtime.mutableStateListOf<SavedSignature>().also { l -> signStore?.list()?.let { l.addAll(it) } }
+    val signOpen: Boolean get() = active?.signOpen ?: false
+    var signAfterOpen = false
+
+    /** Opens the Sign panel for the shown file; with no file open, [signAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openSign(): Boolean {
+        val t = active ?: run { signAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
+        closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
+        t.signOpen = true
+        return true
+    }
+    fun closeSign() { val t = active; if (t != null) { t.signOpen = false; t.signChosen = null }; signAfterOpen = false }
+    fun chooseSignature(id: String?) { active?.signChosen = id }
+
+    /** Keeps a new signature picture and chooses it, ready to place. False (with a message) when it could not be kept. */
+    fun saveSignature(png: ByteArray): Boolean {
+        val s = try { signStore?.add(png) ?: SavedSignature("mem-" + System.nanoTime(), java.io.File.createTempFile("sig", ".png").also { it.writeBytes(png); it.deleteOnExit() }) }
+        catch (e: Exception) { message = Message("Could not keep the signature", e.message ?: "Leaf could not write to its data folder.", true); return false }
+        signatures.add(s); active?.signChosen = s.id
+        return true
+    }
+    fun deleteSignature(id: String) {
+        signStore?.delete(id); signatures.removeAll { it.id == id }
+        tabs.forEach { if (it.signChosen == id) it.signChosen = null }
+    }
+
+    /** Puts the chosen signature at [rect] (page fractions) of [page] as one undoable edit; it shows at once until the new picture arrives. */
+    fun placeSignature(page: Int, rect: leaf.pdf.PageRect) {
+        val t = active ?: return
+        val sig = signatures.firstOrNull { it.id == t.signChosen } ?: return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        val note = leaf.pdf.Note.Picture(page, rect, sig.png(), "Signature")
+        t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
+        guarded("place the signature", "Adding the signature", soft = true) { it.doc.addNotes(listOf(note)) }
+    }
+
     // ---- Fill in form (F029) ----
     val formOpen: Boolean get() = active?.formOpen ?: false
     /** Set by the Home card when no file is open yet: the panel opens as soon as the chosen file is open. */
@@ -614,7 +653,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
-        closeSearch(); if (t.notesOpen) closeNotes()
+        closeSearch(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
         t.formOpen = true
         return true
     }
@@ -711,7 +750,7 @@ class AppState(private val recent: RecentFiles? = null, private val settings: Se
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; organiseOpen = false
-        closeSearch(); if (t.formOpen) closeForm(); t.notesOpen = true
+        closeSearch(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
         return true
     }
     fun closeNotes() { flushInk(); val t = active; if (t != null) { t.notesOpen = false; t.noteTool = null }; notesAfterOpen = false }

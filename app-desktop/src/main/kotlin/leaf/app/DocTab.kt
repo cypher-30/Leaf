@@ -69,6 +69,12 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var searchFocusTick by mutableStateOf(0)
     val searchToken = java.util.concurrent.atomic.AtomicInteger()
 
+    // ---- Sign (F033), one set per tab ----
+    /** The "Sign" panel is shown beside the pages while true. */
+    var signOpen by mutableStateOf(false)
+    /** The saved signature chosen to place (its id), or null. */
+    var signChosen by mutableStateOf<String?>(null)
+
     // ---- Fill in form (F029), one set per tab ----
     /** The "Fill in form" panel is shown beside the pages while true. */
     var formOpen by mutableStateOf(false)

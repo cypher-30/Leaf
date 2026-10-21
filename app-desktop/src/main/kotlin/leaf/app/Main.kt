@@ -134,7 +134,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
     settings: SettingsStore? = if (recent == null) null else SettingsStore.default(), onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
-    val state = remember { AppState(recent, settings).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
+    val state = remember { AppState(recent, settings, SignatureStore.default()).also { s -> args.firstOrNull()?.let { s.open(File(it), wait = true) }; onReady(s) } }
     // The splash only plays when Leaf starts empty (a PDF given on the command line goes straight to the reader). While it plays,
     // PDFium and PDFBox are loaded on a background thread so the first open is quick; the splash is cut short if a file opens first.
     var splashDone by remember { mutableStateOf(!splash || args.isNotEmpty()) }
@@ -165,6 +165,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             }
             else if (state.formEditing && e.type == KeyEventType.KeyDown && (!e.isCtrlPressed || e.key == Key.Z || e.key == Key.Y)) false // typing in a field or choosing: keys belong to it
             else if (state.formOpen && e.type == KeyEventType.KeyDown && e.key == Key.Escape && !state.paletteOpen && !state.settingsOpen) { state.closeForm(); true }
+            else if (state.signOpen && state.active?.signChosen != null && e.type == KeyEventType.KeyDown && e.key == Key.Escape && !state.paletteOpen && !state.settingsOpen) { state.chooseSignature(null); true }
             else if (state.noteEditing && e.type == KeyEventType.KeyDown && e.isCtrlPressed && (e.key == Key.Z || e.key == Key.Y)) false // typing in a note: Undo belongs to the text box
             else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }

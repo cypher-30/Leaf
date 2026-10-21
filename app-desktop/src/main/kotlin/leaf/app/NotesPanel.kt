@@ -88,7 +88,7 @@ fun noteColourFor(tab: DocTab, tool: NoteTool): Int = if (tool == NoteTool.Highl
 fun NoteKind.label(): String = when (this) {
     NoteKind.Highlight -> "Highlight"; NoteKind.Underline -> "Underline"; NoteKind.Strike -> "Strike out"; NoteKind.Comment -> "Comment"
     NoteKind.Drawing -> "Drawing"; NoteKind.Line -> "Line"; NoteKind.Arrow -> "Arrow"; NoteKind.Rectangle -> "Rectangle"
-    NoteKind.Ellipse -> "Ellipse"; NoteKind.Text -> "Text box"; NoteKind.Other -> "Note"
+    NoteKind.Ellipse -> "Ellipse"; NoteKind.Text -> "Text box"; NoteKind.Picture -> "Signature or picture"; NoteKind.Other -> "Note"
 }
 
 /** A document colour (0xRRGGBB) as a Compose colour. Note colours are document content, not theme (see [NoteColours]). */

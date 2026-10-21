@@ -206,6 +206,12 @@ fun NoteLayer(state: AppState, index: Int, fresh: Boolean) {
             }
             (p.note as? Note.Ink)?.let { drawInk(it.strokes, it.colour, it.widthPt * size.width / pageW) }
             (p.note as? Note.Shape)?.let { drawShape(it.kind, it.from, it.to, it.colour, it.widthPt * size.width / pageW, it.filled) }
+            (p.note as? Note.Picture)?.let { n ->
+                pictureOf(n.png)?.let { bmp ->
+                    val tl = Offset(n.rect.left * size.width, n.rect.top * size.height)
+                    drawImage(bmp, dstOffset = androidx.compose.ui.unit.IntOffset(tl.x.toInt(), tl.y.toInt()), dstSize = androidx.compose.ui.unit.IntSize(((n.rect.right - n.rect.left) * size.width).toInt().coerceAtLeast(1), ((n.rect.bottom - n.rect.top) * size.height).toInt().coerceAtLeast(1)))
+                }
+            }
             (p.note as? Note.TextBox)?.let { n ->
                 val sizePx = n.sizePt * size.width / pageW
                 val width = (((n.rect.right - n.rect.left) * size.width) - 4f * size.width / pageW).toInt().coerceAtLeast(1)

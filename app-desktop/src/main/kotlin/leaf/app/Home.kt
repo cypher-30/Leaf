@@ -59,7 +59,7 @@ val HOME_TASKS = listOf(
     HomeTask("Read", "Open a PDF and move through it.", LeafIcons.MenuBook, true),
     HomeTask("Edit text", "Change words and pictures on the page.", LeafIcons.Title, false),
     HomeTask("Add notes", "Highlight, comment, draw and stamp.", LeafIcons.Highlighter, true),
-    HomeTask("Fill and sign", "Type into forms and tick boxes. Signing comes later.", LeafIcons.Edit, true),
+    HomeTask("Fill and sign", "Type into forms, tick boxes and add your signature.", LeafIcons.Edit, true),
     HomeTask("Organise pages", "Reorder, turn, copy, delete and add pages.", LeafIcons.GridView, true),
     HomeTask("Merge", "Join several PDFs into one file.", LeafIcons.CallMerge, true),
     HomeTask("Split", "Break one PDF into smaller files.", LeafIcons.CallSplit, true),

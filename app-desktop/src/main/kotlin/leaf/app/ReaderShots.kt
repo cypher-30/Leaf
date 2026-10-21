@@ -97,6 +97,18 @@ fun main(args: Array<String>) {
             if (mode == "edit") state.clickField(field("start_date"), 0)
             if (mode == "choice") state.clickField(field("plot_size"), 0)
         }
+        // LEAF_SHOT_SIGN=panel|placed: open Sign with a typed and a drawn signature made through the real code path; placed also puts one on the page.
+        System.getenv("LEAF_SHOT_SIGN")?.let { mode ->
+            val t = state.active!!
+            state.openSign()
+            val P = { x: Float, y: Float -> leaf.pdf.PagePoint(x, y) }
+            val drawn = SignatureImages.fromStrokes(listOf((0..60).map { i -> P(10f + i * 3.5f, 45f + 28f * kotlin.math.sin(i / 5f) * (1f - i / 90f)) }, listOf(P(20f, 75f), P(190f, 70f), P(215f, 74f))), leaf.pdf.NoteColours.pens[3], 2.5f)!!
+            state.saveSignature(drawn)
+            state.saveSignature(SignatureImages.fromText("Amina Wanjiru", SignatureImages.TypedStyle.Flowing, leaf.pdf.NoteColours.pens[0])!!)
+            if (mode == "placed") {
+                state.placeSignature(0, leaf.pdf.PageRect(0.5f, 0.62f, 0.85f, 0.72f)); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(250)
+            }
+        }
         val (sw, sh) = System.getenv("LEAF_SHOT_SIZE")?.split("x")?.map { it.toInt() } ?: listOf(1280, 860)
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) {
