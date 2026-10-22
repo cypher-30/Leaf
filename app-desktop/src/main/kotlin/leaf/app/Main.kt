@@ -171,6 +171,17 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (e.type == KeyEventType.KeyDown && (e.key == Key.PageDown || e.key == Key.PageUp) && !e.isCtrlPressed && !e.isAltPressed && state.readerVisible && !state.paletteOpen && !state.noteEditing && !state.formEditing && state.passwordPrompt == null) {
                 state.pageStep(if (e.key == Key.PageDown) 1 else -1); true
             }
+            else if (e.type == KeyEventType.KeyDown && (e.key == Key.Menu || (e.key == Key.F10 && e.isShiftPressed)) && state.doc != null && (state.readerVisible || state.organiseOpen) && !state.paletteOpen) { state.openPageMenuFromKeyboard(); true }
+            else if (e.type == KeyEventType.KeyDown && state.organiseOpen && !e.isCtrlPressed && !e.isAltPressed && !state.paletteOpen && !state.settingsOpen && !state.mergeOpen && !state.splitOpen &&
+                (e.key == Key.DirectionLeft || e.key == Key.DirectionRight || e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.MoveHome || e.key == Key.MoveEnd)) {
+                when (e.key) {
+                    Key.DirectionLeft -> state.moveChosenPage(-1, 0, e.isShiftPressed); Key.DirectionRight -> state.moveChosenPage(1, 0, e.isShiftPressed)
+                    Key.DirectionUp -> state.moveChosenPage(0, -1, e.isShiftPressed); Key.DirectionDown -> state.moveChosenPage(0, 1, e.isShiftPressed)
+                    Key.MoveHome -> state.moveChosenPage(0, 0, e.isShiftPressed, to = 0); else -> state.moveChosenPage(0, 0, e.isShiftPressed, to = Int.MAX_VALUE)
+                }
+                true
+            }
+            else if (e.type == KeyEventType.KeyDown && !e.isCtrlPressed && !e.isAltPressed && (e.key == Key.MoveHome || e.key == Key.MoveEnd || e.key == Key.Spacebar || e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.DirectionLeft || e.key == Key.DirectionRight) && state.readingKey(e.key, e.isShiftPressed)) true
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.settingsOpen) { state.settingsOpen = false; true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.mergeOpen && !state.paletteOpen) { state.closeMerge(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.splitOpen && !state.paletteOpen) { state.closeSplit(); true }

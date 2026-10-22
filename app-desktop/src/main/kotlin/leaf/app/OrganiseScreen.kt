@@ -1,5 +1,6 @@
 package leaf.app
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +77,10 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
     val density = LocalDensity.current
     val rects = remember { mutableStateMapOf<Int, Rect>() }
     var dragFrom by remember { mutableStateOf<Int?>(null) }
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val cursor = state.active?.cursor ?: 0
+    LaunchedEffect(cursor) { if (cursor in 0 until n) { val shown = gridState.layoutInfo.visibleItemsInfo; if (shown.none { it.index == cursor }) gridState.animateScrollToItem(cursor) } }
+    LaunchedEffect(rects.size, sel.size) { state.organiseColumns = rects.values.map { it.top.toInt() }.groupingBy { it }.eachCount().values.maxOrNull() ?: 1 }
     var dropBefore by remember { mutableStateOf<Int?>(null) }
 
     Column(modifier.fillMaxSize().background(c.bg)) {
@@ -125,7 +130,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
             state.message?.let { LeafBanner(it.title, it.body, if (it.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth()) }
         }
         LazyVerticalGrid(
-            GridCells.Adaptive(CELL_W + LeafSpace.s5.dp), Modifier.weight(1f).fillMaxWidth(),
+            GridCells.Adaptive(CELL_W + LeafSpace.s5.dp), Modifier.weight(1f).fillMaxWidth(), state = gridState,
             contentPadding = PaddingValues(LeafSpace.s6.dp), horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp),
         ) {
             items((0 until n).toList(), key = { it }) { i ->
@@ -135,6 +140,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                 DisposableEffect(i) { onDispose { rects.remove(i) } }
                 var accum by remember(i) { mutableStateOf(Offset.Zero) }
                 var menuAt by remember(i) { mutableStateOf<androidx.compose.ui.unit.IntOffset?>(null) }
+                LaunchedEffect(state.menuRequest) { if (state.menuRequest == i && state.organiseOpen) { menuAt = androidx.compose.ui.unit.IntOffset(24, 24); state.menuRequest = null } }
                 Column(
                     Modifier.fillMaxWidth()
                         .onGloballyPositioned { rects[i] = Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }

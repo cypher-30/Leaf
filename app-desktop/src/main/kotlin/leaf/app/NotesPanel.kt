@@ -104,7 +104,7 @@ private fun ToolTile(tool: NoteTool, selected: Boolean, onClick: () -> Unit, mod
         modifier.height(54.dp).clip(shape)
             .background(if (selected) c.accentSoft else Color.Transparent)
             .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else if (on) c.borderInput else c.border, shape)
-            .clickable(enabled = on, role = Role.RadioButton, onClick = onClick)
+            .focusVisible().clickable(enabled = on, role = Role.RadioButton, onClick = onClick)
             .semantics { this.selected = selected; if (!on) contentDescription = "${tool.label}, not in Leaf yet" },
         contentAlignment = Alignment.Center,
     ) {
@@ -121,7 +121,7 @@ private fun Swatch(rgb: Int, selected: Boolean, label: String, onClick: () -> Un
     val c = Leaf.colors
     Box(
         Modifier.size(30.dp).clip(CircleShape).border(2.dp, if (selected) c.text else Color.Transparent, CircleShape)
-            .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected; contentDescription = label },
+            .focusVisible().clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected; contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Box(Modifier.size(22.dp).clip(CircleShape).background(noteColor(rgb)).border(1.dp, c.borderInput, CircleShape)) }
 }
@@ -236,7 +236,7 @@ private fun ShapeTile(name: String, icon: ImageVector, selected: Boolean, onClic
     Column(
         modifier.height(56.dp).clip(shape).background(if (selected) c.accentSoft else Color.Transparent)
             .border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.borderInput, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected },
+            .focusVisible().clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = c.text)
@@ -270,7 +270,7 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(LeafRadius.md.dp)
     Box(
         Modifier.clip(shape).background(if (selected) c.accentSoft else Color.Transparent).border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.borderInput, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected }.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp),
+            .focusVisible().clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected }.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp),
     ) { Txt(label, Leaf.type.caption) }
 }
 
@@ -283,7 +283,7 @@ private fun NoteRow(n: NoteInfo, selected: Boolean, busy: Boolean, onClick: () -
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (selected) c.accentSoft else Color.Transparent).border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.border, shape)
-            .clickable(role = Role.Button, onClick = onClick).padding(LeafSpace.s4.dp),
+            .focusVisible().clickable(role = Role.Button, onClick = onClick).padding(LeafSpace.s4.dp),
         verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {

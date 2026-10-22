@@ -156,7 +156,7 @@ private fun CommandRow(cmd: PaletteCommand, selected: Boolean, onHover: () -> Un
         Modifier.fillMaxWidth().clip(RoundedCornerShape(LeafRadius.md.dp))
             .background(if (selected) c.accentSoft else Color.Transparent)
             .hoverable(src)
-            .clickable(enabled = cmd.available, role = Role.Button, onClick = onClick)
+            .focusVisible().clickable(enabled = cmd.available, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = cmd.title + ". " + (if (cmd.available) cmd.description else cmd.note ?: ""); if (!cmd.available) disabled() }
             .padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp)
             .alpha(if (cmd.available) 1f else 0.7f),
@@ -181,7 +181,7 @@ fun PaletteButton(state: AppState, modifier: Modifier = Modifier, compact: Boole
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.md.dp)
     Row(
-        modifier.clip(shape).border(1.dp, c.borderInput, shape).clickable(role = Role.Button) { state.openPalette() }
+        modifier.clip(shape).border(1.dp, c.borderInput, shape).focusVisible().clickable(role = Role.Button) { state.openPalette() }
             .semantics { contentDescription = "Find a tool or file (Ctrl+K)" }.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
     ) {

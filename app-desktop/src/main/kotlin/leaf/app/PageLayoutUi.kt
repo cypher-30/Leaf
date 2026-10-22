@@ -50,3 +50,16 @@ fun FullscreenBar(state: AppState, modifier: Modifier = Modifier) {
         LeafButton("Leave full screen (Esc)", { state.exitFullscreen() }, kind = ButtonKind.Secondary)
     }
 }
+
+/** The width of the window in dp, so screens can drop extras when it is narrow (a small window, or a big display scale such as 150%). */
+@Composable
+fun windowWidthDp(): Float = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width / androidx.compose.ui.platform.LocalDensity.current.density
+
+/** Windows / Light / Dark in the header. In a narrow window it is left out (Settings has the same choice) so the other buttons keep their room. */
+@Composable
+fun ThemeSwitch(state: AppState) {
+    if (windowWidthDp() >= NARROW_DP) leaf.ui.components.LeafSegmented(listOf("Windows", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = leaf.ui.theme.ThemeChoice.entries[it] })
+}
+
+/** Below this many dp the header and reader drop their extras and the page list hides. */
+const val NARROW_DP = 640f

@@ -1,5 +1,6 @@
 package leaf.app
 
+import leaf.ui.components.focusVisible
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
@@ -58,7 +59,7 @@ fun PageLinkLayer(state: AppState, index: Int) {
                 Box(
                     Modifier.width(maxWidth * (l.right - l.left)).height(maxHeight * (l.bottom - l.top))
                         .pointerHoverIcon(PointerIcon.Hand)
-                        .clickable(role = Role.Button) { state.followLink(l) },
+                        .focusVisible().clickable(role = Role.Button) { state.followLink(l) },
                 )
             }
         }

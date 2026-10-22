@@ -104,7 +104,7 @@ fun FindPanel(state: AppState, modifier: Modifier = Modifier) {
                 val sel = i == state.currentHit
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(LeafRadius.md.dp)).background(if (sel) c.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable(role = Role.Button) { state.selectHit(i) }.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
+                        .focusVisible().clickable(role = Role.Button) { state.selectHit(i) }.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
                     horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp),
                 ) {
                     Txt("p. ${h.page + 1}", Leaf.type.label, c.textMuted, Modifier.width(36.dp))

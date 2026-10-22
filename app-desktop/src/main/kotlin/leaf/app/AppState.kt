@@ -423,6 +423,52 @@ class AppState(
         }
     }
 
+    private val ARROW_SCROLL_PX = 90f
+
+    // ---- Keyboard everywhere (F071) ----
+    /** Set by the Menu key or Shift+F10: the page whose right-click menu should open (the page itself consumes it). */
+    var menuRequest by mutableStateOf<Int?>(null)
+    /** Set by the arrow keys: how far to scroll the reader, in pixels (the page view consumes it). */
+    var scrollNudge by mutableStateOf<Float?>(null)
+    /** How many page pictures sit in one row of Organise now, set by the screen so Up and Down move by a row. */
+    var organiseColumns = 1
+
+    /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !redactOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+
+    /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
+    fun openPageMenuFromKeyboard() {
+        val t = active ?: return
+        menuRequest = if (organiseOpen) (selection.minOrNull() ?: 0).also { if (selection.isEmpty()) selectPage(0) } else t.currentPage
+    }
+
+    /** Arrow keys, Home and End in Organise: moves the chosen page (Shift extends the choice). [dx] and [dy] are steps across and down; [to] jumps to the first or last page. */
+    fun moveChosenPage(dx: Int, dy: Int, extend: Boolean, to: Int? = null) {
+        val t = active ?: return
+        val n = t.doc.view.pageCount
+        if (n == 0) return
+        val from = if (extend) t.cursor else (selection.lastOrNull() ?: t.cursor)
+        val target = (to ?: (from + dx + dy * organiseColumns)).coerceIn(0, n - 1)
+        t.cursor = target
+        selectPage(target, shift = extend)
+    }
+
+    /** Keys that read the document: Home, End, Space, Shift+Space and the arrows. Returns true when the key was used. */
+    fun readingKey(key: androidx.compose.ui.input.key.Key, shift: Boolean): Boolean {
+        if (!readingKeysFree) return false
+        val n = doc?.view?.pageCount ?: return false
+        return when (key) {
+            androidx.compose.ui.input.key.Key.MoveHome -> { goToPage(0); true }
+            androidx.compose.ui.input.key.Key.MoveEnd -> { goToPage(n - 1); true }
+            androidx.compose.ui.input.key.Key.Spacebar -> { pageStep(if (shift) -1 else 1); true }
+            androidx.compose.ui.input.key.Key.DirectionDown -> { scrollNudge = ARROW_SCROLL_PX; true }
+            androidx.compose.ui.input.key.Key.DirectionUp -> { scrollNudge = -ARROW_SCROLL_PX; true }
+            androidx.compose.ui.input.key.Key.DirectionRight -> if (pageLayout.paged) { pageStep(1); true } else false
+            androidx.compose.ui.input.key.Key.DirectionLeft -> if (pageLayout.paged) { pageStep(-1); true } else false
+            else -> false
+        }
+    }
+
     // ---- Page layout and full screen (F002) ----
     var pageLayout by mutableStateOf(saved.pageLayout)
         private set
@@ -1045,6 +1091,7 @@ class AppState(
             else -> setOf(i)
         }
         if (!shift) t.selectAnchor = i
+        t.cursor = i
     }
     fun selectAllPages() { val t = active ?: return; t.selection = (0 until t.doc.view.pageCount).toSet() }
     fun clearSelection() { active?.selection = emptySet() }

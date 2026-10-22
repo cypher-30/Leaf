@@ -145,7 +145,7 @@ private fun FieldRow(f: FormField, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(LeafRadius.md.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (selected) c.accentSoft else Color.Transparent).border(if (selected) 2.dp else 1.dp, if (selected) c.accent else c.border, shape)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
+            .focusVisible().clickable(role = Role.Button, onClick = onClick).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
@@ -313,7 +313,7 @@ private fun ChoicePopup(state: AppState, f: FormField, offset: IntOffset, minWid
             f.options.forEach { o ->
                 val on = o in f.values
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { state.chooseOption(f, o) }.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
+                    Modifier.fillMaxWidth().focusVisible().clickable(role = Role.Button) { state.chooseOption(f, o) }.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
                 ) {
                     Box(Modifier.size(16.dp)) { if (on) Icon(LeafIcons.Check, "Chosen", Modifier.size(16.dp), tint = c.accent) }

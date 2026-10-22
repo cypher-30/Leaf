@@ -273,7 +273,7 @@ private fun NoteMarks(state: AppState, tab: DocTab, index: Int) {
             Box(
                 Modifier.offset { IntOffset((b.left * box.width).toInt(), (b.top * box.height).toInt()) }
                     .size(with(density) { ((b.right - b.left) * box.width).toDp() }, with(density) { ((b.bottom - b.top) * box.height).toDp() })
-                    .pointerHoverIcon(PointerIcon.Hand).clickable(role = Role.Button) { if (n.kind == NoteKind.Text) state.openTextBox(n) else state.openComment(n) },
+                    .pointerHoverIcon(PointerIcon.Hand).focusVisible().clickable(role = Role.Button) { if (n.kind == NoteKind.Text) state.openTextBox(n) else state.openComment(n) },
             )
         }
         if (edit != null && box.width > 0) {

@@ -129,7 +129,7 @@ private fun InkChoice(rgb: Int, onChange: (Int) -> Unit) {
         inkChoices.forEach { (v, name) ->
             Box(
                 Modifier.size(30.dp).clip(CircleShape).border(2.dp, if (rgb == v) c.text else Color.Transparent, CircleShape)
-                    .clickable(role = Role.RadioButton) { onChange(v) }.semantics { selected = rgb == v; contentDescription = name },
+                    .focusVisible().clickable(role = Role.RadioButton) { onChange(v) }.semantics { selected = rgb == v; contentDescription = name },
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(22.dp).clip(CircleShape).background(noteColor(v)).border(1.dp, c.borderInput, CircleShape)) }
         }

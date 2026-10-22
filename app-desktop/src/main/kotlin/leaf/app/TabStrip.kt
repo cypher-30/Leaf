@@ -58,7 +58,7 @@ private fun TabChip(
         if (dirty) Box(Modifier.size(8.dp).clip(RoundedCornerShape(LeafRadius.full.dp)).background(c.accent).semantics { contentDescription = "Has unsaved changes" })
         if (onClose != null) {
             Box(
-                Modifier.size(22.dp).clip(RoundedCornerShape(LeafRadius.sm.dp)).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Close $label" },
+                Modifier.size(22.dp).clip(RoundedCornerShape(LeafRadius.sm.dp)).focusVisible().clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Close $label" },
                 contentAlignment = Alignment.Center,
             ) { Icon(LeafIcons.Close, null, Modifier.size(14.dp), tint = c.textMuted) }
         }

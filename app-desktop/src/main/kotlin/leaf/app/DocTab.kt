@@ -33,6 +33,8 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var selection by mutableStateOf<Set<Int>>(emptySet())
     /** The page a Shift-click range starts from. */
     var selectAnchor = 0
+    /** The page the arrow keys move from in Organise. */
+    var cursor = 0
 
     val name: String get() = doc.sourceName
 

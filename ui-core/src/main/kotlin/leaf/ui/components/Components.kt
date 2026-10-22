@@ -48,6 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -85,6 +88,22 @@ fun Modifier.focusRing(focused: Boolean, color: Color, radius: Int): Modifier = 
             CornerRadius((radius.dp.toPx() + o)), Stroke(LeafFocus.width.dp.toPx()),
         )
     }
+
+/**
+ * Draws the keyboard focus ring (2 px, accent) just inside the element when something under it has focus. For custom clickable rows and
+ * cards: put it BEFORE `.clickable(...)` so it sees that element's focus. It is drawn inside, so a clip around the element cannot hide it.
+ */
+fun Modifier.focusVisible(radius: Int = LeafRadius.sm): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    val ring = Leaf.colors.accent
+    Modifier.onFocusChanged { focused = it.hasFocus }.drawWithContent {
+        drawContent()
+        if (focused) {
+            val w = LeafFocus.width.dp.toPx()
+            drawRoundRect(ring, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), CornerRadius(radius.dp.toPx()), Stroke(w))
+        }
+    }
+}
 
 @Composable
 private fun <T> motion(): androidx.compose.animation.core.TweenSpec<T> =
@@ -302,7 +321,7 @@ fun LeafSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit,
             Box(
                 Modifier.height(30.dp).clip(RoundedCornerShape(LeafRadius.sm.dp))
                     .background(if (sel) c.surface else Color.Transparent)
-                    .clickable(role = Role.RadioButton) { onSelect(i) }.padding(horizontal = LeafSpace.s5.dp),
+                    .focusVisible().clickable(role = Role.RadioButton) { onSelect(i) }.padding(horizontal = LeafSpace.s5.dp),
                 contentAlignment = Alignment.Center,
             ) { Txt(o, Leaf.type.label, if (sel) c.text else c.textMuted) }
         }
@@ -360,7 +379,7 @@ fun LeafProgress(fraction: Float, modifier: Modifier = Modifier) {
 fun LeafTab(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = Leaf.colors
     Column(
-        Modifier.clickable(role = Role.Tab, onClick = onClick).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
+        Modifier.focusVisible().clickable(role = Role.Tab, onClick = onClick).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Txt(label, Leaf.type.label, if (selected) c.text else c.textMuted)

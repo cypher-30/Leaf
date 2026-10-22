@@ -113,7 +113,7 @@ private fun PresetCard(p: CompressPreset, chosen: Boolean, onClick: () -> Unit) 
     val shape = RoundedCornerShape(LeafRadius.md.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(if (chosen) c.accentSoft else c.surface).border(if (chosen) 2.dp else 1.dp, if (chosen) c.accent else c.border, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = chosen }.padding(LeafSpace.s4.dp),
+            .focusVisible().clickable(role = Role.RadioButton, onClick = onClick).semantics { selected = chosen }.padding(LeafSpace.s4.dp),
         verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically) {

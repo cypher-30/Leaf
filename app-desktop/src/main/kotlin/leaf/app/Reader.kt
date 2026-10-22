@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,6 +96,7 @@ private class LayoutEnv(
 @Composable
 private fun ReaderPage(state: AppState, i: Int, w: Dp, h: Dp, widthPx: Int) {
     var menuAt by remember(i) { mutableStateOf<IntOffset?>(null) }
+    LaunchedEffect(state.menuRequest) { if (state.menuRequest == i && !state.organiseOpen) { menuAt = IntOffset(24, 24); state.menuRequest = null } }
     Box(Modifier.onSecondaryClick(i) { menuAt = it.round() }) {
         PageImage(
             state, i, widthPx,
@@ -175,6 +177,7 @@ private fun ScrollingRows(state: AppState, listState: LazyListState, env: Layout
             }
         }
     }
+    LaunchedEffect(state.scrollNudge) { state.scrollNudge?.let { listState.scrollBy(it); state.scrollNudge = null } }
     LaunchedEffect(listState, rows) {
         snapshotFlow { listState.firstVisibleItemIndex }.collect { state.currentPage = rows.getOrNull(it)?.firstOrNull() ?: 0 }
     }
@@ -205,6 +208,7 @@ private fun PagedRows(state: AppState, env: LayoutEnv, r: Int) {
     var lastTurn by remember { mutableStateOf(0L) }
     val sz = env.sizes(r)
     LaunchedEffect(r) { vs.scrollTo(0); hs.scrollTo(0) }
+    LaunchedEffect(state.scrollNudge) { state.scrollNudge?.let { vs.scrollBy(it); state.scrollNudge = null } }
     LaunchedEffect(state.scrollRequest) {
         state.scrollRequest?.let { request ->
             val page = request.coerceIn(0, state.doc!!.view.pageCount - 1)
@@ -286,7 +290,7 @@ fun ContentsPanel(state: AppState, modifier: Modifier = Modifier) {
         itemsIndexed(rows) { _, (path, depth, item) ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(LeafRadius.sm.dp))
-                    .clickable(enabled = item.pageIndex != null) { item.pageIndex?.let { state.goToPage(it) } }
+                    .focusVisible().clickable(enabled = item.pageIndex != null) { item.pageIndex?.let { state.goToPage(it) } }
                     .padding(start = (LeafSpace.s3 + depth * LeafSpace.s6).dp, top = LeafSpace.s3.dp, bottom = LeafSpace.s3.dp, end = LeafSpace.s3.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
             ) {
@@ -364,14 +368,14 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             Spacer(Modifier.width(LeafSpace.s4.dp))
             PaletteButton(state, if (veryWide) Modifier.width(220.dp) else Modifier, compact = !veryWide)
             LeafIconButton(LeafIcons.Settings, "Settings (Ctrl+,)", { state.settingsOpen = true })
-            LeafSegmented(listOf("Windows", "Light", "Dark"), state.themeChoice.ordinal, { state.themeChoice = leaf.ui.theme.ThemeChoice.entries[it] })
+            ThemeSwitch(state)
         }
         if (!state.fullscreen) state.message?.let { m ->
             LeafBanner(m.title, m.body, if (m.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth().padding(LeafSpace.s4.dp))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
-                if (!state.fullscreen) Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
+                if (!state.fullscreen && widthDp >= NARROW_DP) Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp)) {
                         LeafTab("Pages", tab == 0) { tab = 0 }
                         LeafTab("Contents", tab == 1) { tab = 1 }
