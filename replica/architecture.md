@@ -99,8 +99,10 @@ Spikes in order: (1) render and scroll, (2) change one word in place, (3) OCR sp
 5. **Confirmed improvements** from feedback: no paywall anywhere (hard rule), fast on old PCs, big files, Mix pages.
 6. **Installer and update check** (button-only), `THIRD-PARTY-NOTICES`, then the diff stage against both original apps with your captures.
 
-### Build status (2026-10-21)
-Slice, Home, splash, Find, command palette, Settings, tabs, Merge, Split, Organise pages and Add notes (F011-F014) are built (rows `partial`, see `HANDOFF.md` and `build-log.md`). Not started: fill and sign, edit text, protect, convert, compress, OCR, batch, print, recovery, installer. Structure that grew from the plan: `PdfDocument.arrange` (one undoable page-list replacement), `PdfTools` (make new files: merge, split), `DocTab` per open file.
+### Build status (2026-10-22)
+Done as `partial` rows (see `HANDOFF.md` and `build-log.md`): vertical slice, Home, splash, Find, command palette, Settings, tabs, Merge, Split, Organise, Add notes, Fill in form, Sign, Compress, Scan to text, Convert, Protect, Redact, Batch, Print, crash recovery, right-click menus, page layouts and full screen, keyboard/focus/150% scale. Remaining in step 3: Edit text and objects (F019/F020) and the three audit rows F075, F079, F082. Steps 4 and 5 are mostly not started (compare, accessibility checker, workflows, other file types, form builder, certificate signing).
+
+New modules and files since the last status: engine `Ocr.kt`, `Pictures.kt`, `Protect.kt`, `Redact.kt`, `Printing.kt` (Printing uses PDFBox `PDFPrintable` and `javax.print`); pdf-core types for each; app `Recovery.kt` (`RecoveryStore`, per-run lock folder, hard-linked safety copies), `ContextMenu.kt`, `PageLayout.kt`/`PageLayoutUi.kt`, `PrintPresets.kt`. Decision recorded: Redact rasterises pages that have boxes (words truly removed); recovery copies are not encrypted.
 
 ## 8. Decisions I need from you
 

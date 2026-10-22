@@ -163,6 +163,11 @@
       "date": "2026-10-21",
       "by": "user",
       "decision": "Add notes (F011-F014): the ten note colours from Claude Design screens 04 and 39 (4 marker, 6 pen) are document data, kept in pdf-core NoteColours and not in the design tokens (they are written into PDFs); recorded exception to \"tokens only\". Pen strokes are saved as ONE undo step per burst (pause of about 1.5 s or tool change). Author field of notes is left empty (no Windows user name written into shared files). Notes are real PDF annotations written with PDFBox appearance streams."
+    },
+    {
+      "date": "2026-10-22",
+      "by": "assistant",
+      "decision": "Build progress since 2026-10-21 (all rows partial, none verified; the user tried each build from the Desktop shortcut and replied it works): Fill in form (F029), Sign (F033), Compress (F059), Scan to text (F062), Convert (F053), Protect (F064), Redact (F065), Batch (F068, part of F069), Print (F010), crash recovery (F078), right-click menu (F041), page layouts and full screen (F002), keyboard, focus and 150 percent scale (F071). Status: 37 rows partial, 44 todo of 81 selected. Choices: Redact rasterises pages that carry boxes so covered words are really gone; Print goes through PDFBox PDFPrintable and the Windows print system (never tested by the assistant against a real printer); recovery keeps hard-linked safety copies in the Leaf data folder, offered after a crash, unencrypted; the page layout choice is global and remembered; in windows narrower than 640 dp the header drops the theme switch (Settings has it). Next: F075, F079, F082, then F019/F020."
     }
   ]
 }
