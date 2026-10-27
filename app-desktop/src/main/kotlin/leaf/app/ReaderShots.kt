@@ -124,14 +124,14 @@ fun main(args: Array<String>) {
                 state.applyRedactions(wait = true, target = out)
             }
         }
-        // LEAF_SHOT_EDITTEXT=empty|picked|live|onpage|redraw|cannot|done (onpage = the first click: no panel, the small box under the line): open Edit text; picked clicks the title, live also types and waits for the page to
+        // LEAF_SHOT_EDITTEXT=empty|picked|live|onpage|onpageempty|redraw|cannot|done (onpage = the first click: no panel, the small box under the line; onpageempty = nothing picked yet): open Edit text; picked clicks the title, live also types and waits for the page to
         // show the words (the live preview), redraw types a word the font lacks, cannot types Chinese, done keeps a change through the real code path. LEAF_SHOT_EDITTEXT_WORD overrides the typed words.
         System.getenv("LEAF_SHOT_EDITTEXT")?.let { mode ->
             val t = state.active!!
             state.openEditText()
-            if (mode != "onpage") state.showPanelAgain() // every mode but onpage shows the side panel (the second click)
+            if (mode != "onpage" && mode != "onpageempty") state.showPanelAgain() // every mode but onpage shows the side panel (the second click)
             kotlinx.coroutines.runBlocking { state.loadRuns(t, 0) }
-            if (mode != "empty") {
+            if (mode != "empty" && mode != "onpageempty") {
                 val title = t.textRuns[0]!!.first { it.text == "The Honey Bee" }
                 state.pickRun(title)
                 val typed = System.getenv("LEAF_SHOT_EDITTEXT_WORD") ?: when (mode) { "redraw" -> "The Honey Bee Café"; "cannot" -> "蜜蜂"; else -> "The Bee Honey" }

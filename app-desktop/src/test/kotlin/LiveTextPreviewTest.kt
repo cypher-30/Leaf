@@ -101,13 +101,13 @@ class LiveTextPreviewTest {
         done(s)
     }
 
-    @Test fun aChangeFromARedrawBackToTheSameFontReplacesThePictureThePageShows() {
+    @Test fun aChangeThatOnlyARedrawCanMakeTakesThePreviewOffThePageButStaysAvailableByTheButton() {
         val s = ready(); val t = s.active!!
         pick(s)
         s.typeEditedText("The Bee"); until("the preview") { t.draftOn && t.editCheckFor == "The Bee" }
         s.typeEditedText("The Bee Café"); until("redraw found") { t.editCheckFor == "The Bee Café" }
         assertFalse(t.draftOn, "the preview goes away when only a redraw could make the change"); assertTrue("The Honey Bee" in linesOf(s))
-        assertFalse(s.canApplyTextEdit.not() && false)
+        assertEquals(TextEditKind.Redraw, t.editCheck!!.kind); assertTrue(s.canApplyTextEdit, "the redraw button is still there, for the user to agree to")
         done(s)
     }
 
@@ -142,6 +142,39 @@ class LiveTextPreviewTest {
         until("kept") { !t.draftOn && t.doc.dirty }
         assertTrue("The Bee" in linesOf(s))
         s.closeTab(t); until("the question") { s.askDiscard != null }
+        done(s)
+    }
+
+    @Test fun cancellingWhileThePreviewIsBeingMadeLeavesNothingBehind() {
+        // Cancel at many moments around the pause and the rewrite, so some land while the first preview is half-made.
+        for (delay in listOf(140L, 160L, 185L, 210L, 235L, 260L, 285L, 310L, 340L, 380L)) {
+            val s = ready(); val t = s.active!!
+            pick(s)
+            s.typeEditedText("The Bee Honey")
+            Thread.sleep(delay)
+            s.pickRun(null)
+            Thread.sleep(900)
+            assertFalse(t.draftOn, "after $delay ms"); assertFalse(t.doc.dirty, "a cancelled preview must not be left in the file ($delay ms)"); assertFalse(t.doc.canUndo)
+            assertTrue("The Honey Bee" in linesOf(s))
+            s.save() // nothing to save and nothing changes
+            Thread.sleep(200)
+            assertTrue("The Honey Bee" in linesOf(s), "still the old words after a later Save ($delay ms)")
+            done(s)
+        }
+    }
+
+    @Test fun typingMoreAfterASaveWorksOnTheSavedLineAndOneUndoBringsBackTheSavedWords() {
+        val file = copyOf(); val s = ready(file); val t = s.active!!
+        pick(s)
+        s.typeEditedText("The Bee Honey"); until("the preview") { t.draftOn }
+        s.save()
+        until("saved") { !t.doc.dirty && !t.draftOn && t.pickedRun?.text == "The Bee Honey" }
+        s.typeEditedText("The Bee Honey Co"); until("a second preview") { t.draftOn && t.editCheckFor == "The Bee Honey Co" }
+        assertEquals(TextEditKind.SameFont, t.editCheck!!.kind)
+        assertTrue("The Bee Honey Co" in linesOf(s))
+        s.applyTextEdit(); until("kept") { t.editNote != null }
+        s.undo(); until("undone") { "The Bee Honey" in linesOf(s) }
+        assertFalse("The Bee Honey Co" in linesOf(s)); assertFalse(t.doc.dirty, "back to exactly the saved file")
         done(s)
     }
 

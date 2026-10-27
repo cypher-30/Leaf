@@ -1459,6 +1459,13 @@ class AppState(
         }
     }
 
+    /** The line that was edited, as it is now with the kept words: on the same line of the page (the width may have changed, so only the height is compared). */
+    private fun lineAfterKeep(t: DocTab, run: leaf.pdf.TextRun, typed: String): leaf.pdf.TextRun? = try {
+        t.doc.view.textRuns(run.page)
+            .filter { it.text == typed && it.rect.top < run.rect.bottom && it.rect.bottom > run.rect.top }
+            .minByOrNull { Math.abs((it.rect.top + it.rect.bottom) / 2f - (run.rect.top + run.rect.bottom) / 2f) }
+    } catch (e: Exception) { null }
+
     /** The picked line as it is in the document now, or null when it cannot be found (then nothing is picked, never a wrong line). */
     private fun runBackIn(t: DocTab, run: leaf.pdf.TextRun): leaf.pdf.TextRun? = try {
         t.doc.view.textRuns(run.page).firstOrNull { it.text == run.text && Math.abs(it.rect.left - run.rect.left) < 0.002f && Math.abs(it.rect.top - run.rect.top) < 0.002f }
@@ -1516,7 +1523,8 @@ class AppState(
         if (keep) {
             if (run != null && run.editable && typed != run.text && t.draftShows != typed) t.draftWant.set(DraftRequest(run.page, run.id, typed, t.editToken.get()))
         } else t.draftWant.set(null)
-        if (!t.draftOn && t.draftWant.get() == null) { then?.invoke(false); return }
+        // Always goes to the worker, even when nothing seems to be showing: a preview may be in the middle of being made (its request is
+        // already taken and it is not "on" yet), and the worker is the one place that can tell. With nothing to end it does nothing.
         worker.execute {
             try {
                 val before = t.doc.revision
@@ -1525,6 +1533,13 @@ class AppState(
                 if (keep) t.doc.commitDraft() else t.doc.cancelDraft()
                 t.draftOn = false; t.draftShows = null
                 if (t.doc.revision != before) { t.cache.clear(); t.linkCache.clear() }
+                // Still on the same line after a kept preview (Save, another edit, leaving the tab): the numbering of lines may have changed and
+                // the line now says the kept words, so it is found again; if it cannot be found nothing stays picked, never a wrong line.
+                if (kept && run != null && t.pickedRun === run) {
+                    t.pickedRun = lineAfterKeep(t, run, typed)
+                    t.editCheck = null; t.editCheckFor = null
+                    if (t.pickedRun == null) t.editedText = ""
+                }
                 t.refresh()
                 if (kept) researchAfterEdit(t)
                 then?.invoke(kept)

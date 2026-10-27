@@ -40,6 +40,7 @@ import leaf.ui.theme.LeafSpace
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.shadow
 
 /** The right-hand "Edit text" panel (F019): pick a line on the page, type the new words, and say how Leaf may make the change. */
@@ -190,5 +191,14 @@ fun TextEditLayer(state: AppState, index: Int) {
         }
         // last, so it sits on top of the outlines
         if (tab.panelHidden && pr != null && pr.page == index) OnPageEditor(state, tab, pr, w, h)
+        // On the page there is no panel to say what to do or what happened, so a small note at the top of the page does.
+        if (tab.panelHidden && pr == null && index == state.currentPage) {
+            val note = tab.editNote ?: if (runs.isEmpty()) "This page has no text Leaf can change. A scanned page is only a picture; use Scan to text on the Home screen first." else "Click a line of text to change it. Lines you can change have a green outline."
+            val noteShape = RoundedCornerShape(LeafRadius.lg.dp)
+            androidx.compose.foundation.layout.Box(
+                Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = LeafSpace.s4.dp).widthIn(max = ON_PAGE_EDITOR_DP.dp)
+                    .shadow(if (c.isDark) 0.dp else 8.dp, noteShape).background(c.surface, noteShape).border(1.dp, c.border, noteShape).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
+            ) { Txt(note, Leaf.type.caption, if (tab.editNote != null) c.success else c.textMuted) }
+        }
     }
 }

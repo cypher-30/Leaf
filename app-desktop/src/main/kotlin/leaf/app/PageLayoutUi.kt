@@ -32,12 +32,15 @@ fun layoutMenuItems(state: AppState): List<MenuItem> = buildList {
     add(MenuEntry("Full screen", LeafIcons.Fullscreen, "F11") { state.toggleFullscreen() })
 }
 
+/** Width of the slim strip a folded-away panel leaves behind. */
+const val SIDE_STRIP_DP = 36
+
 /** A slim strip at the edge of the window where a folded-away panel was: one button brings it back. */
 @Composable
 fun SideStrip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, left: Boolean) {
     val c = Leaf.colors
     androidx.compose.foundation.layout.Column(
-        modifier.width(36.dp).background(c.surface).border(1.dp, c.border).padding(vertical = LeafSpace.s3.dp),
+        modifier.width(SIDE_STRIP_DP.dp).background(c.surface).border(1.dp, c.border).padding(vertical = LeafSpace.s3.dp),
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
     ) { leaf.ui.components.LeafIconButton(icon, label, onClick) }
 }
