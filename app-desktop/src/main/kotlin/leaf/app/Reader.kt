@@ -364,7 +364,11 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafIconButton(LeafIcons.Edit, "Fill in a form: type in fields, tick boxes, choose answers", { if (state.formOpen) state.closeForm() else state.openForm() }, selected = state.formOpen)
             LeafIconButton(LeafIcons.Signature, "Sign: add a picture of your signature", { if (state.signOpen) state.closeSign() else state.openSign() }, selected = state.signOpen)
             LeafIconButton(LeafIcons.Redact, "Redact: black out private details for good", { if (state.redactOpen) state.closeRedact() else state.openRedact() }, selected = state.redactOpen)
-            LeafIconButton(LeafIcons.Title, "Edit text: click a line and change its words", { if (state.editTextOpen) state.closeEditText() else state.openEditText() }, selected = state.editTextOpen)
+            LeafIconButton(LeafIcons.Title, when (state.editTextStage) {
+                EditTextStage.Off -> "Edit text: click a line on the page and change its words there. Click again for the panel that explains each change."
+                EditTextStage.OnPage -> "Edit text is on, working on the page. Click to show the panel that explains each change."
+                EditTextStage.Panel -> "Edit text is on, with its panel. Click to turn it off."
+            }, { state.cycleEditText() }, selected = state.editTextOpen)
             Spacer(Modifier.weight(1f))
             if (wide) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.widthIn(max = 220.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)

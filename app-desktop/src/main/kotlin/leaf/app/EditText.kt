@@ -39,6 +39,8 @@ import leaf.ui.theme.LeafRadius
 import leaf.ui.theme.LeafSpace
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.shadow
 
 /** The right-hand "Edit text" panel (F019): pick a line on the page, type the new words, and say how Leaf may make the change. */
 @Composable
@@ -98,6 +100,63 @@ fun EditTextPanel(state: AppState, modifier: Modifier = Modifier) {
     }
 }
 
+/** Width of the small editing box that opens under a line when Edit text works on the page itself. */
+const val ON_PAGE_EDITOR_DP = 340
+
+/**
+ * Edit text "on the page": no side panel, the words are changed in a small box under (or, near the bottom of the page, above) the picked
+ * line. The page shows each change as it is typed. The status line says in a few words whether the change can be made; Details brings
+ * the side panel with the full explanation.
+ */
+@Composable
+private fun OnPageEditor(state: AppState, tab: DocTab, run: leaf.pdf.TextRun, pageW: androidx.compose.ui.unit.Dp, pageH: androidx.compose.ui.unit.Dp) {
+    val c = Leaf.colors
+    val check = tab.editCheck
+    val shape = RoundedCornerShape(LeafRadius.lg.dp)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(tab.editFocusTick) { if (tab.editFocusTick > 0) runCatching { focus.requestFocus() } }
+    val boxW = ON_PAGE_EDITOR_DP.dp
+    val x = (pageW * ((run.rect.left + run.rect.right) / 2f) - boxW / 2).coerceIn(LeafSpace.s3.dp, (pageW - boxW - LeafSpace.s3.dp).coerceAtLeast(LeafSpace.s3.dp))
+    val below = run.rect.bottom <= 0.7f
+    val y = if (below) pageH * run.rect.bottom + LeafSpace.s3.dp else (pageH * run.rect.top - ON_PAGE_EDITOR_HEIGHT_DP.dp - LeafSpace.s3.dp).coerceAtLeast(LeafSpace.s3.dp)
+    androidx.compose.foundation.layout.Column(
+        Modifier.offset(x, y).width(boxW)
+            .shadow(if (c.isDark) 0.dp else 8.dp, shape).background(c.surface, shape).border(1.dp, c.border, shape).padding(LeafSpace.s4.dp),
+        verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
+    ) {
+        if (!run.editable) {
+            Txt("Leaf cannot change this line", Leaf.type.label)
+            Txt(run.why ?: "Leaf cannot change it.", Leaf.type.caption, c.textMuted)
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                LeafButton("Pick another line", { state.pickRun(null) }, kind = ButtonKind.Secondary)
+            }
+            return@Column
+        }
+        LeafTextInput(
+            tab.editedText, { state.typeEditedText(it) },
+            Modifier.fillMaxWidth().onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && state.canApplyTextEdit) { state.applyTextEdit(); true } else false },
+            placeholder = "Type the new words", focusRequester = focus,
+        )
+        val redraw = check?.kind == TextEditKind.Redraw
+        when {
+            tab.editedText == run.text -> Txt("Type to change this line. The page changes as you type.", Leaf.type.caption, c.textMuted)
+            check == null -> Txt("Checking...", Leaf.type.caption, c.textMuted)
+            tab.editCheckFor != tab.editedText -> Txt("Updating the page...", Leaf.type.caption, c.textMuted)
+            check.kind == TextEditKind.SameFont -> Txt(check.message, Leaf.type.caption, c.success)
+            check.kind == TextEditKind.Redraw -> Txt("This needs the line drawn again in ${check.replacementFont}, and the old text is removed. Choose the button if that is fine.", Leaf.type.caption, c.warning)
+            else -> Txt(check.message, Leaf.type.caption, c.danger)
+        }
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+            LeafButton(if (redraw) "Draw it again" else "Keep the change", { state.applyTextEdit() }, kind = ButtonKind.Primary, icon = LeafIcons.Edit, enabled = state.canApplyTextEdit)
+            LeafButton("Cancel", { state.pickRun(null) }, kind = ButtonKind.Quiet)
+            LeafButton("Details", { state.showPanelAgain() }, kind = ButtonKind.Quiet)
+        }
+    }
+}
+
+/** About how tall [OnPageEditor] is, to place it above a line near the bottom of the page. */
+private const val ON_PAGE_EDITOR_HEIGHT_DP = 170
+
 /** Over each page while the Edit text panel is open: an outline round every line Leaf found, and a click picks one. */
 @Composable
 fun TextEditLayer(state: AppState, index: Int) {
@@ -129,5 +188,7 @@ fun TextEditLayer(state: AppState, index: Int) {
                     .pointerInput(r.id) { detectTapGestures { state.pickRun(r) } },
             )
         }
+        // last, so it sits on top of the outlines
+        if (tab.panelHidden && pr != null && pr.page == index) OnPageEditor(state, tab, pr, w, h)
     }
 }

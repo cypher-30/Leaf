@@ -54,6 +54,9 @@ class PageCache(private val maxBytes: Long = 256L * 1024 * 1024) {
 
 private const val MAX_HITS = 500
 
+/** Edit text is off, works on the page itself with a small box under the line, or also shows the side panel. */
+enum class EditTextStage { Off, OnPage, Panel }
+
 class AppState(
     private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null,
     private val printStore: PrintPresetStore? = null, private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools,
@@ -218,7 +221,7 @@ class AppState(
             if (formAfterOpen) { tab.formOpen = true; formAfterOpen = false }
             if (signAfterOpen) { tab.signOpen = true; signAfterOpen = false }
             if (redactAfterOpen) { tab.redactOpen = true; redactAfterOpen = false }
-            if (editAfterOpen) { tab.editTextOpen = true; editAfterOpen = false }
+            if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
             saveThumbnailLater(file, d)
@@ -1388,13 +1391,35 @@ class AppState(
     /** Set by the Home card when no file is open yet: the panel opens as soon as the chosen file is open. */
     var editAfterOpen = false
 
-    /** Opens the Edit text panel for the shown file; with no file open, [editAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    /**
+     * Turns Edit text on for the shown file. It starts "on the page": the side panel is folded away and the words are changed in a small box
+     * under the line, so the page gets the room. A second call (the button, the palette) shows the panel; [cycleEditText] is the button's three
+     * clicks. With no file open, [editAfterOpen] is set and the caller asks for a file; returns false when a file must be chosen first.
+     */
     fun openEditText(): Boolean {
         val t = active ?: run { editAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        val already = t.panel == ToolPanel.EditText
         if (!makeRoomFor(t, ToolPanel.EditText)) return true
-        t.editTextOpen = true; t.pickedRun = null; t.editCheck = null; t.editNote = null
+        t.editTextOpen = true
+        if (!already) { t.panelHidden = true; t.pickedRun = null; t.editCheck = null; t.editCheckFor = null; t.editNote = null }
         return true
+    }
+
+    /** The toolbar button: first click edits on the page, the second brings the panel (live result and the explanations), the third turns it off. */
+    fun cycleEditText() {
+        val t = active
+        when {
+            t == null || t.panel != ToolPanel.EditText -> openEditText()
+            t.panelHidden -> showPanelAgain()
+            else -> closeEditText()
+        }
+    }
+
+    /** Which of the three the button is in now, for its tooltip and the screen reader. */
+    val editTextStage: EditTextStage get() {
+        val t = active
+        return when { t == null || t.panel != ToolPanel.EditText -> EditTextStage.Off; t.panelHidden -> EditTextStage.OnPage; else -> EditTextStage.Panel }
     }
     fun closeEditText() {
         val t = active
