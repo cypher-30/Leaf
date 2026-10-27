@@ -110,6 +110,7 @@ fun SettingsScreen(state: AppState, onShowFolder: () -> Unit, modifier: Modifier
                     Section("Privacy") {
                         Txt(
                             "Leaf works fully offline. It has no account, no ads and no tracking, and it sends nothing anywhere. " +
+                                "The one thing that can leave your PC is a web or email link inside a PDF, and only after you click it and agree; your own browser or mail program then opens it. " +
                                 "Your PDFs stay where they are; Leaf only changes them when you choose Save or Save a copy.",
                             Leaf.type.body,
                         )

@@ -168,6 +168,11 @@
       "date": "2026-10-22",
       "by": "assistant",
       "decision": "Build progress since 2026-10-21 (all rows partial, none verified; the user tried each build from the Desktop shortcut and replied it works): Fill in form (F029), Sign (F033), Compress (F059), Scan to text (F062), Convert (F053), Protect (F064), Redact (F065), Batch (F068, part of F069), Print (F010), crash recovery (F078), right-click menu (F041), page layouts and full screen (F002), keyboard, focus and 150 percent scale (F071). Status: 37 rows partial, 44 todo of 81 selected. Choices: Redact rasterises pages that carry boxes so covered words are really gone; Print goes through PDFBox PDFPrintable and the Windows print system (never tested by the assistant against a real printer); recovery keeps hard-linked safety copies in the Leaf data folder, offered after a crash, unencrypted; the page layout choice is global and remembered; in windows narrower than 640 dp the header drops the theme switch (Settings has it). Next: F075, F079, F082, then F019/F020."
+    },
+    {
+      "date": "2026-10-27",
+      "by": "assistant",
+      "decision": "Must-have audits done (all partial, none verified): F075 one shared right-hand panel (Find, Add notes, Fill in form, Sign, Redact share ToolPanelFrame; one panel per tab; one Esc rule; toolbar shows the open one; panel 340 dp, 280 dp and Pages list hidden under 900 dp; no new design token because update_tokens.py passes through only known groups and claude-design-tokens.json is a verbatim Claude Design copy, so widths are named constants), F079 plain words (Jargon glossary + HintedTerm tooltip, owner password explained, stale OCR message fixed, wording tests), F082 offline (source, dependency and packaged-jar audit, 0 connections from the running exe at idle, OfflineTest guards, Settings privacy line now names the confirmed-link hand-off to the user's own browser). Status: 40 rows partial, 41 todo of 81 selected. Next: F019/F020 edit text and objects (needs the user's Word and LibreOffice sample PDFs first)."
     }
   ]
 }
