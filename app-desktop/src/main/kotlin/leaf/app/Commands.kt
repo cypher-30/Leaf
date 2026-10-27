@@ -96,6 +96,10 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
     if (doc != null) {
+        out += PaletteCommand("reading", if (state.readingView) "Leave reading view" else "Reading view", "Hide the side panels and tools so the pages fill the window, like a PDF opened in a browser. Press Esc to come back.", LeafIcons.MenuBook, "Actions", "Ctrl+Shift+R",
+            listOf("read", "reader", "focus", "distraction", "big", "bigger", "clean", "panels", "hide", "collapse", "sidebar"), true, null) { state.toggleReadingView() }
+        out += PaletteCommand("pagelist", if (state.pagesPanelHidden) "Show the page list" else "Hide the page list", "Fold the pages and contents list on the left away, or bring it back.", LeafIcons.GridView, "Actions", null,
+            listOf("pages", "thumbnails", "contents", "sidebar", "collapse", "panel"), true, null) { state.pagesPanelHidden = !state.pagesPanelHidden }
         out += PaletteCommand("fullscreen", "Full screen", "Hide everything except the pages. Press Esc or F11 to come back.", LeafIcons.Fullscreen, "Actions", "F11",
             listOf("full screen", "fullscreen", "present", "presentation", "maximise", "reading mode"), true, null) { state.toggleFullscreen() }
         PageLayout.entries.forEach { l ->

@@ -42,6 +42,8 @@ fun ToolPanelFrame(
     closeLabel: String,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Folds the panel away to a slim strip; the tool stays on. Null leaves the button out. */
+    onHide: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Leaf.colors
@@ -53,6 +55,7 @@ fun ToolPanelFrame(
         ) {
             Icon(icon, null, Modifier.size(22.dp), tint = c.accent)
             Txt(title, Leaf.type.heading, modifier = Modifier.weight(1f))
+            if (onHide != null) LeafIconButton(LeafIcons.ChevronRight, "Hide this panel to see more of the page. The tool stays on; use the strip on the right to bring it back.", onHide)
             LeafIconButton(LeafIcons.Close, closeLabel, onClose)
         }
         content()

@@ -217,6 +217,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 Key.K -> { if (state.paletteOpen) state.closePalette() else state.openPalette(); true }
                 Key.F -> { if (state.doc != null) { state.openSearch(); true } else false }
                 Key.P -> { state.openPrint() }
+                Key.R -> { if (e.isShiftPressed && state.doc != null) { state.toggleReadingView(); true } else false }
                 else -> false
             }
         },

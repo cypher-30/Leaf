@@ -330,7 +330,8 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
     LaunchedEffect(state.busy) { showBusy = false; if (state.busy != null) { delay(300); showBusy = true } }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         // FlowRow: in a small window the toolbar wraps onto a second line instead of running off the right edge.
-        if (!state.fullscreen) FlowRow(
+        if (state.readingView && !state.fullscreen) ReadingBar(state, onHome)
+        else if (!state.fullscreen) FlowRow(
             Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
             horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -352,6 +353,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
             LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
             Box {
+                LeafIconButton(LeafIcons.MenuBook, "Reading view: hide the side panels and tools for a bigger page (Ctrl+Shift+R, Esc to come back)", { state.toggleReadingView() }, selected = state.readingView)
                 LeafIconButton(LeafIcons.PageLayout, "Page layout: ${state.pageLayout.label}. Also full screen (F11)", { layoutMenu = true })
                 if (layoutMenu) ContextMenu(IntOffset(0, 44), layoutMenuItems(state), "Page layout menu") { layoutMenu = false }
             }
@@ -377,16 +379,26 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
-                if (!state.fullscreen && widthDp >= NARROW_DP && !(state.active?.panel != null && widthDp < PANEL_ROOMY_DP)) Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp)) {
+                val panelShown = state.active?.let { it.panel != null && !it.panelHidden } == true && !state.readingView
+                val showPages = !state.fullscreen && !state.readingView && widthDp >= NARROW_DP && !state.pagesPanelHidden && !(panelShown && widthDp < PANEL_ROOMY_DP)
+                if (!state.fullscreen && !state.readingView && widthDp >= NARROW_DP && state.pagesPanelHidden) SideStrip(
+                    LeafIcons.ChevronRight, "Show the page list and contents", { state.pagesPanelHidden = false }, Modifier.fillMaxHeight(), left = true,
+                )
+                if (showPages) Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically) {
                         LeafTab("Pages", tab == 0) { tab = 0 }
                         LeafTab("Contents", tab == 1) { tab = 1 }
+                        Spacer(Modifier.weight(1f))
+                        LeafIconButton(LeafIcons.ChevronLeft, "Hide the page list to see more of the page", { state.pagesPanelHidden = true })
                     }
                     if (tab == 0) ThumbnailPanel(state, Modifier.weight(1f).fillMaxWidth())
                     else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
                 }
                 PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
-                if (!state.fullscreen) when (state.active?.panel) {
+                if (!state.fullscreen && !state.readingView && state.active?.let { it.panel != null && it.panelHidden } == true) SideStrip(
+                    LeafIcons.ChevronLeft, "Show the ${state.active?.panel?.label ?: "tool"} panel again", { state.showPanelAgain() }, Modifier.fillMaxHeight(), left = false,
+                )
+                if (!state.fullscreen && !state.readingView && state.active?.panelHidden != true) when (state.active?.panel) {
                     ToolPanel.Find -> FindPanel(state)
                     ToolPanel.Notes -> NotesPanel(state)
                     ToolPanel.Form -> FormPanel(state)

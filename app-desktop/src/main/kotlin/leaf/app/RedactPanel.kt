@@ -47,7 +47,7 @@ fun RedactPanel(state: AppState, modifier: Modifier = Modifier) {
     val stale = marks.isNotEmpty() && tab.redactRevision != revision
     val working = tab.redactProgress != null
     val busy = state.busy != null
-    ToolPanelFrame(LeafIcons.Redact, "Redact", "Close the redact panel", { state.closeRedact() }, modifier) {
+    ToolPanelFrame(LeafIcons.Redact, "Redact", "Close the redact panel", { state.closeRedact() }, modifier, onHide = { state.hidePanel() }) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
             Txt("Blacks out private details for good. Mark what to hide, then make a copy. Your original file is not changed.", Leaf.type.caption, c.textMuted)
 

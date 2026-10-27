@@ -18,7 +18,7 @@ import java.io.File
  * (one edit or save at a time across the whole app) and PDFium's single thread.
  */
 /** The tools that use the right-hand panel beside the pages. Only one is shown at a time (F075). */
-enum class ToolPanel { Find, Notes, Form, Sign, Redact, EditText }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text") }
 
 class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Float) {
     /** Mirrors doc.revision; reading it in composables makes them refresh after an edit, undo or redo. */
@@ -63,7 +63,11 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     // ---- The right-hand tool panel (F075): at most one is shown per tab ----
     /** Which panel is shown beside the pages, or null. The five `xOpen` flags below read and write this one value. */
     var panel by mutableStateOf<ToolPanel?>(null)
-    private fun panelFlag(p: ToolPanel, on: Boolean) { if (on) panel = p else if (panel == p) panel = null }
+    /** The tool stays on but its panel is folded away to a slim strip, so the pages get the room. */
+    var panelHidden by mutableStateOf(false)
+    private fun panelFlag(p: ToolPanel, on: Boolean) {
+        if (on) { panel = p; panelHidden = false } else if (panel == p) { panel = null; panelHidden = false }
+    }
 
     // ---- Find in this document (F005), one set of results per tab ----
     var searchOpen: Boolean

@@ -178,6 +178,11 @@
       "date": "2026-10-27",
       "by": "assistant",
       "decision": "Edit text first slice (F019 partial, F020 todo): line-at-a-time edit in the panel. Choices: a line = neighbouring text-show operators with the same font, size, colour and baseline; same-font change when the PDF's font has every letter (letter table read from ToUnicode, each letter needs a real drawing), otherwise redraw the whole line in the closest font on the PC with the old text REMOVED, only after the user presses a button that names the font; refuse in plain words when no font has the letters. New text keeps the old start position (alignment not preserved). Only tried on Leaf-generated test PDFs: Word/LibreOffice/InDesign samples from the user are still needed before this can be called reliable. Status: 41 rows partial, 40 todo of 81 selected; every must-have except F020 now has a build."
+    },
+    {
+      "date": "2026-10-27",
+      "by": "user",
+      "decision": "User request: panels must be foldable and Leaf must have a plain reading view. Built: a hide arrow on every tool panel (tool stays on, strip on the right) and on the Pages/Contents list (strip on the left, remembered), and a Reading view (slim bar, no panels, Ctrl+Shift+R, Esc leaves) that is separate from F11 full screen. Also requested for Edit text: one click edits straight on the page with the panel folded away, a second click shows the panel (live result and the explanation of whether a change can be made); changes should show live as they are typed; centred text stays centred (done). Live preview and the two-mode button are next."
     }
   ]
 }

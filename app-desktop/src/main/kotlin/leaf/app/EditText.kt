@@ -49,7 +49,7 @@ fun EditTextPanel(state: AppState, modifier: Modifier = Modifier) {
     val check = tab.editCheck
     val focus = remember { FocusRequester() }
     LaunchedEffect(tab.editFocusTick) { if (tab.editFocusTick > 0) runCatching { focus.requestFocus() } }
-    ToolPanelFrame(LeafIcons.Title, "Edit text", "Close edit text", { state.closeEditText() }, modifier) {
+    ToolPanelFrame(LeafIcons.Title, "Edit text", "Close edit text", { state.closeEditText() }, modifier, onHide = { state.hidePanel() }) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
             Txt("Change the words in a line of text. Click a line on the page, type the new words, then choose the button. Everything else on the page stays as it is.", Leaf.type.caption, c.textMuted)
 

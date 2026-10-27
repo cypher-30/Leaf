@@ -39,7 +39,9 @@ val SHORTCUTS = listOf(
     "Find a tool or file" to "Ctrl+K",
     "Settings" to "Ctrl+,",
     "Zoom the page" to "Ctrl+scroll",
-    "Close find, the command window or Settings" to "Esc",
+    "Reading view: only the pages, in a bigger view" to "Ctrl+Shift+R",
+    "Full screen" to "F11",
+    "Close find, the command window or Settings, or leave reading view" to "Esc",
 )
 
 @Composable

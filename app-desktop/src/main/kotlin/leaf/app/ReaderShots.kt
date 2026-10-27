@@ -142,6 +142,15 @@ fun main(args: Array<String>) {
                 if (mode == "done") { state.applyTextEdit(); while (state.busy != null) Thread.sleep(10); Thread.sleep(300) }
             }
         }
+        // LEAF_SHOT_VIEW=reading|leftfolded|panelfolded|bothfolded: the reading view, or the page list and/or the tool panel folded to a strip.
+        System.getenv("LEAF_SHOT_VIEW")?.let { v ->
+            when (v) {
+                "reading" -> state.enterReadingView()
+                "leftfolded" -> state.pagesPanelHidden = true
+                "panelfolded" -> state.hidePanel()
+                "bothfolded" -> { state.pagesPanelHidden = true; state.hidePanel() }
+            }
+        }
         // LEAF_SHOT_LAYOUT=Continuous|Single|FacingContinuous|Facing, LEAF_SHOT_GOTO=page (from 1), LEAF_SHOT_FULL=1: page layout and full screen.
         System.getenv("LEAF_SHOT_LAYOUT")?.let { n -> state.chooseLayout(PageLayout.valueOf(n)) }
         System.getenv("LEAF_SHOT_GOTO")?.let { n -> state.goToPage(n.toInt() - 1) }

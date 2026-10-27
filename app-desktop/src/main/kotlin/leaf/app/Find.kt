@@ -80,6 +80,7 @@ fun FindPanel(state: AppState, modifier: Modifier = Modifier) {
                 else -> false
             }
         },
+        onHide = { state.hidePanel() },
     ) {
         Column(Modifier.padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             LeafTextInput(state.query, { state.typeQuery(it) }, Modifier.fillMaxWidth(), placeholder = "Type a word or phrase", focusRequester = focus)

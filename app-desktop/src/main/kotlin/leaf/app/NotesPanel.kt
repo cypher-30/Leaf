@@ -144,7 +144,7 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
             tab.noteListError = "Leaf could not read the notes in this PDF."
         }
     }
-    ToolPanelFrame(LeafIcons.Highlighter, "Add notes", "Close notes", { state.closeNotes() }, modifier) {
+    ToolPanelFrame(LeafIcons.Highlighter, "Add notes", "Close notes", { state.closeNotes() }, modifier, onHide = { state.hidePanel() }) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
     // The tools and colours scroll when the window is short, so the list of notes always keeps some room.
     val controlsMax = maxHeight * 0.8f

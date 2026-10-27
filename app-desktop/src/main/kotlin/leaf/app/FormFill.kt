@@ -105,7 +105,7 @@ fun FormPanel(state: AppState, modifier: Modifier = Modifier) {
     val revision = state.revision
     LaunchedEffect(tab, revision) { state.loadForm(tab) }
     val fields = tab.formFields
-    ToolPanelFrame(LeafIcons.Edit, "Fill in form", "Close the form panel", { state.closeForm() }, modifier) {
+    ToolPanelFrame(LeafIcons.Edit, "Fill in form", "Close the form panel", { state.closeForm() }, modifier, onHide = { state.hidePanel() }) {
         Column(Modifier.fillMaxWidth().border(1.dp, c.border).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             LeafCheckbox(tab.showFields, { tab.showFields = it }, "Show where to fill in")
             LeafButton("Add your signature...", { state.openSign() }, kind = ButtonKind.Quiet, icon = LeafIcons.Signature)

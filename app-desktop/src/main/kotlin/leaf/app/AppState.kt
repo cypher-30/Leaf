@@ -87,7 +87,29 @@ class AppState(
     var defaultZoom: Float
         get() = defaultZoomState
         set(v) { defaultZoomState = v; persistSettings() }
-    private fun persistSettings() { settings?.save(LeafSettings(themeState, reduceState, defaultZoomState, pageLayout, coverAlone)) }
+    private var pagesHiddenState by mutableStateOf(saved.pagesPanelHidden)
+    /** The Pages / Contents list on the left is folded away to a slim strip. Remembered for next time. */
+    var pagesPanelHidden: Boolean
+        get() = pagesHiddenState
+        set(v) { pagesHiddenState = v; persistSettings() }
+    /**
+     * Reading view: both side panels and the tool bar step aside so the pages get the whole window, like a PDF opened in a browser.
+     * Any tool that needs its panel (Find, Add notes...) ends it. Different from full screen (F11), which also hides the title bar of the window.
+     */
+    var readingView by mutableStateOf(false)
+        private set
+    fun enterReadingView() {
+        val t = active ?: return
+        closeCurrentPanel(t)
+        if (t.panel != null) t.panelHidden = true // a redaction that is still running keeps its tool, just folded away
+        readingView = true
+    }
+    fun exitReadingView() { readingView = false }
+    fun toggleReadingView() { if (readingView) exitReadingView() else enterReadingView() }
+    /** Folds the tool panel away (the tool stays on) or brings it back. */
+    fun hidePanel() { active?.let { if (it.panel != null) it.panelHidden = true } }
+    fun showPanelAgain() { active?.panelHidden = false; readingView = false }
+    private fun persistSettings() { settings?.save(LeafSettings(themeState, reduceState, defaultZoomState, pageLayout, coverAlone, pagesHiddenState)) }
     var settingsOpen by mutableStateOf(false)
     val dataFolder: File? get() = settings?.folder ?: recent?.folder
     var zoom: Float
@@ -1168,7 +1190,14 @@ class AppState(
      * the chosen signature down and so on). False when it refused, which today only happens while a redaction is running.
      */
     private fun makeRoomFor(t: DocTab, next: ToolPanel): Boolean {
-        if (t.panel == next) return true
+        readingView = false // a tool that needs its panel ends the reading view
+        if (t.panel == next) { t.panelHidden = false; return true }
+        closeCurrentPanel(t)
+        return t.panel == null
+    }
+
+    /** Runs the close step of whichever panel [t] shows (saving pen strokes, putting a chosen signature down...). */
+    private fun closeCurrentPanel(t: DocTab) {
         when (t.panel) {
             ToolPanel.Find -> closeSearch()
             ToolPanel.Notes -> closeNotes()
@@ -1178,7 +1207,6 @@ class AppState(
             ToolPanel.EditText -> closeEditText()
             null -> {}
         }
-        return t.panel == null
     }
 
     /**
@@ -1186,6 +1214,7 @@ class AppState(
      * the next closes the panel. False when no panel is open. A running redaction keeps its panel (see [closeRedact]).
      */
     fun escapePanel(): Boolean {
+        if (readingView) { exitReadingView(); return true }
         val t = active ?: return false
         when (t.panel) {
             ToolPanel.Find -> closeSearch()
