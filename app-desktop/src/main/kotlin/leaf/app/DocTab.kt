@@ -18,6 +18,9 @@ import java.io.File
  * (one edit or save at a time across the whole app) and PDFium's single thread.
  */
 /** The tools that use the right-hand panel beside the pages. Only one is shown at a time (F075). */
+/** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
+class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
+
 enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text") }
 
 class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Float) {
@@ -138,6 +141,14 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** Counts up each time the text box should grab the keyboard (a line was picked). */
     var editFocusTick by mutableStateOf(0)
     val editToken = java.util.concurrent.atomic.AtomicInteger()
+    /** The newest words still to be shown on the page as a live preview; older requests are dropped (see AppState.typeEditedText). */
+    val draftWant = java.util.concurrent.atomic.AtomicReference<DraftRequest?>(null)
+    /** True while the page shows a live preview that is not kept yet. */
+    var draftOn by mutableStateOf(false)
+    /** The words the live preview shows now. */
+    @Volatile var draftShows: String? = null
+    /** The words [editCheck] was worked out for; the button only works when they are the words in the box. */
+    @Volatile var editCheckFor: String? = null
 
     // ---- Fill in form (F029), one set per tab ----
     /** The "Fill in form" panel is shown beside the pages while true. */

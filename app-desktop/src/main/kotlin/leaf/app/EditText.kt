@@ -51,7 +51,7 @@ fun EditTextPanel(state: AppState, modifier: Modifier = Modifier) {
     LaunchedEffect(tab.editFocusTick) { if (tab.editFocusTick > 0) runCatching { focus.requestFocus() } }
     ToolPanelFrame(LeafIcons.Title, "Edit text", "Close edit text", { state.closeEditText() }, modifier, onHide = { state.hidePanel() }) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
-            Txt("Change the words in a line of text. Click a line on the page, type the new words, then choose the button. Everything else on the page stays as it is.", Leaf.type.caption, c.textMuted)
+            Txt("Change the words in a line of text. Click a line on the page and type: the page shows your words as you type. Choose the button to keep the change, or Cancel to go back. Everything else on the page stays as it is.", Leaf.type.caption, c.textMuted)
 
             tab.editNote?.let { LeafBanner("Done", it, BannerKind.Info, Modifier.fillMaxWidth()) }
 
@@ -77,6 +77,7 @@ fun EditTextPanel(state: AppState, modifier: Modifier = Modifier) {
                     when {
                         tab.editedText == run.text -> Txt("Change the words above. Leaf will say how it can make the change.", Leaf.type.caption, c.textMuted)
                         check == null -> Txt("Checking...", Leaf.type.caption, c.textMuted)
+                        tab.editCheckFor != tab.editedText -> Txt("Updating the page...", Leaf.type.caption, c.textMuted)
                         check.kind == TextEditKind.SameFont -> Txt(check.message, Leaf.type.body, c.success)
                         check.kind == TextEditKind.Redraw -> LeafBanner("Leaf has to draw this line again", check.message, BannerKind.Warning, Modifier.fillMaxWidth())
                         else -> LeafBanner("Leaf cannot make this change", check.message, BannerKind.Danger, Modifier.fillMaxWidth())
@@ -110,8 +111,16 @@ fun TextEditLayer(state: AppState, index: Int) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth; val h = maxHeight
         val shape = RoundedCornerShape(LeafRadius.xs.dp)
+        val pr = tab.pickedRun
+        // While the page shows a live preview the line numbering is the preview's, so the picked line is outlined where it was picked
+        // and the preview's own copy of it is left out.
+        val preview = tab.draftOn && pr != null
+        if (preview && pr != null) androidx.compose.foundation.layout.Box(
+            Modifier.offset(w * pr.rect.left, h * pr.rect.top).size(w * (pr.rect.right - pr.rect.left), h * (pr.rect.bottom - pr.rect.top)).border(2.dp, c.accent, shape),
+        )
         for (r in runs) {
-            val picked = tab.pickedRun?.id == r.id
+            if (preview && pr != null && r.page == pr.page && r.rect.top < pr.rect.bottom && r.rect.bottom > pr.rect.top && r.rect.left < pr.rect.right && r.rect.right > pr.rect.left) continue
+            val picked = !preview && tab.pickedRun?.id == r.id
             val line = if (picked) c.accent else if (r.editable) c.accent.copy(alpha = 0.35f) else c.textMuted.copy(alpha = 0.3f)
             androidx.compose.foundation.layout.Box(
                 Modifier.offset(w * r.rect.left, h * r.rect.top).size(w * (r.rect.right - r.rect.left), h * (r.rect.bottom - r.rect.top))

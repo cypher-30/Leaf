@@ -180,6 +180,19 @@ interface PdfDocument : AutoCloseable {
      * only happens if [redraw] is true (the user agreed); [TextEditKind.Impossible] is refused in plain words.
      */
     fun editText(index: Int, runId: String, newText: String, redraw: Boolean)
+    /**
+     * A live preview of [editText]: every call is applied to the version from before the first one, so [runId] stays the one that was picked, and
+     * it replaces the previous call's result instead of adding a step. [commitDraft] keeps the last result as ONE undo step; [cancelDraft] goes
+     * back. Any other change, Undo or Redo ends the draft (another change keeps it, Undo drops it). Save, Save a copy and the safety copy always
+     * write the version from before the draft: a draft is not part of the file until it is kept.
+     * Returns how the change can be made. When it cannot be shown (impossible, or a redraw that [redraw] did not allow) the page goes back
+     * to the version before the draft.
+     */
+    fun draftText(index: Int, runId: String, newText: String, redraw: Boolean): TextEditCheck
+    /** True while a draft from [draftText] is showing. */
+    val hasDraft: Boolean
+    fun commitDraft()
+    fun cancelDraft()
     fun undo()
     fun redo()
     fun save()

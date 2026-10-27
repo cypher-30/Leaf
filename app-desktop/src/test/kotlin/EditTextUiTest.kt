@@ -65,8 +65,8 @@ class EditTextUiTest {
         assertFalse(s.canApplyTextEdit, "not until Leaf has checked")
         until("the check") { t.editCheck != null }
         assertEquals(TextEditKind.SameFont, t.editCheck!!.kind); assertTrue(s.canApplyTextEdit)
-        s.applyTextEdit(); idle(s)
-        assertNull(t.pickedRun, "the line is let go after the change"); assertNotNull(t.editNote); assertTrue(t.editNote!!.contains("Undo"))
+        s.applyTextEdit(); until("the change is kept") { t.editNote != null }
+        assertNull(t.pickedRun, "the line is let go after the change"); assertTrue(t.editNote!!.contains("Undo")); assertFalse(t.draftOn)
         runBlocking { s.loadRuns(t, 0) }
         assertTrue(t.textRuns[0]!!.any { it.text == "The Bee Honey" }); assertFalse(t.textRuns[0]!!.any { it.text == run.text })
         s.undo(); idle(s)

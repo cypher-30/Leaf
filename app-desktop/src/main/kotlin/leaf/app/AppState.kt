@@ -229,13 +229,14 @@ class AppState(
     fun show(tab: DocTab) {
         if (activeId == tab.id) return
         flushInk()
+        active?.let { keepLiveText(it) }
         organiseOpen = false
         active?.releaseMemory()
         activeId = tab.id
     }
 
     /** Shows the Home screen. Every tab stays open. */
-    fun showHome() { flushInk(); organiseOpen = false; active?.releaseMemory(); activeId = null }
+    fun showHome() { flushInk(); active?.let { keepLiveText(it) }; organiseOpen = false; active?.releaseMemory(); activeId = null }
 
     /** Next or previous tab, wrapping around; with the Home screen showing, the first or last tab. */
     fun cycleTab(step: Int) {
@@ -245,8 +246,9 @@ class AppState(
     }
 
     /** Closes a tab. Unsaved changes in it ask first. Refused while Leaf is busy (the background work may be using that file). */
-    fun closeTab(tab: DocTab) {
-        if (tab.inkBuffer.isNotEmpty()) { flushInk(tab) { closeTab(tab) }; return } // unwritten pen strokes are written first
+    fun closeTab(tab: DocTab, settled: Boolean = false) {
+        if (tab.inkBuffer.isNotEmpty()) { flushInk(tab) { closeTab(tab, settled) }; return } // unwritten pen strokes are written first
+        if (!settled && hasLiveText(tab)) { settleDraft(tab, keep = true) { javax.swing.SwingUtilities.invokeLater { closeTab(tab, settled = true) } }; return } // a live text preview ends before the file closes
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Close the tab in a moment.", false); return }
         val go = {
             val i = tabs.indexOf(tab)
@@ -1365,10 +1367,11 @@ class AppState(
 
     fun thumbnailFor(entry: RecentFiles.Entry): File? = recent?.thumbnailFile(File(entry.path))?.takeIf { it.isFile }
 
-    private fun guarded(what: String, label: String, soft: Boolean = false, tab: DocTab? = null, f: (DocTab) -> Unit) {
+    private fun guarded(what: String, label: String, soft: Boolean = false, tab: DocTab? = null, settled: Boolean = false, f: (DocTab) -> Unit) {
         val t = tab ?: active ?: return
+        if (!settled && hasLiveText(t)) { settleDraft(t, keep = true) { javax.swing.SwingUtilities.invokeLater { guarded(what, label, soft, t, settled = true, f = f) } }; return }
         // Pen strokes still waiting are written first, so this edit (a turn, an Undo, a Save) sees them and does not leave them behind.
-        if (t.inkBuffer.isNotEmpty()) { flushInk(t) { guarded(what, label, soft, t, f) }; return }
+        if (t.inkBuffer.isNotEmpty()) { flushInk(t) { guarded(what, label, soft, t, settled, f) }; return }
         val d = t.doc
         background(label, onError = { t.pendingNotes.clear(); t.formPending.clear(); t.softFrom = -1; message = Message("Could not $what", it.message ?: "Unknown problem", true) }) {
             val before = d.revision
@@ -1395,7 +1398,10 @@ class AppState(
     }
     fun closeEditText() {
         val t = active
-        if (t != null) { t.editTextOpen = false; t.pickedRun = null; t.editCheck = null; t.editNote = null; t.editToken.incrementAndGet() }
+        if (t != null) {
+            keepLiveText(t) // closing the panel keeps what the page shows; Cancel or Esc is the way to take it back
+            t.editTextOpen = false; t.pickedRun = null; t.editCheck = null; t.editNote = null; t.editToken.incrementAndGet()
+        }
         editAfterOpen = false
     }
 
@@ -1409,38 +1415,124 @@ class AppState(
         if (tab.doc.revision == rev) tab.textRuns[page] = runs
     }
 
-    /** Picks a line (or lets go with null). The text box starts with the line's words. */
+    /**
+     * Picks a line (or lets go with null). The text box starts with the line's words. Picking another line keeps the live preview of the
+     * one before; letting go (Cancel, Esc) takes it away.
+     */
     fun pickRun(run: leaf.pdf.TextRun?) {
         val t = active ?: return
+        val was = t.pickedRun
+        val typed = t.editedText // the words in the box now, before the box is given the new line's words
         t.editToken.incrementAndGet()
-        t.pickedRun = run; t.editedText = run?.text ?: ""; t.editCheck = null; t.editNote = null
+        t.pickedRun = run; t.editedText = run?.text ?: ""; t.editCheck = null; t.editCheckFor = null; t.editNote = null
         if (run != null && run.editable) t.editFocusTick++
+        if (!hasLiveText(t, was, typed)) return
+        if (run == null) settleDraft(t, keep = false, was, typed)
+        else settleDraft(t, keep = true, was, typed) { kept ->
+            // The preview may have changed the numbering of the lines: find the picked one again by its words and place.
+            if (kept) t.pickedRun = runBackIn(t, run)
+        }
     }
 
-    /** Typing in the panel: waits a quarter of a second after the last key, then finds out how the change would be made. */
+    /** The picked line as it is in the document now, or null when it cannot be found (then nothing is picked, never a wrong line). */
+    private fun runBackIn(t: DocTab, run: leaf.pdf.TextRun): leaf.pdf.TextRun? = try {
+        t.doc.view.textRuns(run.page).firstOrNull { it.text == run.text && Math.abs(it.rect.left - run.rect.left) < 0.002f && Math.abs(it.rect.top - run.rect.top) < 0.002f }
+    } catch (e: Exception) { null }
+
+    /** How long Leaf waits after the last key before it shows the change on the page. */
+    private val draftWaitMs = 150L
+
+    /**
+     * Typing in the panel: after a short pause the page shows the new words (a live preview, always made from the version before the
+     * first keystroke, so each preview replaces the last and Undo takes back all of them at once). The same step finds out how the change
+     * can be made. A change that needs the line drawn again is not shown until the user agrees with the button.
+     */
     fun typeEditedText(text: String) {
         val t = active ?: return
         val run = t.pickedRun ?: return
-        t.editedText = text; t.editCheck = null; t.editNote = null
+        t.editedText = text; t.editNote = null
         val token = t.editToken.incrementAndGet()
-        if (text == run.text || !run.editable) return
+        if (!run.editable) return
+        if (text == run.text) { t.editCheck = null; t.editCheckFor = null; settleDraft(t, keep = false, run, text); return }
         Thread {
-            Thread.sleep(250)
+            Thread.sleep(draftWaitMs)
             if (t.editToken.get() != token) return@Thread
-            val c = try { t.doc.view.checkTextEdit(run.page, run.id, text) } catch (e: Exception) { null }
-            if (t.editToken.get() == token) t.editCheck = c
-        }.apply { isDaemon = true; name = "leaf-edit-check" }.start()
+            t.draftWant.set(DraftRequest(run.page, run.id, text, token))
+            worker.execute { runDraft(t) }
+        }.apply { isDaemon = true; name = "leaf-edit-preview" }.start()
     }
 
-    /** True when the panel's button may be pressed: the text differs, Leaf found a way, and nothing else is running. */
+    /** On the worker: shows the newest requested preview, if there is one. */
+    private fun runDraft(t: DocTab) {
+        val req = t.draftWant.getAndSet(null) ?: return
+        try {
+            val before = t.doc.revision
+            t.softFrom = before // the last picture stays up until the new one is ready, so the page does not blink
+            val chk = t.doc.draftText(req.page, req.id, req.text, false)
+            if (t.doc.revision != before) { t.cache.clear(); t.linkCache.clear() }
+            t.draftOn = t.doc.hasDraft; t.draftShows = if (t.doc.hasDraft) req.text else null
+            if (t.editToken.get() == req.token) { t.editCheck = chk; t.editCheckFor = req.text }
+            t.refresh()
+        } catch (e: Exception) {
+            t.draftOn = t.doc.hasDraft; t.draftShows = null
+            message = Message("Could not show the change", e.message ?: "Unknown problem", true)
+        }
+    }
+
+    /** True while there is a live preview showing, waiting, or typed but not shown yet. */
+    private fun hasLiveText(t: DocTab, run: leaf.pdf.TextRun? = t.pickedRun, typed: String = t.editedText): Boolean =
+        t.draftOn || t.draftWant.get() != null || (run != null && run.editable && typed != run.text && t.draftShows != typed && t.editCheckFor != typed)
+
+    /**
+     * Ends the live preview, in order after the previews already waiting: [keep] makes the last one a normal change (one Undo step; any
+     * words typed but not shown yet are shown first), otherwise the page goes back to how it was. [then] gets whether a change was kept.
+     */
+    private fun settleDraft(t: DocTab, keep: Boolean, run: leaf.pdf.TextRun? = t.pickedRun, typed: String = t.editedText, then: ((Boolean) -> Unit)? = null) {
+        if (keep) {
+            if (run != null && run.editable && typed != run.text && t.draftShows != typed) t.draftWant.set(DraftRequest(run.page, run.id, typed, t.editToken.get()))
+        } else t.draftWant.set(null)
+        if (!t.draftOn && t.draftWant.get() == null) { then?.invoke(false); return }
+        worker.execute {
+            try {
+                val before = t.doc.revision
+                if (keep) runDraft(t)
+                val kept = keep && t.doc.hasDraft
+                if (keep) t.doc.commitDraft() else t.doc.cancelDraft()
+                t.draftOn = false; t.draftShows = null
+                if (t.doc.revision != before) { t.cache.clear(); t.linkCache.clear() }
+                t.refresh()
+                if (kept) researchAfterEdit(t)
+                then?.invoke(kept)
+            } catch (e: Exception) {
+                t.draftOn = t.doc.hasDraft
+                message = Message("Could not finish the change", e.message ?: "Unknown problem", true)
+            }
+        }
+    }
+
+    private fun keepLiveText(t: DocTab) { if (hasLiveText(t)) settleDraft(t, keep = true) }
+
+    /** Undo while the preview shows: the page goes back, the box shows the line's words again. */
+    private fun cancelLiveText(t: DocTab) {
+        val run = t.pickedRun
+        t.editToken.incrementAndGet()
+        if (run != null) t.editedText = run.text
+        t.editCheck = null; t.editCheckFor = null; t.editNote = null
+        settleDraft(t, keep = false, run)
+    }
+
+    /** True when the panel's button may be pressed: the text differs, Leaf found a way for these very words, and nothing else is running. */
     val canApplyTextEdit: Boolean get() {
         val t = active ?: return false
         val run = t.pickedRun ?: return false
         val c = t.editCheck ?: return false
-        return busy == null && run.editable && t.editedText != run.text && c.kind != leaf.pdf.TextEditKind.Impossible
+        return busy == null && run.editable && t.editedText != run.text && t.editCheckFor == t.editedText && c.kind != leaf.pdf.TextEditKind.Impossible
     }
 
-    /** Makes the change as one undoable step. A redraw only happens because the user pressed the button that says so. */
+    /**
+     * The button. A change in the line's own font is already on the page as a preview, so this keeps it (one undoable step). A redraw only
+     * happens because the user pressed the button that says so.
+     */
     fun applyTextEdit() {
         val t = active ?: return
         if (!canApplyTextEdit) return
@@ -1449,10 +1541,15 @@ class AppState(
         val chk = t.editCheck ?: return
         val redraw = chk.kind == leaf.pdf.TextEditKind.Redraw
         t.editToken.incrementAndGet()
-        t.pickedRun = null; t.editCheck = null
+        t.pickedRun = null; t.editCheck = null; t.editCheckFor = null
+        if (!redraw) {
+            settleDraft(t, keep = true, run, text) { kept -> t.editNote = if (kept) "Line changed. Undo with Ctrl+Z." else "Leaf could not make that change." }
+            return
+        }
+        t.draftWant.set(null)
         guarded("change the text", "Changing the text") {
             it.doc.editText(run.page, run.id, text, redraw)
-            it.editNote = if (redraw) "Line drawn again in ${chk.replacementFont}. Undo with Ctrl+Z." else "Line changed. Undo with Ctrl+Z."
+            it.editNote = "Line drawn again in ${chk.replacementFont}. Undo with Ctrl+Z."
         }
     }
 
@@ -1895,7 +1992,13 @@ class AppState(
         val page = currentPage
         guarded("delete the page", "Deleting the page") { it.doc.deletePage(page); it.currentPage = it.currentPage.coerceAtMost(it.doc.view.pageCount - 1) }
     }
-    fun undo() = guarded("undo", "Undoing") { it.doc.undo(); it.currentPage = it.currentPage.coerceAtMost(it.doc.view.pageCount - 1) }
+    /** Undo while a live text preview shows takes the preview away and nothing else. */
+    fun undo() {
+        val t = active
+        if (t != null && hasLiveText(t)) { cancelLiveText(t); return }
+        undoStep()
+    }
+    private fun undoStep() = guarded("undo", "Undoing") { it.doc.undo(); it.currentPage = it.currentPage.coerceAtMost(it.doc.view.pageCount - 1) }
     fun redo() = guarded("redo", "Redoing") { it.doc.redo(); it.currentPage = it.currentPage.coerceAtMost(it.doc.view.pageCount - 1) }
     fun save() = guarded("save", "Saving") { it.doc.save() }
     fun saveCopy(f: File) = guarded("save a copy", "Saving a copy") { it.doc.saveCopy(f) }

@@ -124,8 +124,8 @@ fun main(args: Array<String>) {
                 state.applyRedactions(wait = true, target = out)
             }
         }
-        // LEAF_SHOT_EDITTEXT=empty|picked|redraw|cannot|done: open Edit text; picked clicks the title, redraw also types a word the font lacks,
-        // cannot types Chinese, done makes a change through the real code path. LEAF_SHOT_EDITTEXT_WORD overrides the typed words.
+        // LEAF_SHOT_EDITTEXT=empty|picked|live|redraw|cannot|done: open Edit text; picked clicks the title, live also types and waits for the page to
+        // show the words (the live preview), redraw types a word the font lacks, cannot types Chinese, done keeps a change through the real code path. LEAF_SHOT_EDITTEXT_WORD overrides the typed words.
         System.getenv("LEAF_SHOT_EDITTEXT")?.let { mode ->
             val t = state.active!!
             state.openEditText()
@@ -137,9 +137,16 @@ fun main(args: Array<String>) {
                 if (mode != "picked") {
                     state.typeEditedText(typed)
                     val end = System.nanoTime() + 20_000_000_000L
-                    while (t.editCheck == null && System.nanoTime() < end) Thread.sleep(20)
+                    while (t.editCheckFor != typed && System.nanoTime() < end) Thread.sleep(20)
+                    Thread.sleep(300) // the new picture of the page
                 }
-                if (mode == "done") { state.applyTextEdit(); while (state.busy != null) Thread.sleep(10); Thread.sleep(300) }
+                if (mode == "done") {
+                    state.applyTextEdit()
+                    val end = System.nanoTime() + 20_000_000_000L
+                    while (t.editNote == null && System.nanoTime() < end) Thread.sleep(10)
+                    while (state.busy != null) Thread.sleep(10)
+                    Thread.sleep(300)
+                }
             }
         }
         // LEAF_SHOT_VIEW=reading|leftfolded|panelfolded|bothfolded: the reading view, or the page list and/or the tool panel folded to a strip.

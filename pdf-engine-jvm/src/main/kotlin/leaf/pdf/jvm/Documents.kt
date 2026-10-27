@@ -105,6 +105,8 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     private val undoStack = ArrayDeque<Snapshot>()
     private val redoStack = ArrayDeque<Snapshot>()
     private var saved: Snapshot = savedVersion ?: initial
+    /** While a live text draft shows: the version it was made from (the draft itself is [current]). */
+    private var liveBase: Snapshot? = null
     private var pdfView: PdfiumView = PdfiumView(initial.file)
     private var closed = false
 
@@ -140,6 +142,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     private fun editWith(change: (PDDocument, MutableList<AutoCloseable>) -> Unit) {
         val nextFile = work.newFile()
         val next = Snapshot(nextFile, owned = true)
+        synchronized(lock) { liveBase = null } // a change on top of a draft keeps the draft as the step before it
         val before = current
         try {
             val openUntilSaved = ArrayList<AutoCloseable>()
@@ -253,16 +256,55 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     override fun editText(index: Int, runId: String, newText: String, redraw: Boolean) = edit { d -> TextRuns.edit(d, index, runId, newText, redraw) }
 
-    override fun undo() {
+    override val hasDraft: Boolean get() = synchronized(lock) { liveBase != null }
+
+    override fun draftText(index: Int, runId: String, newText: String, redraw: Boolean): leaf.pdf.TextEditCheck {
+        val (base, previousDraft) = synchronized(lock) { liveBase?.let { it to current } ?: (current to null) }
+        val chk = Loader.loadPDF(base.file).use { TextRuns.check(it, index, runId, newText) }
+        val shown = chk.kind == leaf.pdf.TextEditKind.SameFont || (redraw && chk.kind == leaf.pdf.TextEditKind.Redraw)
+        if (!shown) { cancelDraft(); return chk }
+        val nextFile = work.newFile()
+        val next = Snapshot(nextFile, owned = true)
+        try {
+            Loader.loadPDF(base.file).use { d -> TextRuns.edit(d, index, runId, newText, redraw); d.save(nextFile) }
+            val newView = PdfiumView(nextFile)
+            install(next, newView) {
+                if (liveBase == null) {
+                    liveBase = base
+                    undoStack.addLast(base)
+                    redoStack.forEach { it.dispose() }; redoStack.clear()
+                    trimHistory()
+                }
+            }
+            previousDraft?.dispose() // the draft it replaced: nothing shows it any more
+            return chk
+        } catch (t: Throwable) { next.dispose(); throw t }
+    }
+
+    override fun commitDraft() { synchronized(lock) { liveBase = null } }
+
+    override fun cancelDraft() {
+        if (!hasDraft) return
+        stepBack() // back to the version before the draft; the draft lands on the redo stack
+        synchronized(lock) { redoStack.removeLastOrNull()?.dispose() } // Redo must not offer a half-typed draft
+    }
+
+    /** What is written out: the version before a draft, if one is showing. */
+    private val output: Snapshot get() = synchronized(lock) { liveBase ?: current }
+
+    /** Undo while a draft shows takes the draft away (and only that); otherwise one step back. */
+    override fun undo() { if (hasDraft) cancelDraft() else stepBack() }
+
+    private fun stepBack() {
         val (prev, cur) = synchronized(lock) { (undoStack.lastOrNull() ?: return) to current }
         val newView = PdfiumView(prev.file)
-        install(prev, newView) { undoStack.removeLast(); redoStack.addLast(cur) }
+        install(prev, newView) { undoStack.removeLast(); redoStack.addLast(cur); liveBase = null }
     }
 
     override fun redo() {
         val (next, cur) = synchronized(lock) { (redoStack.lastOrNull() ?: return) to current }
         val newView = PdfiumView(next.file)
-        install(next, newView) { redoStack.removeLast(); undoStack.addLast(cur) }
+        install(next, newView) { redoStack.removeLast(); undoStack.addLast(cur); liveBase = null }
     }
 
     private fun sameFile(a: File, b: File) = a.canonicalFile == b.canonicalFile
@@ -284,8 +326,10 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun save() {
         val target = requireNotNull(file) { "This document has no file yet; use Save a copy" }
         if (!dirty) return
-        check(!sameFile(current.file, target)) { "Nothing to save: the open version is the file itself" }
-        writeAtomic(target, current.file) {
+        val out = output
+        if (out === saved) return // only a draft is unsaved, and a draft is not saved
+        check(!sameFile(out.file, target)) { "Nothing to save: the open version is the file itself" }
+        writeAtomic(target, out.file) {
             // Older versions that ARE the user's file (the original, still on disk under its own name) must keep their old
             // bytes after the replace. Keep them under another name first: a hard link (instant) or, across drives, a copy.
             // Without this, Undo back to the original would show the saved content, and on Windows a mapped file blocks the replace.
@@ -295,16 +339,16 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
                 s.file = keep; s.owned = true
             }
         }
-        synchronized(lock) { saved = current }
+        synchronized(lock) { saved = out }
     }
 
     override fun saveCopy(target: File) {
         require(file == null || !sameFile(target, file)) { "Save a copy needs a different file" }
-        writeAtomic(target, current.file)
+        writeAtomic(target, output.file)
     }
 
     override fun keepCopy(target: File) {
-        val from = synchronized(lock) { current.file }
+        val from = output.file
         target.parentFile?.mkdirs()
         val tmp = File(target.path + ".tmp")
         try {
