@@ -124,6 +124,24 @@ fun main(args: Array<String>) {
                 state.applyRedactions(wait = true, target = out)
             }
         }
+        // LEAF_SHOT_EDITTEXT=empty|picked|redraw|cannot|done: open Edit text; picked clicks the title, redraw also types a word the font lacks,
+        // cannot types Chinese, done makes a change through the real code path. LEAF_SHOT_EDITTEXT_WORD overrides the typed words.
+        System.getenv("LEAF_SHOT_EDITTEXT")?.let { mode ->
+            val t = state.active!!
+            state.openEditText()
+            kotlinx.coroutines.runBlocking { state.loadRuns(t, 0) }
+            if (mode != "empty") {
+                val title = t.textRuns[0]!!.first { it.text == "The Honey Bee" }
+                state.pickRun(title)
+                val typed = System.getenv("LEAF_SHOT_EDITTEXT_WORD") ?: when (mode) { "redraw" -> "The Honey Bee Café"; "cannot" -> "蜜蜂"; else -> "The Bee Honey" }
+                if (mode != "picked") {
+                    state.typeEditedText(typed)
+                    val end = System.nanoTime() + 20_000_000_000L
+                    while (t.editCheck == null && System.nanoTime() < end) Thread.sleep(20)
+                }
+                if (mode == "done") { state.applyTextEdit(); while (state.busy != null) Thread.sleep(10); Thread.sleep(300) }
+            }
+        }
         // LEAF_SHOT_LAYOUT=Continuous|Single|FacingContinuous|Facing, LEAF_SHOT_GOTO=page (from 1), LEAF_SHOT_FULL=1: page layout and full screen.
         System.getenv("LEAF_SHOT_LAYOUT")?.let { n -> state.chooseLayout(PageLayout.valueOf(n)) }
         System.getenv("LEAF_SHOT_GOTO")?.let { n -> state.goToPage(n.toInt() - 1) }

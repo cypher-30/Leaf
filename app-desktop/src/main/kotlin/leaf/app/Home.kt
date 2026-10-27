@@ -57,7 +57,7 @@ class HomeTask(val title: String, val description: String, val icon: ImageVector
 
 val HOME_TASKS = listOf(
     HomeTask("Read", "Open a PDF and move through it.", LeafIcons.MenuBook, true),
-    HomeTask("Edit text", "Change words and pictures on the page.", LeafIcons.Title, false),
+    HomeTask("Edit text", "Change the words in a line of text.", LeafIcons.Title, true),
     HomeTask("Add notes", "Highlight, comment, draw and stamp.", LeafIcons.Highlighter, true),
     HomeTask("Fill and sign", "Type into forms, tick boxes and add your signature.", LeafIcons.Edit, true),
     HomeTask("Organise pages", "Reorder, turn, copy, delete and add pages.", LeafIcons.GridView, true),
@@ -133,7 +133,7 @@ fun Home(state: AppState, onOpen: () -> Unit) {
                     }
                     Grid(HOME_TASKS + null, taskCols, gap) { task ->
                         if (task == null) DropCard(onOpen, Modifier.fillMaxSize())
-                        else LeafTaskCard(task.title, task.description, task.icon, when (task.title) { "Merge" -> ({ state.openMerge() }); "Split" -> ({ state.openSplit() }); "Organise pages" -> ({ if (!state.openOrganise()) onOpen() }); "Compress" -> ({ state.openCompress() }); "Scan to text" -> ({ state.openOcr() }); "Convert" -> ({ state.openConvert() }); "Protect" -> ({ state.openProtect() }); "Batch" -> ({ state.openBatch() }); "Add notes" -> ({ if (!state.openNotes()) onOpen() }); "Redact" -> ({ if (!state.openRedact()) onOpen() }); "Fill and sign" -> ({ if (!state.openForm()) onOpen() }); else -> onOpen }, Modifier.fillMaxSize(), enabled = task.live, note = "Not in Leaf yet.")
+                        else LeafTaskCard(task.title, task.description, task.icon, when (task.title) { "Merge" -> ({ state.openMerge() }); "Split" -> ({ state.openSplit() }); "Organise pages" -> ({ if (!state.openOrganise()) onOpen() }); "Compress" -> ({ state.openCompress() }); "Scan to text" -> ({ state.openOcr() }); "Convert" -> ({ state.openConvert() }); "Protect" -> ({ state.openProtect() }); "Batch" -> ({ state.openBatch() }); "Add notes" -> ({ if (!state.openNotes()) onOpen() }); "Edit text" -> ({ if (!state.openEditText()) onOpen() }); "Redact" -> ({ if (!state.openRedact()) onOpen() }); "Fill and sign" -> ({ if (!state.openForm()) onOpen() }); else -> onOpen }, Modifier.fillMaxSize(), enabled = task.live, note = "Not in Leaf yet.")
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp), verticalAlignment = Alignment.Bottom) {

@@ -74,11 +74,12 @@ fun PageImage(
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         if (links) SearchHighlightLayer(state, index)
-        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.redactOpen) PageLinkLayer(state, index)
+        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.redactOpen && !state.editTextOpen) PageLinkLayer(state, index)
         if (links) NoteLayer(state, index, fresh)
         if (links) FormLayer(state, index, fresh)
         if (links) SignLayer(state, index)
         if (links) RedactLayer(state, index)
+        if (links) TextEditLayer(state, index)
         if (links) PictureEditLayer(state, index, fresh)
     }
 }
@@ -361,6 +362,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafIconButton(LeafIcons.Edit, "Fill in a form: type in fields, tick boxes, choose answers", { if (state.formOpen) state.closeForm() else state.openForm() }, selected = state.formOpen)
             LeafIconButton(LeafIcons.Signature, "Sign: add a picture of your signature", { if (state.signOpen) state.closeSign() else state.openSign() }, selected = state.signOpen)
             LeafIconButton(LeafIcons.Redact, "Redact: black out private details for good", { if (state.redactOpen) state.closeRedact() else state.openRedact() }, selected = state.redactOpen)
+            LeafIconButton(LeafIcons.Title, "Edit text: click a line and change its words", { if (state.editTextOpen) state.closeEditText() else state.openEditText() }, selected = state.editTextOpen)
             Spacer(Modifier.weight(1f))
             if (wide) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.widthIn(max = 220.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
@@ -390,6 +392,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.Form -> FormPanel(state)
                     ToolPanel.Sign -> SignPanel(state)
                     ToolPanel.Redact -> RedactPanel(state)
+                    ToolPanel.EditText -> EditTextPanel(state)
                     null -> {}
                 }
             }

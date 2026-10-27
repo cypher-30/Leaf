@@ -85,6 +85,29 @@ class PageChars(val codes: IntArray, val boxes: List<PageRect>, val lines: IntAr
     val count: Int get() = codes.size
 }
 
+/**
+ * One line of text (or the part of a line in one font, size and colour) that Leaf can show and change (F019). [id] names it for
+ * [PdfView.checkTextEdit] and [PdfDocument.editText] and only holds for this version of the file. [rect] is where it sits on the page
+ * as fractions. When [editable] is false, [why] says in plain words why Leaf cannot change it.
+ */
+class TextRun(
+    val id: String, val page: Int, val rect: PageRect, val text: String, val fontName: String, val fontSize: Float,
+    val editable: Boolean, val why: String?,
+)
+
+/** How a change to a [TextRun] can be made. */
+enum class TextEditKind {
+    /** The PDF's own font has every letter needed: the text changes in place and keeps its look. */
+    SameFont,
+    /** The PDF's font lacks some letters: the whole line is drawn again in [TextEditCheck.replacementFont] and the old text is removed. */
+    Redraw,
+    /** It cannot be done; [TextEditCheck.message] says why. */
+    Impossible,
+}
+
+/** What would happen if [PdfDocument.editText] were called with this text. [message] is plain words for the user; [missing] lists the letters the PDF's font lacks. */
+class TextEditCheck(val kind: TextEditKind, val message: String, val replacementFont: String?, val missing: String, val tooWide: Boolean)
+
 /** Read side of a document. Implementations own native resources and must be closed. */
 interface PdfView : AutoCloseable {
     val pageCount: Int
@@ -107,6 +130,10 @@ interface PdfView : AutoCloseable {
     fun notePicture(id: String): ByteArray?
     /** Every fill-in field of the document in page order (empty if it has no form). Reads the file once. Blocks; call off the UI thread. */
     fun formFields(): List<FormField>
+    /** The lines of text on page [index] that can be shown for editing (empty for a scan with no text). Reads the file. Blocks; call off the UI thread. */
+    fun textRuns(index: Int): List<TextRun>
+    /** What would happen if run [runId] of page [index] became [newText]: same font, redraw in another font, or not possible. Blocks; call off the UI thread. */
+    fun checkTextEdit(index: Int, runId: String, newText: String): TextEditCheck
 }
 
 /**
@@ -145,6 +172,11 @@ interface PdfDocument : AutoCloseable {
     fun formValueProblem(name: String, values: List<String>): String?
     /** Fills in field [name] in one undoable step. An empty list clears it; a check box takes its on-value or nothing; a radio group takes one choice. */
     fun setFormValue(name: String, values: List<String>)
+    /**
+     * Changes run [runId] of page [index] to [newText] in one undoable step. When [PdfView.checkTextEdit] says [TextEditKind.Redraw] this
+     * only happens if [redraw] is true (the user agreed); [TextEditKind.Impossible] is refused in plain words.
+     */
+    fun editText(index: Int, runId: String, newText: String, redraw: Boolean)
     fun undo()
     fun redo()
     fun save()

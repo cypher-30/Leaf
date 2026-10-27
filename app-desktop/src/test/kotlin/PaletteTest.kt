@@ -27,11 +27,11 @@ class PaletteTest {
         assertTrue("open" in ids); assertFalse("find" in ids); assertFalse("rotate" in ids); assertFalse("save" in ids)
     }
 
-    @Test fun otherWordsFindTheToolAndSayItIsNotThereYet() {
+    @Test fun otherWordsFindTheToolThatDoesIt() {
         val s = AppState()
-        for ((word, tool) in listOf("rewrite" to "Edit text")) {
+        for ((word, tool) in listOf("rewrite" to "Edit text", "typo" to "Edit text")) {
             val hit = rankCommands(cmds(s), word).first { it.title == tool }
-            assertFalse(hit.available, "$tool is not built"); assertEquals("Not in Leaf yet.", hit.note)
+            assertTrue(hit.available, "$tool is built now (no tool is left dimmed as not built)"); assertEquals(null, hit.note)
         }
     }
 

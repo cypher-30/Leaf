@@ -251,6 +251,8 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     override fun setFormValue(name: String, values: List<String>) = edit { d -> FormFiller.set(d, name, values) }
 
+    override fun editText(index: Int, runId: String, newText: String, redraw: Boolean) = edit { d -> TextRuns.edit(d, index, runId, newText, redraw) }
+
     override fun undo() {
         val (prev, cur) = synchronized(lock) { (undoStack.lastOrNull() ?: return) to current }
         val newView = PdfiumView(prev.file)

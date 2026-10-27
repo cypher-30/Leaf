@@ -18,7 +18,7 @@ import java.io.File
  * (one edit or save at a time across the whole app) and PDFium's single thread.
  */
 /** The tools that use the right-hand panel beside the pages. Only one is shown at a time (F075). */
-enum class ToolPanel { Find, Notes, Form, Sign, Redact }
+enum class ToolPanel { Find, Notes, Form, Sign, Redact, EditText }
 
 class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Float) {
     /** Mirrors doc.revision; reading it in composables makes them refresh after an edit, undo or redo. */
@@ -114,6 +114,26 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var redactDone by mutableStateOf<RedactDone?>(null)
     /** (pages done, pages to do) while a redaction runs, else null. */
     var redactProgress by mutableStateOf<Pair<Int, Int>?>(null)
+
+    // ---- Edit text (F019), one set per tab ----
+    /** The "Edit text" panel is shown beside the pages while true. */
+    var editTextOpen: Boolean
+        get() = panel == ToolPanel.EditText
+        set(v) = panelFlag(ToolPanel.EditText, v)
+    /** The lines of text found on each page, read after each change while the panel is open; valid for [runsRevision]. */
+    val textRuns = androidx.compose.runtime.mutableStateMapOf<Int, List<leaf.pdf.TextRun>>()
+    var runsRevision = -1
+    /** The line clicked on the page, or null. */
+    var pickedRun by mutableStateOf<leaf.pdf.TextRun?>(null)
+    /** What is typed in the panel for the picked line. */
+    var editedText by mutableStateOf("")
+    /** What Leaf found out about [editedText] (same font, redraw, or not possible); null until the check finishes or while the text is unchanged. */
+    var editCheck by mutableStateOf<leaf.pdf.TextEditCheck?>(null)
+    /** A plain sentence about the last change ("Line changed. Undo with Ctrl+Z."), or null. */
+    var editNote by mutableStateOf<String?>(null)
+    /** Counts up each time the text box should grab the keyboard (a line was picked). */
+    var editFocusTick by mutableStateOf(0)
+    val editToken = java.util.concurrent.atomic.AtomicInteger()
 
     // ---- Fill in form (F029), one set per tab ----
     /** The "Fill in form" panel is shown beside the pages while true. */

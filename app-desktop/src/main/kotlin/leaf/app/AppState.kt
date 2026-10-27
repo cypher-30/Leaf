@@ -196,6 +196,7 @@ class AppState(
             if (formAfterOpen) { tab.formOpen = true; formAfterOpen = false }
             if (signAfterOpen) { tab.signOpen = true; signAfterOpen = false }
             if (redactAfterOpen) { tab.redactOpen = true; redactAfterOpen = false }
+            if (editAfterOpen) { tab.editTextOpen = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
             saveThumbnailLater(file, d)
@@ -434,7 +435,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !redactOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !redactOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1174,6 +1175,7 @@ class AppState(
             ToolPanel.Form -> closeForm()
             ToolPanel.Sign -> closeSign()
             ToolPanel.Redact -> closeRedact()
+            ToolPanel.EditText -> closeEditText()
             null -> {}
         }
         return t.panel == null
@@ -1191,6 +1193,7 @@ class AppState(
             ToolPanel.Form -> closeForm()
             ToolPanel.Sign -> if (t.signChosen != null) chooseSignature(null) else if (t.pictureSelected != null) selectPicture(null) else closeSign()
             ToolPanel.Redact -> closeRedact()
+            ToolPanel.EditText -> if (t.pickedRun != null) pickRun(null) else closeEditText()
             null -> return false
         }
         return true
@@ -1345,6 +1348,82 @@ class AppState(
             if (d.revision != before) { t.cache.clear(); t.linkCache.clear() }
             message = null; t.refresh()
             if (d.revision != before) researchAfterEdit(t)
+        }
+    }
+
+    // ---- Edit text (F019) ----
+    val editTextOpen: Boolean get() = active?.editTextOpen ?: false
+    /** Set by the Home card when no file is open yet: the panel opens as soon as the chosen file is open. */
+    var editAfterOpen = false
+
+    /** Opens the Edit text panel for the shown file; with no file open, [editAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openEditText(): Boolean {
+        val t = active ?: run { editAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.EditText)) return true
+        t.editTextOpen = true; t.pickedRun = null; t.editCheck = null; t.editNote = null
+        return true
+    }
+    fun closeEditText() {
+        val t = active
+        if (t != null) { t.editTextOpen = false; t.pickedRun = null; t.editCheck = null; t.editNote = null; t.editToken.incrementAndGet() }
+        editAfterOpen = false
+    }
+
+    /** Reads the lines of text of [page] for the page layer; the cache is dropped whenever the document changed. */
+    suspend fun loadRuns(tab: DocTab, page: Int) {
+        val rev = tab.doc.revision
+        if (tab.runsRevision != rev) { tab.textRuns.clear(); tab.runsRevision = rev }
+        if (page in tab.textRuns) return
+        val runs = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.textRuns(page) } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        if (tab.doc.revision == rev) tab.textRuns[page] = runs
+    }
+
+    /** Picks a line (or lets go with null). The text box starts with the line's words. */
+    fun pickRun(run: leaf.pdf.TextRun?) {
+        val t = active ?: return
+        t.editToken.incrementAndGet()
+        t.pickedRun = run; t.editedText = run?.text ?: ""; t.editCheck = null; t.editNote = null
+        if (run != null && run.editable) t.editFocusTick++
+    }
+
+    /** Typing in the panel: waits a quarter of a second after the last key, then finds out how the change would be made. */
+    fun typeEditedText(text: String) {
+        val t = active ?: return
+        val run = t.pickedRun ?: return
+        t.editedText = text; t.editCheck = null; t.editNote = null
+        val token = t.editToken.incrementAndGet()
+        if (text == run.text || !run.editable) return
+        Thread {
+            Thread.sleep(250)
+            if (t.editToken.get() != token) return@Thread
+            val c = try { t.doc.view.checkTextEdit(run.page, run.id, text) } catch (e: Exception) { null }
+            if (t.editToken.get() == token) t.editCheck = c
+        }.apply { isDaemon = true; name = "leaf-edit-check" }.start()
+    }
+
+    /** True when the panel's button may be pressed: the text differs, Leaf found a way, and nothing else is running. */
+    val canApplyTextEdit: Boolean get() {
+        val t = active ?: return false
+        val run = t.pickedRun ?: return false
+        val c = t.editCheck ?: return false
+        return busy == null && run.editable && t.editedText != run.text && c.kind != leaf.pdf.TextEditKind.Impossible
+    }
+
+    /** Makes the change as one undoable step. A redraw only happens because the user pressed the button that says so. */
+    fun applyTextEdit() {
+        val t = active ?: return
+        if (!canApplyTextEdit) return
+        val run = t.pickedRun ?: return
+        val text = t.editedText
+        val chk = t.editCheck ?: return
+        val redraw = chk.kind == leaf.pdf.TextEditKind.Redraw
+        t.editToken.incrementAndGet()
+        t.pickedRun = null; t.editCheck = null
+        guarded("change the text", "Changing the text") {
+            it.doc.editText(run.page, run.id, text, redraw)
+            it.editNote = if (redraw) "Line drawn again in ${chk.replacementFont}. Undo with Ctrl+Z." else "Line changed. Undo with Ctrl+Z."
         }
     }
 

@@ -179,6 +179,11 @@ internal class PdfiumView(private val file: File) : PdfView {
 
     override fun formFields(): List<leaf.pdf.FormField> = Loader.loadPDF(file).use { d -> FormReader.read(d) }
 
+    override fun textRuns(index: Int): List<leaf.pdf.TextRun> = Loader.loadPDF(file).use { d -> TextRuns.read(d, index) }
+
+    override fun checkTextEdit(index: Int, runId: String, newText: String): leaf.pdf.TextEditCheck =
+        Loader.loadPDF(file).use { d -> TextRuns.check(d, index, runId, newText) }
+
     override fun allNotes(): List<leaf.pdf.NoteInfo> =
         withMarkedText(Loader.loadPDF(file).use { d -> d.pages.flatMapIndexed { i, p -> NoteReader.read(p, i) } })
 

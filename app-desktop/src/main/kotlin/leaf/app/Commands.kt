@@ -87,6 +87,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
     }
     out += PaletteCommand("organise", "Organise pages", "See every page as a picture, then move, turn, copy, delete or add pages.", LeafIcons.GridView, "Tools", null,
         listOf("pages", "reorder", "rearrange", "arrange", "reverse", "duplicate", "extract", "insert", "blank", "grid", "thumbnails", "sort"), idle, busyNote) { if (!state.openOrganise()) onOpen() }
+    out += PaletteCommand("edittext", "Edit text", "Click a line of text on the page and change its words. Leaf says how it will make the change before it does.", LeafIcons.Title, "Tools", null,
+        TOOL_SYNONYMS["Edit text"].orEmpty() + listOf("edit", "text", "correct", "typo", "fix"), idle, busyNote) { if (!state.openEditText()) onOpen() }
     out += PaletteCommand("notes", "Add notes", "Highlight, underline and strike out words on the page. Comments, drawing and text boxes are coming.", LeafIcons.Highlighter, "Tools", null,
         TOOL_SYNONYMS["Add notes"].orEmpty() + listOf("note", "marker", "strikethrough", "strike", "mark up"), idle, busyNote) { if (!state.openNotes()) onOpen() }
     out += PaletteCommand("form", "Fill in form", "Type into form fields, tick boxes and choose answers. Fields are tinted so you can see where to type.", LeafIcons.Edit, "Tools", null,
