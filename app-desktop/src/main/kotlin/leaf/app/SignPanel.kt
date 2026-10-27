@@ -242,9 +242,9 @@ private fun LaunchedEffectOnce(k1: Any?, k2: Any?, block: () -> Unit) {
 @Composable
 fun SignLayer(state: AppState, index: Int) {
     val tab = state.active ?: return
-    if (!tab.signOpen) return
-    val sig = state.signatures.firstOrNull { it.id == tab.signChosen } ?: return
-    val png = remember(sig.id) { sig.png() }
+    if (!tab.signOpen && !tab.addPictureOpen) return
+    val chosen = remember(tab.signChosen, tab.pictureChosen, tab.signOpen) { state.placing(tab) } ?: return
+    val png = chosen.png
     val aspect = remember(png) { SignatureImages.aspect(png) } ?: return
     val bmp = pictureOf(png)
     val page = state.doc!!.view.pageSize(index)
@@ -257,7 +257,7 @@ fun SignLayer(state: AppState, index: Int) {
         return leaf.pdf.PageRect(left, top, left + w, top + h)
     }
     Box(
-        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross, overrideDescendants = true).pointerInput(index, sig.id) {
+        Modifier.fillMaxSize().pointerHoverIcon(LeafCursors.cross, overrideDescendants = true).pointerInput(index, chosen.key) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat(); val h = size.height.toFloat()
@@ -278,12 +278,12 @@ fun SignLayer(state: AppState, index: Int) {
                 }
                 val done = preview
                 preview = null
-                if (moved && done != null) state.placeSignature(index, done)
+                if (moved && done != null) state.placeChosen(index, done)
                 else {
                     val widthPt = minOf(160f, page.widthPt * 0.5f)
                     val half = widthPt / page.widthPt / 2
                     val halfH = widthPt / aspect / page.heightPt / 2
-                    state.placeSignature(index, rectAt(x0 - half, y0 - halfH, widthPt))
+                    state.placeChosen(index, rectAt(x0 - half, y0 - halfH, widthPt))
                 }
             }
         },
@@ -309,7 +309,7 @@ private enum class Corner { TopLeft, TopRight, BottomLeft, BottomRight }
 @Composable
 fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
     val tab = state.active ?: return
-    if (!tab.signOpen || tab.signChosen != null) return
+    if (!((tab.signOpen && tab.signChosen == null) || (tab.addPictureOpen && tab.pictureChosen == null))) return
     val c = Leaf.colors
     val revision = state.revision
     val all = tab.pictures ?: return
@@ -340,6 +340,15 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
             }
             if (picked != null) {
                 val r = shownRect(picked)
+                // while cropping: what will be cut off is shaded, and the part that stays is outlined
+                tab.cropKeep?.let { k ->
+                    val rw = r.right - r.left; val rh = r.bottom - r.top
+                    val kl = r.left + k.left * rw; val kt = r.top + k.top * rh; val kr = r.left + k.right * rw; val kb = r.top + k.bottom * rh
+                    val shade = c.text.copy(alpha = 0.45f)
+                    fun band(l: Float, t: Float, rr: Float, b: Float) { if (rr > l && b > t) drawRect(shade, Offset(l * size.width, t * size.height), Size((rr - l) * size.width, (b - t) * size.height)) }
+                    band(r.left, r.top, r.right, kt); band(r.left, kb, r.right, r.bottom); band(r.left, kt, kl, kb); band(kr, kt, r.right, kb)
+                    drawRect(c.accent, Offset(kl * size.width, kt * size.height), Size((kr - kl) * size.width, (kb - kt) * size.height), style = Stroke(2.dp.toPx()))
+                }
                 drawRect(c.accent, Offset(r.left * size.width, r.top * size.height), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height), style = Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 6f))))
                 for (cx in listOf(r.left, r.right)) for (cy in listOf(r.top, r.bottom)) {
                     val o = Offset(cx * size.width - 7.dp.toPx(), cy * size.height - 7.dp.toPx())
@@ -354,7 +363,7 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
             Box(
                 Modifier.offset { androidx.compose.ui.unit.IntOffset((r.left * box.width).toInt(), (r.top * box.height).toInt()) }.size(w, h)
                     .pointerHoverIcon(PointerIcon.Hand)
-                    .semantics { contentDescription = "Signature on the page. Drag to move it." }
+                    .semantics { contentDescription = "Picture on the page. Drag to move it." }
                     .pointerInput(n.id, revision) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -389,7 +398,7 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
                 Box(
                     Modifier.offset { androidx.compose.ui.unit.IntOffset((cx * box.width - 9.dp.toPx()).toInt(), (cy * box.height - 9.dp.toPx()).toInt()) }.size(18.dp)
                         .pointerHoverIcon(LeafCursors.cross, overrideDescendants = true)
-                        .semantics { contentDescription = "Resize the signature" }
+                        .semantics { contentDescription = "Resize the picture" }
                         .pointerInput(picked.id, revision, corner) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)

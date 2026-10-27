@@ -169,6 +169,13 @@ interface PdfDocument : AutoCloseable {
     fun deleteNote(id: String)
     /** Moves and resizes picture note [id] to [rect] (page fractions) in one undoable step. Other kinds of note are refused in plain words. */
     fun moveNote(id: String, rect: PageRect)
+    /**
+     * Turns and/or crops picture note [id] in one undoable step. [keep] is the part of the picture to keep, in fractions of the picture
+     * (null keeps all of it); the kept part stays where it was on the page, at the same size. Then the picture is turned [quarterTurns]
+     * quarter turns clockwise (negative turns the other way) about its centre, and pulled back onto the page if that put it over the edge.
+     * Other kinds of note are refused in plain words.
+     */
+    fun changePicture(id: String, quarterTurns: Int, keep: PageRect?)
     /** Changes the comment or text of note [id] in one undoable step. */
     fun updateNoteText(id: String, text: String)
     /** A plain-words reason why [values] cannot be put in field [name], or null when they can. */

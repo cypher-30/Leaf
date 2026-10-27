@@ -21,7 +21,10 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture") }
+
+/** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
+class ChosenPicture(val png: ByteArray)
 
 class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Float) {
     /** Mirrors doc.revision; reading it in composables makes them refresh after an edit, undo or redo. */
@@ -93,6 +96,17 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var signOpen: Boolean
         get() = panel == ToolPanel.Sign
         set(v) = panelFlag(ToolPanel.Sign, v)
+    // ---- Add picture (F020), one set per tab; the placed pictures themselves are the same notes the Sign tool places ----
+    /** The "Add picture" panel is shown beside the pages while true. */
+    var addPictureOpen: Boolean
+        get() = panel == ToolPanel.Picture
+        set(v) = panelFlag(ToolPanel.Picture, v)
+    /** The picture chosen from a file, waiting to be placed on the page, or null. */
+    var pictureChosen by mutableStateOf<ChosenPicture?>(null)
+    /** A plain sentence about the last choice that did not work, or null. */
+    var pictureNote by mutableStateOf<String?>(null)
+    /** While cropping the picked picture: the part to keep, in fractions of the picture; null when not cropping. */
+    var cropKeep by mutableStateOf<leaf.pdf.PageRect?>(null)
     /** The saved signature chosen to place (its id), or null. */
     var signChosen by mutableStateOf<String?>(null)
     /** Every picture note in the document (read after each change while the Sign panel is open), so a placed signature can be picked up. */

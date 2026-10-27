@@ -176,6 +176,50 @@ internal object NoteWriter {
         a.setModifiedDate(Calendar.getInstance())
     }
 
+    /** Turns and/or crops a picture note; see [leaf.pdf.PdfDocument.changePicture]. */
+    fun changePicture(d: PDDocument, id: String, quarterTurns: Int, keep: PageRect?) {
+        val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
+        require(a is PDAnnotationRubberStamp && a.name == NotePicture.NAME) { "Only pictures can be turned or cropped." }
+        val f = PageFrame(page)
+        val png = requireNotNull(NotePicture.upright(a, f.turn)) { "Leaf could not find the picture in this note." }
+        var img = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(png)) ?: throw IllegalArgumentException("Leaf could not read the picture in this note.")
+        val r = a.rectangle.let { f.fractions(it.lowerLeftX, it.lowerLeftY, it.upperRightX, it.upperRightY) }
+        val pageW = f.displayedWidth; val pageH = f.displayedHeight
+        var left = r.left * pageW; var top = r.top * pageH; var w = (r.right - r.left) * pageW; var h = (r.bottom - r.top) * pageH
+        if (keep != null) {
+            require(keep.left >= 0f && keep.top >= 0f && keep.right <= 1f && keep.bottom <= 1f && keep.right - keep.left >= 0.05f && keep.bottom - keep.top >= 0.05f) { "That crop leaves too little of the picture." }
+            val x0 = (keep.left * img.width).toInt(); val y0 = (keep.top * img.height).toInt()
+            val x1 = (keep.right * img.width).toInt().coerceAtLeast(x0 + 1); val y1 = (keep.bottom * img.height).toInt().coerceAtLeast(y0 + 1)
+            img = copyOf(img.getSubimage(x0, y0, x1.coerceAtMost(img.width) - x0, y1.coerceAtMost(img.height) - y0))
+            left += keep.left * w; top += keep.top * h
+            w *= keep.right - keep.left; h *= keep.bottom - keep.top
+        }
+        val turns = ((quarterTurns % 4) + 4) % 4
+        if (turns != 0) {
+            img = turnClockwise(img, turns)
+            if (turns % 2 == 1) { val cx = left + w / 2; val cy = top + h / 2; val nw = h; val nh = w; w = nw; h = nh; left = cx - w / 2; top = cy - h / 2 }
+        }
+        // a turned or kept picture is never bigger than the page, and stays on it
+        val fit = minOf(1f, pageW / w, pageH / h)
+        if (fit < 1f) { val cx = left + w / 2; val cy = top + h / 2; w *= fit; h *= fit; left = cx - w / 2; top = cy - h / 2 }
+        left = left.coerceIn(0f, pageW - w); top = top.coerceIn(0f, pageH - h)
+        NotePicture.restamp(d, f, a, img, PageRect(left / pageW, top / pageH, (left + w) / pageW, (top + h) / pageH))
+        a.setModifiedDate(Calendar.getInstance())
+    }
+
+    private fun copyOf(img: java.awt.image.BufferedImage) = java.awt.image.BufferedImage(img.width, img.height, java.awt.image.BufferedImage.TYPE_INT_ARGB).also { it.createGraphics().apply { drawImage(img, 0, 0, null); dispose() } }
+
+    private fun turnClockwise(img: java.awt.image.BufferedImage, turns: Int): java.awt.image.BufferedImage {
+        val w = img.width; val h = img.height
+        val swap = turns % 2 == 1
+        val out = java.awt.image.BufferedImage(if (swap) h else w, if (swap) w else h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until h) for (x in 0 until w) {
+            val (nx, ny) = when (turns) { 1 -> (h - 1 - y) to x; 2 -> (w - 1 - x) to (h - 1 - y); else -> y to (w - 1 - x) }
+            out.setRGB(nx, ny, img.getRGB(x, y))
+        }
+        return out
+    }
+
     fun setText(d: PDDocument, id: String, text: String) {
         val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
         a.contents = text
@@ -277,6 +321,14 @@ internal object NotePicture {
         val image = imageOf(a) ?: throw IllegalArgumentException("Leaf could not find the picture in this note.")
         val (x1, y1) = f.point(shown.left, shown.top); val (x2, y2) = f.point(shown.right, shown.bottom)
         draw(d, a, PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1)), image)
+    }
+
+    /** Gives [a] a new picture ([img], upright as displayed) at [shown] (page fractions as displayed). */
+    fun restamp(d: PDDocument, f: PageFrame, a: PDAnnotationRubberStamp, img: java.awt.image.BufferedImage, shown: PageRect) {
+        require(shown.right - shown.left > 0.005f && shown.bottom - shown.top > 0.005f) { "The picture is too small to place." }
+        val (x1, y1) = f.point(shown.left, shown.top); val (x2, y2) = f.point(shown.right, shown.bottom)
+        draw(d, a, PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1)),
+            org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d, turnAgainst(img, f.turn)))
     }
 
     /** The picture of [a] as an upright PNG (turned back by the page's [turn]), or null when [a] is not one of Leaf's pictures. */

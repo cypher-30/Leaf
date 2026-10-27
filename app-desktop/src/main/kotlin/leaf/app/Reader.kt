@@ -74,7 +74,7 @@ fun PageImage(
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         if (links) SearchHighlightLayer(state, index)
-        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.redactOpen && !state.editTextOpen) PageLinkLayer(state, index)
+        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.addPictureOpen && !state.redactOpen && !state.editTextOpen) PageLinkLayer(state, index)
         if (links) NoteLayer(state, index, fresh)
         if (links) FormLayer(state, index, fresh)
         if (links) SignLayer(state, index)
@@ -363,6 +363,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             LeafIconButton(LeafIcons.Highlighter, "Add notes: highlight, underline, comment and draw", { if (state.notesOpen) state.closeNotes() else state.openNotes() }, selected = state.notesOpen)
             LeafIconButton(LeafIcons.Edit, "Fill in a form: type in fields, tick boxes, choose answers", { if (state.formOpen) state.closeForm() else state.openForm() }, selected = state.formOpen)
             LeafIconButton(LeafIcons.Signature, "Sign: add a picture of your signature", { if (state.signOpen) state.closeSign() else state.openSign() }, selected = state.signOpen)
+            LeafIconButton(LeafIcons.Image, "Add picture: put a picture from a file on a page, then move, resize, turn or crop it", { if (state.addPictureOpen) state.closeAddPicture() else state.openAddPicture() }, selected = state.addPictureOpen)
             LeafIconButton(LeafIcons.Redact, "Redact: black out private details for good", { if (state.redactOpen) state.closeRedact() else state.openRedact() }, selected = state.redactOpen)
             LeafIconButton(LeafIcons.Title, when (state.editTextStage) {
                 EditTextStage.Off -> "Edit text: click a line on the page and change its words there. Click again for the panel that explains each change."
@@ -409,6 +410,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.Sign -> SignPanel(state)
                     ToolPanel.Redact -> RedactPanel(state)
                     ToolPanel.EditText -> EditTextPanel(state)
+                    ToolPanel.Picture -> AddPicturePanel(state)
                     null -> {}
                 }
             }

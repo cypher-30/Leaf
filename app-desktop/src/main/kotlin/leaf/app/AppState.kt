@@ -57,6 +57,9 @@ private const val MAX_HITS = 500
 /** Edit text is off, works on the page itself with a small box under the line, or also shows the side panel. */
 enum class EditTextStage { Off, OnPage, Panel }
 
+/** One side of a picture, for cropping. */
+enum class CropSide { Left, Top, Right, Bottom }
+
 class AppState(
     private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null,
     private val printStore: PrintPresetStore? = null, private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools,
@@ -220,6 +223,7 @@ class AppState(
             organiseOpen = organiseAfterOpen; organiseAfterOpen = false // a newly opened file is read first unless Organise was what was asked for
             if (formAfterOpen) { tab.formOpen = true; formAfterOpen = false }
             if (signAfterOpen) { tab.signOpen = true; signAfterOpen = false }
+            if (pictureAfterOpen) { tab.addPictureOpen = true; pictureAfterOpen = false }
             if (redactAfterOpen) { tab.redactOpen = true; redactAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
@@ -462,7 +466,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !redactOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1210,6 +1214,7 @@ class AppState(
             ToolPanel.Sign -> closeSign()
             ToolPanel.Redact -> closeRedact()
             ToolPanel.EditText -> closeEditText()
+            ToolPanel.Picture -> closeAddPicture()
             null -> {}
         }
     }
@@ -1228,6 +1233,7 @@ class AppState(
             ToolPanel.Sign -> if (t.signChosen != null) chooseSignature(null) else if (t.pictureSelected != null) selectPicture(null) else closeSign()
             ToolPanel.Redact -> closeRedact()
             ToolPanel.EditText -> if (t.pickedRun != null) pickRun(null) else closeEditText()
+            ToolPanel.Picture -> if (t.pictureChosen != null) t.pictureChosen = null else if (t.cropKeep != null) cancelCrop() else if (t.pictureSelected != null) selectPicture(null) else closeAddPicture()
             null -> return false
         }
         return true
@@ -1721,7 +1727,7 @@ class AppState(
         return true
     }
     fun closeSign() { val t = active; if (t != null) { t.signOpen = false; t.signChosen = null; t.pictureSelected = null; t.pictureGhost = null }; signAfterOpen = false }
-    fun chooseSignature(id: String?) { val t = active ?: return; t.signChosen = id; if (id != null) t.pictureSelected = null }
+    fun chooseSignature(id: String?) { val t = active ?: return; t.signChosen = id; if (id != null) { t.pictureSelected = null; t.cropKeep = null } }
 
     /** Reads the pictures of [tab] again (after every edit) so a placed signature can be picked up and moved. */
     suspend fun loadPictures(tab: DocTab) {
@@ -1729,14 +1735,76 @@ class AppState(
             tab.pictures = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.allNotes().filter { it.kind == leaf.pdf.NoteKind.Picture } }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { tab.pictures = emptyList() }
     }
-    fun selectPicture(id: String?) { val t = active ?: return; t.pictureSelected = id; if (id != null) t.signChosen = null }
+    fun selectPicture(id: String?) { val t = active ?: return; if (t.pictureSelected != id) t.cropKeep = null; t.pictureSelected = id; if (id != null) { t.signChosen = null; t.pictureChosen = null } }
 
     /** Moves or resizes a placed picture to [rect] as one undoable edit; its new place is drawn at once, until the new page picture arrives. */
     fun movePicture(n: leaf.pdf.NoteInfo, rect: leaf.pdf.PageRect, png: ByteArray?) {
         val t = active ?: return
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         t.pictureGhost = PictureGhost(n.id, n.page, rect, png, t.doc.revision + 1)
-        guarded("move the signature", "Moving the signature", soft = true) { it.doc.moveNote(n.id, rect) }
+        guarded("move the picture", "Moving the picture", soft = true) { it.doc.moveNote(n.id, rect) }
+    }
+
+    // ---- Add picture (F020) ----
+    val addPictureOpen: Boolean get() = active?.addPictureOpen ?: false
+    var pictureAfterOpen = false
+
+    /** Opens the Add picture panel for the shown file; with no file open, [pictureAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openAddPicture(): Boolean {
+        val t = active ?: run { pictureAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Picture)) return true
+        t.addPictureOpen = true; t.pictureNote = null
+        return true
+    }
+    fun closeAddPicture() {
+        val t = active
+        if (t != null) { t.addPictureOpen = false; t.pictureChosen = null; t.pictureSelected = null; t.pictureGhost = null; t.cropKeep = null; t.pictureNote = null }
+        pictureAfterOpen = false
+    }
+
+    /** Reads a picture file and gets it ready to place. Says in plain words when the file is not a picture Leaf can read. */
+    fun chooseAddPicture(file: File) {
+        val t = active ?: return
+        val png = PictureFiles.fromFile(file)
+        if (png == null) { t.pictureNote = "Leaf could not read ${file.name} as a picture. Try a PNG or JPEG file."; return }
+        t.pictureNote = null; t.pictureSelected = null; t.cropKeep = null
+        t.pictureChosen = ChosenPicture(png)
+    }
+
+    /** Turns the picked picture a quarter turn, right (clockwise) or left, as one undoable step. */
+    fun turnSelectedPicture(right: Boolean) {
+        val t = active ?: return
+        val id = t.pictureSelected ?: return
+        t.cropKeep = null
+        guarded("turn the picture", "Turning the picture") { it.doc.changePicture(id, if (right) 1 else -1, null) }
+    }
+
+    /** Starts cropping the picked picture: nothing is trimmed yet. */
+    fun startCrop() { val t = active ?: return; if (t.pictureSelected != null) t.cropKeep = leaf.pdf.PageRect(0f, 0f, 1f, 1f) }
+    fun cancelCrop() { active?.cropKeep = null }
+
+    /** Sets how much to trim from one side (0 to 80 per cent), keeping at least a tenth of the picture on each axis. */
+    fun trimCrop(side: CropSide, percent: Float) {
+        val t = active ?: return
+        val k = t.cropKeep ?: return
+        val f = (percent / 100f).coerceIn(0f, 0.8f)
+        t.cropKeep = when (side) {
+            CropSide.Left -> leaf.pdf.PageRect(f.coerceAtMost(k.right - 0.1f), k.top, k.right, k.bottom)
+            CropSide.Right -> leaf.pdf.PageRect(k.left, k.top, (1f - f).coerceAtLeast(k.left + 0.1f), k.bottom)
+            CropSide.Top -> leaf.pdf.PageRect(k.left, f.coerceAtMost(k.bottom - 0.1f), k.right, k.bottom)
+            CropSide.Bottom -> leaf.pdf.PageRect(k.left, k.top, k.right, (1f - f).coerceAtLeast(k.top + 0.1f))
+        }
+    }
+
+    /** Cuts the picked picture down to the part chosen, as one undoable step. */
+    fun applyCrop() {
+        val t = active ?: return
+        val id = t.pictureSelected ?: return
+        val keep = t.cropKeep ?: return
+        t.cropKeep = null
+        if (keep.left == 0f && keep.top == 0f && keep.right == 1f && keep.bottom == 1f) return
+        guarded("crop the picture", "Cropping the picture") { it.doc.changePicture(id, 0, keep) }
     }
 
     /** Takes the picked signature off the page (one undoable step). */
@@ -1759,15 +1827,25 @@ class AppState(
         tabs.forEach { if (it.signChosen == id) it.signChosen = null }
     }
 
-    /** Puts the chosen signature at [rect] (page fractions) of [page] as one undoable edit; it shows at once until the new picture arrives. */
-    fun placeSignature(page: Int, rect: leaf.pdf.PageRect) {
+    /** What a click on the page would put down now: the chosen signature (Sign panel) or the chosen picture (Add picture panel), or null. [key] changes when the choice does. */
+    class Placing(val key: String, val png: ByteArray, val label: String)
+    fun placing(t: DocTab): Placing? = when {
+        t.signOpen -> signatures.firstOrNull { it.id == t.signChosen }?.let { Placing(it.id, it.png(), "Signature") }
+        t.addPictureOpen -> t.pictureChosen?.let { Placing("picture-" + System.identityHashCode(it), it.png, "Picture") }
+        else -> null
+    }
+
+    fun placeSignature(page: Int, rect: leaf.pdf.PageRect) = placeChosen(page, rect)
+
+    /** Puts the chosen signature or picture at [rect] (page fractions) of [page] as one undoable edit; it shows at once until the new picture arrives. */
+    fun placeChosen(page: Int, rect: leaf.pdf.PageRect) {
         val t = active ?: return
-        val sig = signatures.firstOrNull { it.id == t.signChosen } ?: return
+        val what = placing(t) ?: return
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
-        val note = leaf.pdf.Note.Picture(page, rect, sig.png(), "Signature")
+        val note = leaf.pdf.Note.Picture(page, rect, what.png, what.label)
         t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
-        t.signChosen = null // put down, so the next click picks the signature up to move it
-        guarded("place the signature", "Adding the signature", soft = true) {
+        t.signChosen = null; t.pictureChosen = null // put down, so the next click picks it up to move it
+        guarded("place the ${what.label.lowercase()}", "Adding the ${what.label.lowercase()}", soft = true) {
             it.doc.addNotes(listOf(note))
             it.pictureSelected = it.doc.view.allNotes().lastOrNull { n -> n.kind == leaf.pdf.NoteKind.Picture }?.id
         }

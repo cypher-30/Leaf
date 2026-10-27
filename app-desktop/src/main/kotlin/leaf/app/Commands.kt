@@ -8,6 +8,7 @@ import java.io.File
 private val TOOL_SYNONYMS = mapOf(
     "Edit text" to listOf("change", "words", "type", "rewrite", "typewriter", "replace"),
     "Add notes" to listOf("highlight", "comment", "annotate", "underline", "draw", "stamp", "markup"),
+    "Add picture" to listOf("image", "photo", "logo", "insert", "stamp", "picture", "jpg", "png", "crop"),
     "Fill and sign" to listOf("form", "fill", "type in", "tick", "checkbox", "complete", "application"),
     "Merge" to listOf("combine", "join", "append", "together", "unite"),
     "Split" to listOf("divide", "separate", "extract", "cut", "break"),
@@ -93,6 +94,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Add notes"].orEmpty() + listOf("note", "marker", "strikethrough", "strike", "mark up"), idle, busyNote) { if (!state.openNotes()) onOpen() }
     out += PaletteCommand("form", "Fill in form", "Type into form fields, tick boxes and choose answers. Fields are tinted so you can see where to type.", LeafIcons.Edit, "Tools", null,
         TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
+    out += PaletteCommand("addpicture", "Add picture", "Put a picture from a file on a page, then move, resize, turn or crop it.", LeafIcons.Image, "Tools", null,
+        TOOL_SYNONYMS["Add picture"].orEmpty() + listOf("add image", "insert picture", "insert image"), idle, busyNote) { if (!state.openAddPicture()) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
     if (doc != null) {

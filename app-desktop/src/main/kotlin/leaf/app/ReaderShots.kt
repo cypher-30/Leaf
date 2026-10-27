@@ -150,6 +150,27 @@ fun main(args: Array<String>) {
                 }
             }
         }
+        // LEAF_SHOT_PICTURE=empty|picked|crop|turned: the Add picture panel; picked places a made-up picture and picks it, crop also starts a crop
+        // (left 20, top 10, right 30 per cent), turned turns it right once.
+        System.getenv("LEAF_SHOT_PICTURE")?.let { mode ->
+            val t = state.active!!
+            state.openAddPicture(); state.showPanelAgain()
+            if (mode != "empty") {
+                val img = java.awt.image.BufferedImage(600, 360, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                val g = img.createGraphics()
+                g.paint = java.awt.GradientPaint(0f, 0f, java.awt.Color(0x2E7D4F), 600f, 360f, java.awt.Color(0xF2B84B)); g.fillRect(0, 0, 600, 360)
+                g.color = java.awt.Color.WHITE; g.fillOval(60, 60, 140, 140); g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 64); g.drawString("Logo", 280, 220); g.dispose()
+                val file = File.createTempFile("leaf-shot-picture", ".png").also { it.deleteOnExit(); javax.imageio.ImageIO.write(img, "png", it) }
+                state.chooseAddPicture(file)
+                state.placeChosen(0, leaf.pdf.PageRect(0.25f, 0.18f, 0.75f, 0.18f + 0.5f * 0.5f * 612f / 792f * 0.6f * 2f))
+                val end = System.nanoTime() + 20_000_000_000L
+                while ((t.pictureSelected == null || state.busy != null) && System.nanoTime() < end) Thread.sleep(20)
+                kotlinx.coroutines.runBlocking { state.loadPictures(t) }
+                if (mode == "turned") { state.turnSelectedPicture(true); Thread.sleep(300); while (state.busy != null) Thread.sleep(10); kotlinx.coroutines.runBlocking { state.loadPictures(t) } }
+                if (mode == "crop") { state.startCrop(); state.trimCrop(CropSide.Left, 20f); state.trimCrop(CropSide.Top, 10f); state.trimCrop(CropSide.Right, 30f) }
+                Thread.sleep(400)
+            }
+        }
         // LEAF_SHOT_VIEW=reading|leftfolded|panelfolded|bothfolded: the reading view, or the page list and/or the tool panel folded to a strip.
         System.getenv("LEAF_SHOT_VIEW")?.let { v ->
             when (v) {

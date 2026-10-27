@@ -183,6 +183,11 @@
       "date": "2026-10-27",
       "by": "user",
       "decision": "User request: panels must be foldable and Leaf must have a plain reading view. Built: a hide arrow on every tool panel (tool stays on, strip on the right) and on the Pages/Contents list (strip on the left, remembered), and a Reading view (slim bar, no panels, Ctrl+Shift+R, Esc leaves) that is separate from F11 full screen. Also requested for Edit text: one click edits straight on the page with the panel folded away, a second click shows the panel (live result and the explanation of whether a change can be made); changes should show live as they are typed; centred text stays centred (done). Live preview is built (a draft from the version before the first key, kept as one undo step). The two-mode button is built: click 1 edits on the page in a small box (no side panel), click 2 shows the panel with the explanations, click 3 turns it off; the panel's hide arrow goes back to the page."
+    },
+    {
+      "date": "2026-10-27",
+      "by": "claude",
+      "decision": "F020 first slice is pictures only, built on the Sign tool's picture notes (same stamp annotation, same placing and editing layers) instead of a second mechanism; turn and crop rewrite the picture and keep the id. Pictures are scaled to 2400 px on the long side on import. Text boxes (made under Add notes) get move and resize in the next slice."
     }
   ]
 }
