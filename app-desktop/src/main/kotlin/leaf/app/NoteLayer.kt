@@ -29,6 +29,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -40,6 +42,7 @@ import leaf.ui.theme.LeafRadius
 import leaf.ui.theme.LeafSpace
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -256,14 +259,17 @@ private fun NoteMarks(state: AppState, tab: DocTab, index: Int) {
     val c = Leaf.colors
     val here = tab.noteList?.filter { it.page == index }.orEmpty()
     val chosen = here.firstOrNull { it.id == tab.selectedNote }
+    // live: where a text box is while it is being dragged or resized (drawn as an outline; the box itself changes when the mouse is let go)
+    var live by remember { mutableStateOf<Pair<String, leaf.pdf.PageRect>?>(null) }
     if (chosen != null) Canvas(Modifier.fillMaxSize()) {
-        val b = chosen.bounds
+        val b = live?.takeIf { it.first == chosen.id }?.second ?: chosen.bounds
         val pad = 3.dp.toPx()
         drawRoundRect(c.accent, Offset(b.left * size.width - pad, b.top * size.height - pad), Size((b.right - b.left) * size.width + pad * 2, (b.bottom - b.top) * size.height + pad * 2), CornerRadius(3.dp.toPx()), style = Stroke(2.dp.toPx()))
     }
     val edit = tab.commentEdit?.takeIf { it.page == index }
     val textEdit = tab.textEdit?.takeIf { it.page == index }
-    val pageWidthPt = state.doc!!.view.pageSize(index).widthPt
+    val page = state.doc!!.view.pageSize(index)
+    val pageWidthPt = page.widthPt
     // The popup is not put inside a size-dependent box (BoxWithConstraints): opening a popup there asks for a layout in the middle of a layout.
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -273,15 +279,73 @@ private fun NoteMarks(state: AppState, tab: DocTab, index: Int) {
             Box(
                 Modifier.offset { IntOffset((b.left * box.width).toInt(), (b.top * box.height).toInt()) }
                     .size(with(density) { ((b.right - b.left) * box.width).toDp() }, with(density) { ((b.bottom - b.top) * box.height).toDp() })
-                    .pointerHoverIcon(PointerIcon.Hand).focusVisible().clickable(role = Role.Button) { if (n.kind == NoteKind.Text) state.openTextBox(n) else state.openComment(n) },
+                    .pointerHoverIcon(PointerIcon.Hand).focusVisible().clickable(role = Role.Button) { if (n.kind == NoteKind.Text) state.openTextBox(n) else state.openComment(n) }
+                    .then(if (n.kind != NoteKind.Text) Modifier else Modifier.pointerInput(n.id, box) {
+                        // dragging a text box moves it; a plain click (no drag) still opens it for typing
+                        var moved = Offset.Zero
+                        detectDragGestures(
+                            onDragStart = { moved = Offset.Zero },
+                            onDrag = { change, amount ->
+                                change.consume(); moved += amount
+                                val rw = b.right - b.left; val rh = b.bottom - b.top
+                                val l = (b.left + moved.x / box.width).coerceIn(0f, 1f - rw); val tp = (b.top + moved.y / box.height).coerceIn(0f, 1f - rh)
+                                live = n.id to leaf.pdf.PageRect(l, tp, l + rw, tp + rh)
+                            },
+                            onDragEnd = { val done = live?.takeIf { it.first == n.id }?.second; live = null; if (done != null) state.moveTextBox(n, done) },
+                            onDragCancel = { live = null },
+                        )
+                    }),
             )
         }
+        if (box.width > 0 && chosen != null && chosen.kind == NoteKind.Text && textEdit == null) TextBoxHandles(state, chosen, box, page, live) { live = it }
         if (edit != null && box.width > 0) {
             val ax = edit.note?.bounds?.left ?: edit.at!!.x
             val ay = edit.note?.bounds?.bottom ?: edit.at!!.y
             CommentPopup(state, edit, IntOffset((box.width * ax).toInt(), (box.height * ay).toInt() + with(density) { 6.dp.roundToPx() }))
         }
         if (textEdit != null && box.width > 0) TextBoxEditor(state, tab, textEdit, box, pageWidthPt)
+    }
+}
+
+/** The four corners of the picked text box: drag one to resize it (the opposite corner stays put). */
+@Composable
+private fun TextBoxHandles(state: AppState, n: leaf.pdf.NoteInfo, box: androidx.compose.ui.unit.IntSize, page: leaf.pdf.PageSize, live: Pair<String, leaf.pdf.PageRect>?, setLive: (Pair<String, leaf.pdf.PageRect>?) -> Unit) {
+    val c = Leaf.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val r = live?.takeIf { it.first == n.id }?.second ?: n.bounds
+    val start = n.bounds
+    val handle = 18.dp
+    val half = with(density) { (handle / 2).roundToPx() }
+    for (goLeft in listOf(true, false)) for (goUp in listOf(true, false)) {
+        val cx = if (goLeft) r.left else r.right; val cy = if (goUp) r.top else r.bottom
+        Box(
+            Modifier.offset { IntOffset((cx * box.width).toInt() - half, (cy * box.height).toInt() - half) }.size(handle)
+                .pointerHoverIcon(LeafCursors.cross, overrideDescendants = true)
+                .semantics { contentDescription = "Resize the text box" }
+                .pointerInput(n.id, box, goLeft, goUp) {
+                    // the opposite corner stays where it is
+                    val ax = if (goLeft) start.right else start.left; val ay = if (goUp) start.bottom else start.top
+                    val ox = (if (goLeft) start.left else start.right); val oy = (if (goUp) start.top else start.bottom)
+                    var moved = Offset.Zero
+                    detectDragGestures(
+                        onDragStart = { moved = Offset.Zero },
+                        onDrag = { change, amount ->
+                            change.consume(); moved += amount
+                            val px = (ox + moved.x / box.width).coerceIn(0f, 1f); val py = (oy + moved.y / box.height).coerceIn(0f, 1f)
+                            val minW = 30f / page.widthPt; val minH = 14f / page.heightPt
+                            val l = if (px < ax) minOf(px, ax - minW) else ax
+                            val rr = if (px < ax) ax else maxOf(px, ax + minW)
+                            val t = if (py < ay) minOf(py, ay - minH) else ay
+                            val b = if (py < ay) ay else maxOf(py, ay + minH)
+                            setLive(n.id to leaf.pdf.PageRect(l.coerceAtLeast(0f), t.coerceAtLeast(0f), rr.coerceAtMost(1f), b.coerceAtMost(1f)))
+                        },
+                        onDragEnd = { val done = (live?.takeIf { it.first == n.id }?.second); setLive(null); if (done != null) state.moveTextBox(n, done) },
+                        onDragCancel = { setLive(null) },
+                    )
+                },
+        ) {
+            Box(Modifier.size(handle).padding(2.dp).background(c.surface, RoundedCornerShape(3.dp)).border(2.dp, c.accent, RoundedCornerShape(3.dp)))
+        }
     }
 }
 

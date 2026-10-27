@@ -59,7 +59,7 @@ enum class NoteKind { Highlight, Underline, Strike, Comment, Drawing, Line, Arro
  * A note found in a PDF (made by Leaf or by another program). [id] stays valid for one document version and is what delete and edit take.
  * [text] is the comment, or for a highlight/underline/strikethrough the words it covers. [bounds] is where to jump to.
  */
-class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: Int, val text: String, val bounds: PageRect)
+class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: Int, val text: String, val bounds: PageRect, val sizePt: Float = 0f)
 
 enum class FieldKind { Text, Check, Radio, Dropdown, List }
 
@@ -167,8 +167,13 @@ interface PdfDocument : AutoCloseable {
     fun noteTextProblem(text: String): String?
     /** Removes the note [id] (from [PdfView.notes]) in one undoable step. */
     fun deleteNote(id: String)
-    /** Moves and resizes picture note [id] to [rect] (page fractions) in one undoable step. Other kinds of note are refused in plain words. */
+    /**
+     * Moves and resizes picture or text box note [id] to [rect] (page fractions) in one undoable step. A text box keeps its words, size and colour and
+     * is drawn again at the new width; it grows downwards if the words need more room than [rect] gives. Other kinds of note are refused in plain words.
+     */
     fun moveNote(id: String, rect: PageRect)
+    /** Changes the size ([sizePt], in points) and/or colour (0xRRGGBB) of text box note [id] in one undoable step; null leaves that as it is. */
+    fun styleTextBox(id: String, sizePt: Float?, colour: Int?)
     /**
      * Turns and/or crops picture note [id] in one undoable step. [keep] is the part of the picture to keep, in fractions of the picture
      * (null keeps all of it); the kept part stays where it was on the page, at the same size. Then the picture is turned [quarterTurns]

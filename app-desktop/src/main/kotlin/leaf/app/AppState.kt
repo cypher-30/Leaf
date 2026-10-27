@@ -2088,6 +2088,22 @@ class AppState(
         } else guarded("change the comment", "Saving the comment", soft = true) { it.doc.updateNoteText(old.id, clean) }
     }
 
+    /** Moves or resizes a text box that is on the page to [rect] (page fractions) as one undoable edit. The box grows downwards if its words need more room. */
+    fun moveTextBox(n: leaf.pdf.NoteInfo, rect: leaf.pdf.PageRect) {
+        val t = active ?: return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        t.selectedNote = n.id
+        guarded("move the text box", "Moving the text box", soft = true) { it.doc.moveNote(n.id, rect) }
+    }
+
+    /** Changes the size and/or colour of a text box that is on the page, as one undoable edit. */
+    fun styleTextBox(n: leaf.pdf.NoteInfo, sizePt: Float?, colour: Int?) {
+        val t = active ?: return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        t.selectedNote = n.id
+        guarded("change the text box", "Changing the text box", soft = true) { it.doc.styleTextBox(n.id, sizePt, colour) }
+    }
+
     /** Removes a note; Undo brings it back. */
     fun deleteNote(n: leaf.pdf.NoteInfo) {
         val t = active ?: return

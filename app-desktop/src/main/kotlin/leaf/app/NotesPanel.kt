@@ -171,6 +171,17 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
                 Txt("Text size", Leaf.type.label)
                 LeafSegmented(listOf("Small", "Medium", "Large"), TextSizes.indexOf(tab.textSize).coerceAtLeast(1), { tab.textSize = TextSizes[it] })
             }
+            val pickedText = tab.noteList?.firstOrNull { it.id == tab.selectedNote && it.kind == NoteKind.Text }
+            if (pickedText != null && tool == null) {
+                Txt("Picked text box", Leaf.type.label)
+                val nearest = TextSizes.indices.minByOrNull { kotlin.math.abs(TextSizes[it] - pickedText.sizePt) } ?: 1
+                LeafSegmented(listOf("Small", "Medium", "Large"), nearest, { state.styleTextBox(pickedText, TextSizes[it], null) })
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                    Txt("Colour", Leaf.type.label, modifier = Modifier.padding(end = LeafSpace.s2.dp))
+                    NoteColours.pens.forEachIndexed { i, rgb -> Swatch(rgb, pickedText.colour == rgb, penNames[i]) { state.styleTextBox(pickedText, null, rgb) } }
+                }
+                Txt("Drag the box to move it, drag a corner to make it wider or narrower, or click it to change the words. The box grows downwards when the words need more room.", Leaf.type.caption, c.textMuted)
+            }
             if (tool == NoteTool.Draw || tool == NoteTool.Shapes) ThicknessControl(tab)
             if (tool != null && tool.built) {
                 val markers = tool == NoteTool.Highlight

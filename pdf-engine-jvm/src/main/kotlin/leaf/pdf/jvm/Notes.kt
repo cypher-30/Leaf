@@ -168,11 +168,25 @@ internal object NoteWriter {
         page.annotations = ArrayList(page.annotations).also { l -> l.removeAll { it.cosObject === a.cosObject } }
     }
 
-    /** Moves and resizes a picture note. Other kinds are refused (they keep their place; delete and add again). */
+    /** Moves and resizes a picture or text box note. Other kinds are refused (they keep their place; delete and add again). */
     fun setRect(d: PDDocument, id: String, rect: PageRect) {
         val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
-        require(a is PDAnnotationRubberStamp && a.name == NotePicture.NAME) { "Only signatures and pictures can be moved so far. Delete this note and add it again where you want it." }
+        if (a is PDAnnotationFreeText) {
+            NoteText.moveTo(d, page, a, rect)
+            a.setModifiedDate(Calendar.getInstance())
+            return
+        }
+        require(a is PDAnnotationRubberStamp && a.name == NotePicture.NAME) { "Only pictures and text boxes can be moved so far. Delete this note and add it again where you want it." }
         NotePicture.place(d, PageFrame(page), a, rect)
+        a.setModifiedDate(Calendar.getInstance())
+    }
+
+    /** Changes the size and/or colour of a text box; see [leaf.pdf.PdfDocument.styleTextBox]. */
+    fun styleTextBox(d: PDDocument, id: String, sizePt: Float?, colour: Int?) {
+        val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
+        require(a is PDAnnotationFreeText) { "Only text boxes have a size and colour to change." }
+        require(sizePt == null || sizePt in 4f..200f) { "That text size is not possible. Use a size between 4 and 200 points." }
+        NoteText.rebuild(d, page, a, a.contents ?: "", sizePt, colour)
         a.setModifiedDate(Calendar.getInstance())
     }
 
@@ -268,7 +282,7 @@ internal object NoteReader {
                 floatArrayOf(xs.min(), ys.min(), xs.max(), ys.max())
             } ?: emptyList()
             val info = NoteInfo(id(pageIndex, i, a), pageIndex, kind(a), colour, a.contents ?: "",
-                f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY))
+                f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY), if (a is PDAnnotationFreeText) NoteText.sizeOf(a) else 0f)
             out += Raw(info, quads)
         }
         return out
@@ -446,11 +460,23 @@ internal object NoteText {
         return (r shl 16) or (g shl 8) or b
     }
 
-    /** Rewrites the appearance of a text box after its words changed, keeping its size and colour; the box grows if the new text needs it. */
-    fun rebuild(d: PDDocument, page: PDPage, a: PDAnnotationFreeText, text: String) {
+    /** The size in points of a text box's words, read from its default appearance. */
+    fun sizeOf(a: PDAnnotationFreeText): Float = defaultAppearanceMatch(a)?.groupValues?.get(1)?.toFloatOrNull() ?: 14f
+
+    /** Gives a text box a new place and width (page fractions as displayed) and draws it again there; it grows downwards if its words need more room. */
+    fun moveTo(d: PDDocument, page: PDPage, a: PDAnnotationFreeText, rect: PageRect) {
+        require(rect.right - rect.left > 0.02f && rect.bottom - rect.top > 0.005f) { "The text box is too small." }
+        val f = PageFrame(page)
+        val (x1, y1) = f.point(rect.left, rect.top); val (x2, y2) = f.point(rect.right, rect.bottom)
+        a.rectangle = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+        rebuild(d, page, a, a.contents ?: "")
+    }
+
+    /** Rewrites the appearance of a text box after its words changed (or its size or colour: [newSize], [newRgb]); the box grows if the new text needs it. */
+    fun rebuild(d: PDDocument, page: PDPage, a: PDAnnotationFreeText, text: String, newSize: Float? = null, newRgb: Int? = null) {
         require(text.isNotBlank()) { "A text box needs some text. Use Delete to remove it." }
-        val size = defaultAppearanceMatch(a)?.groupValues?.get(1)?.toFloatOrNull() ?: 14f
-        val rgb = colourOf(a)
+        val size = newSize ?: sizeOf(a)
+        val rgb = newRgb ?: colourOf(a)
         val font = fontFor(d, text)
         val f = PageFrame(page)
         val r = a.rectangle

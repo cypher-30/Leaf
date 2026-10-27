@@ -180,7 +180,7 @@ class PictureMoveTest {
         Pdf.open("p.pdf", page(0)).use { doc ->
             doc.addNotes(listOf(Note.Comment(0, 0xB4372B, leaf.pdf.PagePoint(0.3f, 0.3f), "hi")))
             val e = assertFailsWith<IllegalArgumentException> { doc.moveNote(doc.view.allNotes().single().id, PageRect(0.5f, 0.5f, 0.6f, 0.6f)) }
-            assertTrue(e.message!!.contains("Only signatures and pictures"), e.message)
+            assertTrue(e.message!!.contains("Only pictures and text boxes"), e.message)
             doc.undo(); assertEquals(0, doc.view.allNotes().size, "the failed move left no extra undo step")
             assertEquals(null, doc.view.notePicture("nm:nothing"))
         }
