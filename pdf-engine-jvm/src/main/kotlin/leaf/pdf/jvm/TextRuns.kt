@@ -1,5 +1,6 @@
 package leaf.pdf.jvm
 
+import leaf.pdf.TextAlign
 import leaf.pdf.TextEditCheck
 import leaf.pdf.TextEditKind
 import leaf.pdf.TextRun
@@ -38,6 +39,8 @@ internal class Show(
     val font: PDFont?, val fontNameTok: COSName?, val sizeTok: COSBase?,
     /** Size in points as drawn on the page. */
     val size: Float, val scaleX: Float,
+    /** The font size operand, letter and word spacing, and how far a text-space unit goes across the page: what is needed to measure new text. */
+    val fsRaw: Float, val tc: Float, val tw: Float, val xScale: Float,
     val x0: Float, val x1: Float, val y: Float,
     val text: String, val style: Int, val problem: String?,
 )
@@ -96,13 +99,16 @@ internal object TextRuns {
             }
             val f = font
             val start = trm()
+            val xScale = tm.then(ctm).a
             val sb = StringBuilder()
+            var firstX: Float? = null // where the first letter starts, after any leading move inside a TJ array
             var problem: String? = null
             if (f == null) problem = UNREADABLE
             else if (f is PDType3Font) problem = TYPE3
             else if (f.isVertical) problem = VERTICAL
             for (el in elems) {
                 if (el is COSString) {
+                    if (firstX == null) firstX = trm().e
                     if (f == null) continue
                     val ins = ByteArrayInputStream(el.bytes)
                     while (ins.available() > 0) {
@@ -125,7 +131,7 @@ internal object TextRuns {
             val end = trm()
             if (abs(start.b) > 0.01f * abs(start.a) || abs(start.c) > 0.01f * abs(start.d) || start.a <= 0f || start.d <= 0f) problem = problem ?: SLANTED
             if (render >= 4) problem = problem ?: CLIPPED
-            out += Show(op.name, operandStart, at, f, fontName, sizeTok, abs(start.d), tz, start.e, end.e, start.f, sb.toString(), style, problem)
+            out += Show(op.name, operandStart, at, f, fontName, sizeTok, abs(start.d), tz, fs, tc, tw, xScale, firstX ?: start.e, end.e, start.f, sb.toString(), style, problem)
         }
 
         for ((i, t) in tokens.withIndex()) {
@@ -189,10 +195,11 @@ internal object TextRuns {
     fun read(d: PDDocument, index: Int): List<TextRun> {
         val page = d.getPage(index)
         val frame = PageFrame(page)
-        return scan(page).runs.map { r ->
+        val sc = scan(page)
+        return sc.runs.map { r ->
             TextRun(
                 r.id, index, frame.fractions(r.x0, r.y - 0.22f * r.size, r.x1, r.y + 0.8f * r.size), r.text,
-                cleanName(r.font), r.size, r.problem == null, r.problem,
+                cleanName(r.font), r.size, r.problem == null, r.problem, alignmentOf(page, sc, r),
             )
         }
     }
@@ -284,33 +291,59 @@ internal object TextRuns {
         return w / 1000f * size * scaleX
     }
 
-    /** Room to the right of the run until the next thing on the same line, or the page margin. */
-    private fun roomRight(page: PDPage, scan: Scan, run: RunInfo): Float {
-        val next = scan.runs.filter { it !== run && abs(it.y - run.y) < run.size * 0.5f && it.x0 > run.x1 - 0.5f }.minOfOrNull { it.x0 }
-        val edge = next ?: (page.cropBox.upperRightX - 18f)
-        return edge - run.x0
+    /**
+     * Where the run sits against the other lines of the page, so a change can keep it: flush with a column of lines on the left, centred on the
+     * page or on another line, or flush with other lines on the right. A guess; the panel shows it so a wrong one is visible.
+     */
+    fun alignmentOf(page: PDPage, scan: Scan, run: RunInfo): TextAlign {
+        val box = page.cropBox
+        val tol = maxOf(1f, 0.004f * box.width)
+        val cx = (run.x0 + run.x1) / 2
+        val others = scan.runs.filter { it !== run && abs(it.y - run.y) > run.size * 0.3f }
+        if (others.count { abs(it.x0 - run.x0) <= tol } >= 2) return TextAlign.Left
+        if (abs(cx - (box.lowerLeftX + box.width / 2)) <= 1.5f * tol) return TextAlign.Centre
+        if (others.any { abs((it.x0 + it.x1) / 2 - cx) <= tol && abs(it.x0 - run.x0) > tol }) return TextAlign.Centre
+        if (others.any { abs(it.x1 - run.x1) <= tol && abs(it.x0 - run.x0) > tol }) return TextAlign.Right
+        return TextAlign.Left
     }
+
+    /** Room for the run's text: to the next thing on the line or the margin, on the side or sides it can grow into. */
+    private fun roomFor(page: PDPage, scan: Scan, run: RunInfo, align: TextAlign): Float {
+        val box = page.cropBox
+        val same = scan.runs.filter { it !== run && abs(it.y - run.y) < run.size * 0.5f }
+        val right = same.filter { it.x0 > run.x1 - 0.5f }.minOfOrNull { it.x0 } ?: (box.upperRightX - 18f)
+        val left = same.filter { it.x1 < run.x0 + 0.5f }.maxOfOrNull { it.x1 } ?: (box.lowerLeftX + 18f)
+        val cx = (run.x0 + run.x1) / 2
+        return when (align) {
+            TextAlign.Left -> right - run.x0
+            TextAlign.Right -> run.x1 - left
+            TextAlign.Centre -> 2f * minOf(cx - left, right - cx)
+        }
+    }
+
+    private fun stays(align: TextAlign) = when (align) { TextAlign.Centre -> " It stays centred."; TextAlign.Right -> " It stays lined up on the right."; TextAlign.Left -> "" }
 
     fun check(d: PDDocument, index: Int, runId: String, newText: String, fonts: FallbackFonts = FallbackFonts()): TextEditCheck {
         val page = d.getPage(index)
         val scan = scan(page)
         val run = scan.runs.firstOrNull { it.id == runId } ?: return TextEditCheck(TextEditKind.Impossible, "This text has changed since it was picked. Click it again.", null, "", false)
+        val align = alignmentOf(page, scan, run)
         run.problem?.let { return TextEditCheck(TextEditKind.Impossible, it, null, "", false) }
         if (newText.any { it == '\n' || it == '\r' || it == '\t' }) return TextEditCheck(TextEditKind.Impossible, "Type the line without line breaks. Leaf changes one line at a time for now.", null, "", false)
         val font = run.font ?: return TextEditCheck(TextEditKind.Impossible, UNREADABLE, null, "", false)
         val gone = missing(font, newText)
         val name = cleanName(font)
-        val wide = widthOf(font, newText, run.size, run.shows.first().scaleX) > roomRight(page, scan, run) + 0.5f
-        if (gone.isEmpty()) return TextEditCheck(TextEditKind.SameFont, "Leaf can change this in the PDF's own font ($name), so it will look the same.", null, "", wide)
+        val wide = widthOf(font, newText, run.size, run.shows.first().scaleX) > roomFor(page, scan, run, align) + 0.5f
+        if (gone.isEmpty()) return TextEditCheck(TextEditKind.SameFont, "Leaf can change this in the PDF's own font ($name), so it will look the same.${stays(align)}", null, "", wide, align)
         val shown = gone.toList().distinct().joinToString(" ") { "\"$it\"" }
         val pick = fonts.choose(font, newText) ?: return TextEditCheck(
             TextEditKind.Impossible,
-            "The PDF's font ($name) has no $shown, and no font on this PC has every letter you typed.", null, gone, wide,
+            "The PDF's font ($name) has no $shown, and no font on this PC has every letter you typed.", null, gone, wide, align,
         )
         return TextEditCheck(
             TextEditKind.Redraw,
-            "The PDF's copy of $name only holds the letters it already uses, so it cannot draw $shown. Leaf can draw the whole line again in ${pick.display} instead. The old text is removed from the file.",
-            pick.display, gone, wide,
+            "The PDF's copy of $name only holds the letters it already uses, so it cannot draw $shown. Leaf can draw the whole line again in ${pick.display} instead. The old text is removed from the file.${stays(align)}",
+            pick.display, gone, wide, align,
         )
     }
 
@@ -340,13 +373,26 @@ internal object TextRuns {
         val tj = Operator.getOperator("Tj")
         val newFont: PDFont? = if (chk.kind == TextEditKind.Redraw) fonts.load(d, font, newText) else null
         val newBytes: ByteArray = if (newFont != null) newFont.encode(newText) else tryEncode(font, newText) ?: if (newText.isEmpty()) ByteArray(0) else throw IllegalStateException("The PDF's font cannot draw this text.")
+        // Keep the line lined up: shift where the new text starts by half (centred) or all (right) of the change in width. The shift is a number at the
+        // front of a TJ array, which moves the text along the line without touching the line start that the following lines are positioned from.
+        val oldW = run.x1 - run.x0
+        val newW = if (newFont != null) ((newFont.getStringWidth(newText) / 1000f * first.fsRaw) + first.tc * newText.codePointCount(0, newText.length)) * first.scaleX * first.xScale
+                   else userWidth(font, newBytes, first)
+        val dx = when (alignmentOf(page, scan, run)) { TextAlign.Left -> 0f; TextAlign.Centre -> (oldW - newW) / 2f; TextAlign.Right -> oldW - newW }
+        val k = first.fsRaw * first.scaleX
+        val shift = if (abs(dx) < 0.05f || k == 0f || first.xScale == 0f) 0f else -(dx / first.xScale) * 1000f / k
+        fun shown(str: COSString): List<Any> =
+            if (shift == 0f) listOf(str, tj) else listOf(COSArray().also { it.add(org.apache.pdfbox.cos.COSFloat(shift)); it.add(str) }, Operator.getOperator("TJ"))
         for ((i, t) in tokens.withIndex()) {
             if (i <= skipTo) continue
             val s = byStart[i]
             if (s == null) { out += t; continue }
             skipTo = s.last
             if (s !== first) { out.addAll(neutral(s, tokens)); continue }
-            if (newFont == null) {
+            if (newFont == null && shift != 0f) {
+                // Same font, moved along the line: the old show goes, the new text comes in with the shift in front.
+                out.addAll(neutral(s, tokens)); out.addAll(shown(COSString(newBytes)))
+            } else if (newFont == null) {
                 // Same font: keep the operands before the string, swap the string for the new one, keep the operator.
                 for (k in s.first until s.last - 1) out += tokens[k]
                 val str = COSString(newBytes)
@@ -357,13 +403,27 @@ internal object TextRuns {
                 out.addAll(neutral(s, tokens))
                 val name = page.resources.add(newFont)
                 out += name; out += s.sizeTok ?: COSNumberOf(run.size); out += Operator.getOperator("Tf")
-                out += COSString(newBytes); out += tj
+                out.addAll(shown(COSString(newBytes)))
                 out += s.fontNameTok ?: name; out += s.sizeTok ?: COSNumberOf(run.size); out += Operator.getOperator("Tf")
             }
         }
         val stream = PDStream(d)
         stream.createOutputStream(COSName.FLATE_DECODE).use { ContentStreamWriter(it).writeTokens(out) }
         page.setContents(stream)
+    }
+
+    /** How wide [bytes] come out in [font] where [s] drew its text, in page units (letter and word spacing, stretch and scale included). */
+    private fun userWidth(font: PDFont, bytes: ByteArray, s: Show): Float {
+        val ins = ByteArrayInputStream(bytes)
+        var adv = 0f
+        while (ins.available() > 0) {
+            val before = ins.available()
+            val code = try { font.readCode(ins) } catch (e: Exception) { break }
+            val single = before - ins.available() == 1
+            val w = try { font.getWidth(code) / 1000f } catch (e: Exception) { 0.5f }
+            adv += (w * s.fsRaw + s.tc + (if (single && code == 32) s.tw else 0f)) * s.scaleX
+        }
+        return adv * s.xScale
     }
 
     @Suppress("FunctionName")

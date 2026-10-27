@@ -161,4 +161,68 @@ class TextEditTest {
             assertTrue(d.view.checkTextEdit(0, name.id, "A much longer name than fits").tooWide)
         }
     }
+
+    // ---- keeping a line lined up (centred and right-aligned) ----
+
+    private val pageW = 612f // a default PDPage is US Letter
+    private fun widthOf(text: String, size: Float) = helv.getStringWidth(text) / 1000f * size
+
+    /** A centred title (placed with a leading move), then a line under it positioned by a relative move, then a Tm-positioned line. */
+    private fun centred(): File = simple { _, cs ->
+        val t = "Centred Title"; val x = (pageW - widthOf(t, 20f)) / 2f
+        cs.beginText(); cs.setFont(helv, 20f); cs.newLineAtOffset(x, 700f); cs.showText(t)
+        cs.newLineAtOffset(-x + 72f, -30f); cs.setFont(helv, 12f); cs.showText("Left line under it")       // relative move from the title's line start
+        cs.endText()
+        cs.beginText(); cs.setFont(helv, 12f); cs.setTextMatrix(Matrix(1f, 0f, 0f, 1f, 72f, 600f)); cs.showText("Placed with Tm"); cs.endText()
+    }
+
+    private fun centreOf(r: leaf.pdf.TextRun) = (r.rect.left + r.rect.right) / 2f
+
+    @Test fun aCentredLineStaysCentredWhetherItGrowsOrShrinksAndTheLinesAroundItDoNotMove() {
+        for ((to, redraw) in listOf("Short" to false, "A much longer centred title here" to false, "Zażółć gęślą" to true)) {
+            val f = centred()
+            Pdf.open(f).use { d ->
+                val before = d.view.textRuns(0)
+                val title = before.first { it.text == "Centred Title" }
+                assertEquals(leaf.pdf.TextAlign.Centre, title.align); assertEquals(leaf.pdf.TextAlign.Left, before.first { it.text == "Placed with Tm" }.align)
+                val chk = d.view.checkTextEdit(0, title.id, to)
+                assertEquals(if (redraw) TextEditKind.Redraw else TextEditKind.SameFont, chk.kind, chk.message)
+                assertTrue(chk.message.contains("stays centred"), chk.message)
+                d.editText(0, title.id, to, redraw)
+                val after = d.view.textRuns(0)
+                val now = after.first { it.text == to }
+                assertEquals(centreOf(title), centreOf(now), 0.004f, "'$to' is centred where the old title was")
+                for (other in listOf("Left line under it", "Placed with Tm")) {
+                    val a = before.first { it.text == other }.rect; val b = after.first { it.text == other }.rect
+                    assertEquals(a.left, b.left, 0.0005f, other); assertEquals(a.top, b.top, 0.0005f, other)
+                }
+            }
+        }
+    }
+
+    @Test fun aRightAlignedLineStaysOnTheRightEdge() {
+        val f = simple { _, cs ->
+            for ((i, t) in listOf("12", "1,234", "56,789").withIndex()) {
+                cs.beginText(); cs.setFont(helv, 12f); cs.newLineAtOffset(500f - widthOf(t, 12f), 700f - i * 20f); cs.showText(t); cs.endText()
+            }
+        }
+        Pdf.open(f).use { d ->
+            val runs = d.view.textRuns(0); val mid = runs.first { it.text == "1,234" }
+            assertEquals(leaf.pdf.TextAlign.Right, mid.align)
+            d.editText(0, mid.id, "9,876,543", redraw = false)
+            val now = d.view.textRuns(0).first { it.text == "9,876,543" }
+            assertEquals(mid.rect.right, now.rect.right, 0.002f, "the right edge did not move"); assertTrue(now.rect.left < mid.rect.left, "it grew to the left")
+        }
+    }
+
+    @Test fun theReportsCentredTitleStaysCentredInItsOwnFont() {
+        Pdf.open(copyOfReport()).use { d ->
+            val title = d.view.textRuns(0).first { it.text == "The Honey Bee" }
+            assertEquals(leaf.pdf.TextAlign.Centre, title.align)
+            d.editText(0, title.id, "The Bee", redraw = false)
+            val now = d.view.textRuns(0).first { it.text == "The Bee" }
+            assertEquals(centreOf(title), centreOf(now), 0.004f)
+            assertEquals(1, d.view.textRuns(0).count { it.text.startsWith("a field guide") }, "the line under the title is still there")
+        }
+    }
 }

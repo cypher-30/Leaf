@@ -92,8 +92,11 @@ class PageChars(val codes: IntArray, val boxes: List<PageRect>, val lines: IntAr
  */
 class TextRun(
     val id: String, val page: Int, val rect: PageRect, val text: String, val fontName: String, val fontSize: Float,
-    val editable: Boolean, val why: String?,
+    val editable: Boolean, val why: String?, val align: TextAlign = TextAlign.Left,
 )
+
+/** How a line sits against the lines around it, guessed from the page. A change keeps this: centred text stays centred. */
+enum class TextAlign { Left, Centre, Right }
 
 /** How a change to a [TextRun] can be made. */
 enum class TextEditKind {
@@ -106,7 +109,7 @@ enum class TextEditKind {
 }
 
 /** What would happen if [PdfDocument.editText] were called with this text. [message] is plain words for the user; [missing] lists the letters the PDF's font lacks. */
-class TextEditCheck(val kind: TextEditKind, val message: String, val replacementFont: String?, val missing: String, val tooWide: Boolean)
+class TextEditCheck(val kind: TextEditKind, val message: String, val replacementFont: String?, val missing: String, val tooWide: Boolean, val align: TextAlign = TextAlign.Left)
 
 /** Read side of a document. Implementations own native resources and must be closed. */
 interface PdfView : AutoCloseable {

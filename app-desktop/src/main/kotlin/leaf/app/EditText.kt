@@ -64,7 +64,7 @@ fun EditTextPanel(state: AppState, modifier: Modifier = Modifier) {
                 )
             } else {
                 Txt("This line", Leaf.type.label)
-                Txt("${run.fontName}, ${"%.1f".format(run.fontSize).removeSuffix(".0")} pt", Leaf.type.caption, c.textMuted)
+                Txt("${run.fontName}, ${"%.1f".format(run.fontSize).removeSuffix(".0")} pt" + when (run.align) { leaf.pdf.TextAlign.Centre -> ", centred"; leaf.pdf.TextAlign.Right -> ", lined up on the right"; leaf.pdf.TextAlign.Left -> "" }, Leaf.type.caption, c.textMuted)
                 if (!run.editable) {
                     LeafBanner("Leaf cannot change this line", run.why ?: "Leaf cannot change it.", BannerKind.Warning, Modifier.fillMaxWidth())
                     LeafButton("Pick another line", { state.pickRun(null) }, kind = ButtonKind.Quiet)
@@ -92,7 +92,7 @@ fun EditTextPanel(state: AppState, modifier: Modifier = Modifier) {
                     LeafButton("Cancel", { state.pickRun(null) }, kind = ButtonKind.Quiet)
                 }
             }
-            Txt("The new words start where the old ones started. A line that was centred or lined up on the right will not stay lined up. You can undo any change.", Leaf.type.caption, c.textMuted)
+            Txt("The new words keep the line lined up the way it was: left, centred or on the right. You can undo any change.", Leaf.type.caption, c.textMuted)
         }
     }
 }
