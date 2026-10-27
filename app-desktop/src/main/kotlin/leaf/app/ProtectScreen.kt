@@ -147,10 +147,10 @@ private fun RemovePassword(state: AppState) {
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
-        Txt(if (src.protection == Protection.NeedsPassword) "The file's password" else "The owner password", Leaf.type.title)
+        if (src.protection == Protection.NeedsPassword) Txt("The file's password", Leaf.type.title) else HintedTerm("Owner password", text = "The owner password", style = Leaf.type.title)
         Txt(
             if (src.protection == Protection.NeedsPassword) "Type the password you use to open this file. Leaf can only remove a password you already know; it cannot find or crack a forgotten one."
-            else "This file opens freely but limits what people can do. Type its owner password to remove the limits. Leaf cannot find or crack a forgotten one.",
+            else "This file opens freely but limits what people can do, such as print or copy. Type the password that was set for those limits to remove them. Leaf cannot find or crack a forgotten one.",
             Leaf.type.body, c.textMuted,
         )
         LeafTextInput(state.protectRemoveWith, { state.protectRemoveWith = it }, Modifier.width(320.dp), placeholder = "Password", masked = !state.protectShow, enabled = !busy)

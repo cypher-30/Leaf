@@ -1233,7 +1233,7 @@ class AppState(
             if (t.searchToken.get() != token) return
             publish(t, token, found)
             t.searchNote = when {
-                !anyText -> "This PDF has no text Leaf can search. It may be a scan; reading text from scans (OCR) is not in Leaf yet."
+                !anyText -> "This PDF has no text Leaf can search. It may be a scan. Use Scan to text on the Home screen to make a copy you can search."
                 found.isEmpty() -> "No matches for \"$q\"."
                 capped -> "Showing the first $MAX_HITS matches. Type more of the word to narrow it down."
                 else -> null
