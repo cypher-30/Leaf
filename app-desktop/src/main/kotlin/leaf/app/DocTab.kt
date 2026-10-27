@@ -17,6 +17,9 @@ import java.io.File
  * Switching tabs just changes which one the window shows; nothing is shared between tabs except the one background worker
  * (one edit or save at a time across the whole app) and PDFium's single thread.
  */
+/** The tools that use the right-hand panel beside the pages. Only one is shown at a time (F075). */
+enum class ToolPanel { Find, Notes, Form, Sign, Redact }
+
 class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Float) {
     /** Mirrors doc.revision; reading it in composables makes them refresh after an edit, undo or redo. */
     var revision by mutableStateOf(0)
@@ -57,8 +60,15 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
         },
     )
 
+    // ---- The right-hand tool panel (F075): at most one is shown per tab ----
+    /** Which panel is shown beside the pages, or null. The five `xOpen` flags below read and write this one value. */
+    var panel by mutableStateOf<ToolPanel?>(null)
+    private fun panelFlag(p: ToolPanel, on: Boolean) { if (on) panel = p else if (panel == p) panel = null }
+
     // ---- Find in this document (F005), one set of results per tab ----
-    var searchOpen by mutableStateOf(false)
+    var searchOpen: Boolean
+        get() = panel == ToolPanel.Find
+        set(v) = panelFlag(ToolPanel.Find, v)
     var query by mutableStateOf("")
     var hits by mutableStateOf<List<AppState.Hit>>(emptyList())
     /** Hits grouped by page, with each hit's position in [hits], for the highlight layer. */
@@ -73,7 +83,9 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     // ---- Sign (F033), one set per tab ----
     /** The "Sign" panel is shown beside the pages while true. */
-    var signOpen by mutableStateOf(false)
+    var signOpen: Boolean
+        get() = panel == ToolPanel.Sign
+        set(v) = panelFlag(ToolPanel.Sign, v)
     /** The saved signature chosen to place (its id), or null. */
     var signChosen by mutableStateOf<String?>(null)
     /** Every picture note in the document (read after each change while the Sign panel is open), so a placed signature can be picked up. */
@@ -88,7 +100,9 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     // ---- Redact (F065), one set per tab ----
     /** The "Redact" panel is shown beside the pages while true. */
-    var redactOpen by mutableStateOf(false)
+    var redactOpen: Boolean
+        get() = panel == ToolPanel.Redact
+        set(v) = panelFlag(ToolPanel.Redact, v)
     /** Areas marked to be blacked out. Only a copy made from them changes anything; they are not written into this file. */
     val redactMarks = androidx.compose.runtime.mutableStateListOf<RedactMark>()
     /** The document revision the marks were made on; the boxes are only right while it is unchanged. */
@@ -103,7 +117,9 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     // ---- Fill in form (F029), one set per tab ----
     /** The "Fill in form" panel is shown beside the pages while true. */
-    var formOpen by mutableStateOf(false)
+    var formOpen: Boolean
+        get() = panel == ToolPanel.Form
+        set(v) = panelFlag(ToolPanel.Form, v)
     /** Every field of the document, read in the background after each change; null until the first read finishes. */
     var formFields by mutableStateOf<List<leaf.pdf.FormField>?>(null)
     var formError by mutableStateOf<String?>(null)
@@ -118,7 +134,9 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     // ---- Add notes (F011-F014), one set per tab ----
     /** The "Add notes" panel is shown beside the pages while true. */
-    var notesOpen by mutableStateOf(false)
+    var notesOpen: Boolean
+        get() = panel == ToolPanel.Notes
+        set(v) = panelFlag(ToolPanel.Notes, v)
     /** The tool chosen in the panel, or null when just reading. */
     var noteTool by mutableStateOf<NoteTool?>(null)
     var markerColour by mutableStateOf(leaf.pdf.NoteColours.markers[0])

@@ -1162,7 +1162,24 @@ class AppState(
     val searchNote: String? get() = active?.searchNote
     val searchFocusTick: Int get() = active?.searchFocusTick ?: 0
 
-    fun openSearch() { val t = active ?: return; if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.searchOpen = true; t.searchFocusTick++ }
+    /**
+     * Makes room for [next] in the right-hand panel of [t]: the panel now shown runs its own close step (saving pen strokes, putting
+     * the chosen signature down and so on). False when it refused, which today only happens while a redaction is running.
+     */
+    private fun makeRoomFor(t: DocTab, next: ToolPanel): Boolean {
+        if (t.panel == next) return true
+        when (t.panel) {
+            ToolPanel.Find -> closeSearch()
+            ToolPanel.Notes -> closeNotes()
+            ToolPanel.Form -> closeForm()
+            ToolPanel.Sign -> closeSign()
+            ToolPanel.Redact -> closeRedact()
+            null -> {}
+        }
+        return t.panel == null
+    }
+
+    fun openSearch() { val t = active ?: return; if (!makeRoomFor(t, ToolPanel.Find)) return; t.searchOpen = true; t.searchFocusTick++ }
     fun closeSearch() { val t = active ?: return; t.searchOpen = false; t.searchToken.incrementAndGet(); t.searching = false }
 
     /** Typing: waits a quarter of a second after the last key so every letter does not start a new scan of the document. */
@@ -1324,7 +1341,7 @@ class AppState(
     fun openRedact(): Boolean {
         val t = active ?: run { redactAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
-        closeSearch(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign()
+        if (!makeRoomFor(t, ToolPanel.Redact)) return true
         t.redactOpen = true; t.redactDone = null
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
         return true
@@ -1437,7 +1454,7 @@ class AppState(
     fun openSign(): Boolean {
         val t = active ?: run { signAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
-        closeSearch(); if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.formOpen) closeForm()
+        if (!makeRoomFor(t, ToolPanel.Sign)) return true
         t.signOpen = true
         return true
     }
@@ -1505,7 +1522,7 @@ class AppState(
     fun openForm(): Boolean {
         val t = active ?: run { formAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
-        closeSearch(); if (t.redactOpen) closeRedact(); if (t.notesOpen) closeNotes(); if (t.signOpen) closeSign()
+        if (!makeRoomFor(t, ToolPanel.Form)) return true
         t.formOpen = true
         return true
     }
@@ -1602,7 +1619,8 @@ class AppState(
     fun openNotes(): Boolean {
         val t = active ?: run { notesAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
-        closeSearch(); if (t.redactOpen) closeRedact(); if (t.formOpen) closeForm(); if (t.signOpen) closeSign(); t.notesOpen = true
+        if (!makeRoomFor(t, ToolPanel.Notes)) return true
+        t.notesOpen = true
         return true
     }
     fun closeNotes() { flushInk(); val t = active; if (t != null) { t.notesOpen = false; t.noteTool = null }; notesAfterOpen = false }
