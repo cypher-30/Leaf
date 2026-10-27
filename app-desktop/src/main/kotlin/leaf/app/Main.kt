@@ -202,7 +202,7 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 true
             }
             else if (state.formEditing && e.type == KeyEventType.KeyDown && (!e.isCtrlPressed || e.key == Key.Z || e.key == Key.Y)) false // typing in a field or choosing: keys belong to it
-            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.readerVisible && !state.paletteOpen && !state.settingsOpen && state.escapePanel()) true // one Esc rule for every right-hand panel
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.readerVisible && !state.paletteOpen && !state.settingsOpen && !state.noteEditing && state.escapePanel()) true // one Esc rule for every right-hand panel
             else if (state.noteEditing && e.type == KeyEventType.KeyDown && e.isCtrlPressed && (e.key == Key.Z || e.key == Key.Y)) false // typing in a note: Undo belongs to the text box
             else if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) false else when (e.key) {
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }

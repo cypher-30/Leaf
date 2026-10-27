@@ -22,7 +22,7 @@ import leaf.ui.theme.LeafSpace
 
 /**
  * Words Leaf uses that not everyone knows, each with one plain sentence (F079). A term that has to be shown as a bare word goes
- * through [HintedTerm], which underlines it and shows the sentence on hover or keyboard focus. Terms already explained next to
+ * through [HintedTerm], which underlines it and shows the sentence on hover (not on keyboard focus yet). Terms already explained next to
  * where they appear (the option help lines) are listed too, so the wording stays in one place and a test can check it.
  */
 object Jargon {
