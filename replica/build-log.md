@@ -468,3 +468,10 @@ Found by a review of the live-preview controller before hand-off; each has a reg
 - **Looked at:** offscreen render of a picked text box with its handles and the panel controls, light (`replica/clone-screens/textbox-picked-light.png`); the dark render came out with the page picture missing and was dropped.
 - **NOT checked by me:** the real mouse drag and corner drag (only the app functions are tested, not the gestures), whether a click that wobbles a few pixels opens the box or moves it (Compose's touch slop decides), dragging on a turned or two-page layout, and keyboard-only moving (not built: there is no arrow-key nudge yet).
 - **Known gaps:** no rotating text boxes; no nudging with the arrow keys; Small/Medium/Large only (the engine takes any size); background fill and borders are not offered; a box cannot be dragged to another page.
+
+## Where things stand, 2026-10-28 (end of session)
+- **Matrix:** 81 rows selected: 42 `partial`, 39 `todo`, 0 `verified`. Every must row is at least `partial`. Tests: engine 194, app 294, all passing. 88 commits on `main`, nothing pushed.
+- **This session (newest first):** text boxes move/resize/restyle (F020), Add picture (F020), review fixes to the Edit text preview, Edit text click cycle (on the page, then the panel, then off), live preview while typing, fold-away panels and Reading view, centred lines kept in Edit text, then earlier in the session F075 shared panel, F079 plain words, F082 offline audit and the first Edit text slice. Each has its own entry above with what was checked and what was not.
+- **User-tested ("it works"):** Edit text (first slice, then live/centred/click cycle/panels as one build). **Not user-tested yet:** Add picture and the text box move/resize (the user stopped here on 2026-10-28).
+- **Never checked by me anywhere in this work:** real mouse gestures (drags, corner handles, clicks that wobble), real typing and focus, a screen reader, 150% scale and two-page layouts for the new on-page boxes, files from Word/LibreOffice/InDesign.
+- **Next:** see HANDOFF.md "Next steps": the user's sample PDFs for Edit text, then the rest of F019/F020, then the Should rows.
