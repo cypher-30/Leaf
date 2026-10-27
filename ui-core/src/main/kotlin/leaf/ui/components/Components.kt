@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -434,7 +435,7 @@ fun LeafSurfaceCard(modifier: Modifier = Modifier, content: @Composable () -> Un
 /** 36 dp icon button with a tooltip that doubles as the accessibility label. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun LeafIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun LeafIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, selected: Boolean = false) {
     val c = Leaf.colors
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
@@ -452,11 +453,11 @@ fun LeafIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifi
     ) {
         Box(
             modifier.size(36.dp).focusRing(focused && enabled, c.accent, LeafRadius.md).clip(shape)
-                .background(if (!enabled) Color.Transparent else if (pressed) c.pressed else if (hovered) c.hover else Color.Transparent)
+                .background(if (!enabled) Color.Transparent else if (pressed) c.pressed else if (hovered) c.hover else if (selected) c.accentSoft else Color.Transparent)
                 .hoverable(src).focusable(enabled, src)
                 .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label },
+                .semantics { contentDescription = label; this.selected = selected },
             contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) c.text else c.textDisabled) }
+        ) { Icon(icon, null, Modifier.size(20.dp), tint = if (!enabled) c.textDisabled else if (selected) c.accent else c.text) }
     }
 }

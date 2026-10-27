@@ -67,12 +67,7 @@ fun SignPanel(state: AppState, modifier: Modifier = Modifier) {
     val revision = state.revision
     androidx.compose.runtime.LaunchedEffect(tab, revision) { state.loadPictures(tab) }
     var by by remember { mutableStateOf(MakeBy.Draw) }
-    Column(modifier.width(340.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
-        Row(Modifier.fillMaxWidth().padding(start = LeafSpace.s5.dp, end = LeafSpace.s3.dp, top = LeafSpace.s4.dp, bottom = LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
-            Icon(LeafIcons.Signature, null, Modifier.size(22.dp), tint = c.accent)
-            Txt("Sign", Leaf.type.heading, modifier = Modifier.weight(1f))
-            LeafIconButton(LeafIcons.Close, "Close the signature panel", { state.closeSign() })
-        }
+    ToolPanelFrame(LeafIcons.Signature, "Sign", "Close the signature panel", { state.closeSign() }, modifier) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
             Txt("Adds a picture of your signature to the page. It is not a certificate signature that proves who signed; that comes later.", Leaf.type.caption, c.textMuted)
 

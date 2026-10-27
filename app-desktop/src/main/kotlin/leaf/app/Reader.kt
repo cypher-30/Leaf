@@ -356,11 +356,11 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             }
             Spacer(Modifier.width(LeafSpace.s4.dp))
             LeafIconButton(LeafIcons.Print, "Print (Ctrl+P)", { state.openPrint() })
-            LeafIconButton(LeafIcons.Search, "Find in this document (Ctrl+F)", { state.openSearch() })
-            LeafIconButton(LeafIcons.Highlighter, "Add notes: highlight, underline, comment and draw", { if (state.notesOpen) state.closeNotes() else state.openNotes() })
-            LeafIconButton(LeafIcons.Edit, "Fill in a form: type in fields, tick boxes, choose answers", { if (state.formOpen) state.closeForm() else state.openForm() })
-            LeafIconButton(LeafIcons.Signature, "Sign: add a picture of your signature", { if (state.signOpen) state.closeSign() else state.openSign() })
-            LeafIconButton(LeafIcons.Redact, "Redact: black out private details for good", { if (state.redactOpen) state.closeRedact() else state.openRedact() })
+            LeafIconButton(LeafIcons.Search, "Find in this document (Ctrl+F)", { if (state.searchOpen) state.closeSearch() else state.openSearch() }, selected = state.searchOpen)
+            LeafIconButton(LeafIcons.Highlighter, "Add notes: highlight, underline, comment and draw", { if (state.notesOpen) state.closeNotes() else state.openNotes() }, selected = state.notesOpen)
+            LeafIconButton(LeafIcons.Edit, "Fill in a form: type in fields, tick boxes, choose answers", { if (state.formOpen) state.closeForm() else state.openForm() }, selected = state.formOpen)
+            LeafIconButton(LeafIcons.Signature, "Sign: add a picture of your signature", { if (state.signOpen) state.closeSign() else state.openSign() }, selected = state.signOpen)
+            LeafIconButton(LeafIcons.Redact, "Redact: black out private details for good", { if (state.redactOpen) state.closeRedact() else state.openRedact() }, selected = state.redactOpen)
             Spacer(Modifier.weight(1f))
             if (wide) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.widthIn(max = 220.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
@@ -375,7 +375,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
-                if (!state.fullscreen && widthDp >= NARROW_DP) Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
+                if (!state.fullscreen && widthDp >= NARROW_DP && !(state.active?.panel != null && widthDp < PANEL_ROOMY_DP)) Column(Modifier.width(220.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp)) {
                         LeafTab("Pages", tab == 0) { tab = 0 }
                         LeafTab("Contents", tab == 1) { tab = 1 }
@@ -384,7 +384,14 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
                 }
                 PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
-                if (state.fullscreen) Unit else if (state.searchOpen) FindPanel(state) else if (state.notesOpen) NotesPanel(state) else if (state.formOpen) FormPanel(state) else if (state.signOpen) SignPanel(state) else if (state.redactOpen) RedactPanel(state)
+                if (!state.fullscreen) when (state.active?.panel) {
+                    ToolPanel.Find -> FindPanel(state)
+                    ToolPanel.Notes -> NotesPanel(state)
+                    ToolPanel.Form -> FormPanel(state)
+                    ToolPanel.Sign -> SignPanel(state)
+                    ToolPanel.Redact -> RedactPanel(state)
+                    null -> {}
+                }
             }
             if (state.fullscreen) FullscreenBar(state, Modifier.align(Alignment.BottomCenter).padding(LeafSpace.s5.dp))
             if (showBusy) state.busy?.let {

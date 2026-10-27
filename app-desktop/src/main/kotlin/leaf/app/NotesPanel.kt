@@ -144,15 +144,11 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
             tab.noteListError = "Leaf could not read the notes in this PDF."
         }
     }
-    BoxWithConstraints(modifier.width(340.dp).fillMaxHeight()) {
+    ToolPanelFrame(LeafIcons.Highlighter, "Add notes", "Close notes", { state.closeNotes() }, modifier) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
     // The tools and colours scroll when the window is short, so the list of notes always keeps some room.
-    val controlsMax = maxHeight * 0.74f
-    Column(Modifier.fillMaxSize().background(c.surface).border(1.dp, c.border)) {
-        Row(Modifier.fillMaxWidth().padding(start = LeafSpace.s5.dp, end = LeafSpace.s3.dp, top = LeafSpace.s4.dp, bottom = LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
-            Icon(LeafIcons.Highlighter, null, Modifier.size(22.dp), tint = c.accent)
-            Txt("Add notes", Leaf.type.heading, modifier = Modifier.weight(1f))
-            LeafIconButton(LeafIcons.Close, "Close notes", { state.closeNotes() })
-        }
+    val controlsMax = maxHeight * 0.8f
+    Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().heightIn(max = controlsMax).border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             NoteTool.entries.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
@@ -217,6 +213,7 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
     }
     }
 }

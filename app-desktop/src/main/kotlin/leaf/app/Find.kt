@@ -71,8 +71,9 @@ fun FindPanel(state: AppState, modifier: Modifier = Modifier) {
     LaunchedEffect(state.searchFocusTick) { focus.requestFocus() }
     val list = rememberLazyListState()
     LaunchedEffect(state.currentHit) { if (state.currentHit >= 0) list.scrollToItem((state.currentHit - 2).coerceAtLeast(0)) }
-    Column(
-        modifier.width(320.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border).onPreviewKeyEvent { e ->
+    ToolPanelFrame(
+        LeafIcons.Search, "Find in this document", "Close find (Esc)", { state.closeSearch() },
+        modifier.onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) false else when (e.key) {
                 Key.Enter -> { if (e.isShiftPressed) state.previousHit() else state.nextHit(); true }
                 Key.Escape -> { state.closeSearch(); true }
@@ -80,10 +81,6 @@ fun FindPanel(state: AppState, modifier: Modifier = Modifier) {
             }
         },
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = LeafSpace.s5.dp, end = LeafSpace.s3.dp, top = LeafSpace.s4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Txt("Find in this document", Leaf.type.heading, modifier = Modifier.weight(1f))
-            LeafIconButton(LeafIcons.Close, "Close find (Esc)", { state.closeSearch() })
-        }
         Column(Modifier.padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             LeafTextInput(state.query, { state.typeQuery(it) }, Modifier.fillMaxWidth(), placeholder = "Type a word or phrase", focusRequester = focus)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {

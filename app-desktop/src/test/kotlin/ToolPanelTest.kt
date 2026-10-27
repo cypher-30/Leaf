@@ -69,6 +69,23 @@ class ToolPanelTest {
         done(s)
     }
 
+    @Test fun escLetsGoOfTheChoiceFirstAndThenClosesThePanel() {
+        val s = ready()
+        assertFalse(s.escapePanel(), "no panel open: Esc is not ours")
+        s.openNotes(); s.chooseTool(NoteTool.Highlight)
+        assertTrue(s.escapePanel()); assertNull(s.noteTool); assertEquals(ToolPanel.Notes, s.active!!.panel)
+        assertTrue(s.escapePanel()); assertNull(s.active!!.panel)
+        s.openSign(); s.chooseSignature("x")
+        assertTrue(s.escapePanel()); assertNull(s.active!!.signChosen); assertEquals(ToolPanel.Sign, s.active!!.panel)
+        assertTrue(s.escapePanel()); assertNull(s.active!!.panel, "Sign closes on the second Esc too")
+        s.openSearch(); assertTrue(s.escapePanel()); assertNull(s.active!!.panel)
+        s.openRedact(); assertTrue(s.escapePanel()); assertNull(s.active!!.panel)
+        s.openRedact(); s.active!!.redactProgress = 1 to 2
+        assertTrue(s.escapePanel()); assertEquals(ToolPanel.Redact, s.active!!.panel, "a running redaction keeps its panel")
+        s.active!!.redactProgress = null
+        done(s)
+    }
+
     @Test fun eachTabKeepsItsOwnPanel() {
         val s = ready()
         s.openNotes()

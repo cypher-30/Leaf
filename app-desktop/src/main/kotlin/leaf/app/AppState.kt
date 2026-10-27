@@ -1179,6 +1179,23 @@ class AppState(
         return t.panel == null
     }
 
+    /**
+     * Esc with a right-hand panel open: the first press puts down what is chosen (a notes tool, a signature to place, a picked picture),
+     * the next closes the panel. False when no panel is open. A running redaction keeps its panel (see [closeRedact]).
+     */
+    fun escapePanel(): Boolean {
+        val t = active ?: return false
+        when (t.panel) {
+            ToolPanel.Find -> closeSearch()
+            ToolPanel.Notes -> if (t.noteTool != null) chooseTool(null) else closeNotes()
+            ToolPanel.Form -> closeForm()
+            ToolPanel.Sign -> if (t.signChosen != null) chooseSignature(null) else if (t.pictureSelected != null) selectPicture(null) else closeSign()
+            ToolPanel.Redact -> closeRedact()
+            null -> return false
+        }
+        return true
+    }
+
     fun openSearch() { val t = active ?: return; if (!makeRoomFor(t, ToolPanel.Find)) return; t.searchOpen = true; t.searchFocusTick++ }
     fun closeSearch() { val t = active ?: return; t.searchOpen = false; t.searchToken.incrementAndGet(); t.searching = false }
 

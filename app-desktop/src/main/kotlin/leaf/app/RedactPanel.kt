@@ -47,12 +47,7 @@ fun RedactPanel(state: AppState, modifier: Modifier = Modifier) {
     val stale = marks.isNotEmpty() && tab.redactRevision != revision
     val working = tab.redactProgress != null
     val busy = state.busy != null
-    Column(modifier.width(340.dp).fillMaxHeight().background(c.surface).border(1.dp, c.border)) {
-        Row(Modifier.fillMaxWidth().padding(start = LeafSpace.s5.dp, end = LeafSpace.s3.dp, top = LeafSpace.s4.dp, bottom = LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
-            Icon(LeafIcons.Redact, null, Modifier.size(22.dp), tint = c.accent)
-            Txt("Redact", Leaf.type.heading, modifier = Modifier.weight(1f))
-            LeafIconButton(LeafIcons.Close, "Close the redact panel", { state.closeRedact() })
-        }
+    ToolPanelFrame(LeafIcons.Redact, "Redact", "Close the redact panel", { state.closeRedact() }, modifier) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
             Txt("Blacks out private details for good. Mark what to hide, then make a copy. Your original file is not changed.", Leaf.type.caption, c.textMuted)
 
