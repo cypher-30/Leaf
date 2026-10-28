@@ -999,7 +999,7 @@ class AppState(
     suspend fun loadConvertTextSurvey() {
         val s = convertSource ?: return
         if (convertTextSurvey != null) return
-        try { convertTextSurvey = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.ocrSurvey(s.file) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+        try { val sv = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.ocrSurvey(s.file) }; if (convertSource === s) convertTextSurvey = sv } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
 
     /** The file the words go in: next to the original, named after it with the format's ending, never one that already exists. */

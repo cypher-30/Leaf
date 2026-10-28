@@ -145,6 +145,49 @@ class TextExportTest {
         } finally { d.deleteRecursively() }
     }
 
+    /** Pages turned a quarter turn, with upright body words, numbered by Leaf's own page numbers (written upright on turned pages): the numbers must be recognised as page numbers and left out. */
+    @Test fun pageNumbersOnTurnedPagesAreLeftOut() {
+        val d = dir()
+        try {
+            for (turn in listOf(90, 180, 270)) {
+                val bytes = java.io.ByteArrayOutputStream().also { out ->
+                    PDDocument().use { doc ->
+                        repeat(3) { n ->
+                            val page = PDPage(PDRectangle(300f, 400f)).also { it.rotation = turn }; doc.addPage(page)
+                            PDPageContentStream(doc, page).use { cs ->
+                                cs.beginText(); cs.setFont(plain, 12f)
+                                val a = Math.toRadians(turn.toDouble()); val c = Math.cos(a).toFloat(); val sn = Math.sin(a).toFloat()
+                                cs.setTextMatrix(org.apache.pdfbox.util.Matrix(c, sn, -sn, c, 150f, 200f)); cs.showText("Body words on a turned page ${n + 1}"); cs.endText()
+                            }
+                        }
+                        doc.save(out)
+                    }
+                }.toByteArray()
+                leaf.pdf.jvm.Pdf.open("t.pdf", bytes).use { doc ->
+                    doc.addPageNumbers(leaf.pdf.NumberSpec(style = leaf.pdf.NumberStyle.Plain, startAt = 41), listOf(0, 1, 2))
+                    val src = File(d, "turned-$turn.pdf"); doc.saveCopy(src)
+                    val (kept, _) = export(src, TextFormat.Text)
+                    assertTrue(kept.contains("Body words on a turned page 2"), "turn $turn: body kept:\n$kept")
+                    assertFalse(Regex("(?m)^(41|42|43)$").containsMatchIn(kept), "turn $turn: the page numbers should be left out:\n$kept")
+                    val (all, _) = export(src, TextFormat.Text, TextExportOptions(dropRunningText = false))
+                    assertTrue(all.contains("41") && all.contains("43"), "turn $turn: the numbers are there when asked to keep them:\n$all")
+                }
+            }
+        } finally { d.deleteRecursively() }
+    }
+
+    /** What happens to a file whose owner switched off copying text (Protect's "Allow copying text"): recorded here so a change is noticed. */
+    @Test fun aFileThatLimitsCopyingIsStillExportedToday() {
+        val d = dir()
+        try {
+            val plainFile = File(d, "p.pdf").also { sample(it) }
+            val limited = File(d, "limited.pdf")
+            PdfBoxTools.addPassword(plainFile, "", "owner-key-9", leaf.pdf.PdfPermissions(copyText = false), limited)
+            val r = runCatching { export(limited, TextFormat.Text) }
+            assertTrue(r.isSuccess, "PDFBox does not enforce the copy limit, and neither does Leaf's own copy; if this starts failing, decide on purpose what Leaf should do")
+        } finally { d.deleteRecursively() }
+    }
+
     @Test fun theReportComesOutWithItsHeadings() {
         val d = dir()
         try {

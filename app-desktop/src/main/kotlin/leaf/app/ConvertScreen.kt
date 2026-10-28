@@ -17,6 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -163,10 +165,12 @@ private fun PdfToText(state: AppState, onChooseFile: () -> Unit, onStart: () -> 
         val r = d.result
         LeafBanner("Done: ${r.words} word${if (r.words == 1) "" else "s"} from ${r.pages} page${if (r.pages == 1) "" else "s"}", "Saved as \"${d.file.name}\" next to the PDF. The original PDF was not changed. Look it over before you rely on it: Leaf works out headings and lists from how the pages look.", BannerKind.Info, Modifier.fillMaxWidth())
         if (r.pagesWithoutText.isNotEmpty()) LeafBanner("Page${if (r.pagesWithoutText.size == 1) "" else "s"} ${pageList(r.pagesWithoutText)} had no words", "Those pages are pictures of text, such as a scan, so there was nothing to save. Use Scan to text on the PDF first, then save the words of the copy it makes.", BannerKind.Warning, Modifier.fillMaxWidth())
+        var openNote by androidx.compose.runtime.remember(d) { androidx.compose.runtime.mutableStateOf<String?>(null) }
         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
-            LeafButton("Open the file", { runCatching { java.awt.Desktop.getDesktop().open(d.file) } }, kind = ButtonKind.Primary, icon = LeafIcons.Subject)
+            LeafButton("Open the file", { openNote = if (runCatching { java.awt.Desktop.getDesktop().open(d.file) }.isSuccess) null else "Windows has no program set to open .${d.file.extension} files. Use \"Show it in its folder\", or open the file from Notepad." }, kind = ButtonKind.Primary, icon = LeafIcons.Subject)
             LeafButton("Show it in its folder", { onShowFolder(d.file.parentFile) }, kind = ButtonKind.Secondary, icon = LeafIcons.FolderOpen)
         }
+        openNote?.let { Txt(it, Leaf.type.caption, c.danger) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
         Txt("The PDF whose words to save", Leaf.type.title)

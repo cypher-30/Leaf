@@ -43,9 +43,15 @@ internal object PdfTextExport {
                 val ordered = if (pieces.none { it.rtl } && pieces.zipWithNext().any { (a, b) -> b.x < a.x - 1f }) pieces.sortedBy { it.x } else pieces
                 val runs = ArrayList<Run>()
                 for ((i, p) in ordered.withIndex()) { if (i > 0) runs += Run(" ", false, false); runs += p.runs }
-                if (runs.any { it.text.isNotBlank() }) lines += Line(currentPageNo - 1, merge(runs), size, ordered.minOf { it.x }, y, currentPage?.mediaBox?.height ?: 0f)
+                if (runs.any { it.text.isNotBlank() }) lines += Line(currentPageNo - 1, merge(runs), size, ordered.minOf { it.x }, y, displayedHeight())
             }
             pieces = ArrayList(); size = 0f
+        }
+        /** Height of the page as it is shown (the lines' y values are measured in that frame, so a page turned a quarter turn is as tall as it is wide). */
+        private fun displayedHeight(): Float {
+            val page = currentPage ?: return 0f
+            val box = page.cropBox ?: page.mediaBox
+            return if (page.rotation % 180 != 0) box.width else box.height
         }
         private fun merge(list: List<Run>): List<Run> {
             val out = ArrayList<Run>()
