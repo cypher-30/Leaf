@@ -111,6 +111,24 @@ enum class TextEditKind {
 /** What would happen if [PdfDocument.editText] were called with this text. [message] is plain words for the user; [missing] lists the letters the PDF's font lacks. */
 class TextEditCheck(val kind: TextEditKind, val message: String, val replacementFont: String?, val missing: String, val tooWide: Boolean, val align: TextAlign = TextAlign.Left)
 
+/** What a PDF says about itself. The first four can be edited; the rest is read-only. Dates are milliseconds since 1970, or null when the file has none. */
+class DocProperties(
+    val title: String, val author: String, val subject: String, val keywords: String,
+    val madeWith: String, val producer: String, val createdMillis: Long?, val changedMillis: Long?,
+    val pdfVersion: String, val pageCount: Int, val firstPageWidthPt: Float, val firstPageHeightPt: Float,
+    val fileBytes: Long, val hasForm: Boolean, val hasNotes: Boolean, val hasBookmarks: Boolean,
+)
+
+/** A page size in plain words, such as "A4 (210 x 297 mm)", for a page [widthPt] x [heightPt] points (either way up). */
+fun pageSizeLabel(widthPt: Float, heightPt: Float): String {
+    val mm = { pt: Float -> pt * 25.4f / 72f }
+    val w = minOf(widthPt, heightPt); val h = maxOf(widthPt, heightPt)
+    val known = listOf("A3" to (842f to 1191f), "A4" to (595f to 842f), "A5" to (420f to 595f), "Letter" to (612f to 792f), "Legal" to (612f to 1008f))
+    val name = known.firstOrNull { (_, s) -> kotlin.math.abs(w - s.first) <= 3f && kotlin.math.abs(h - s.second) <= 3f }?.first
+    val size = "${mm(w).let { Math.round(it) }} x ${mm(h).let { Math.round(it) }} mm"
+    return if (name != null) "$name ($size)" else size
+}
+
 /** Read side of a document. Implementations own native resources and must be closed. */
 interface PdfView : AutoCloseable {
     val pageCount: Int
@@ -181,6 +199,13 @@ interface PdfDocument : AutoCloseable {
      * Other kinds of note are refused in plain words.
      */
     fun changePicture(id: String, quarterTurns: Int, keep: PageRect?)
+    /** The details of the open version (including unsaved changes). Reads the file; blocks, so call off the UI thread. */
+    fun properties(): DocProperties
+    /**
+     * Sets the title, author, subject and keywords (blank clears one) and the "changed" date in one undoable step. Returns a plain sentence when
+     * the file's second copy of these details (XMP) could not be brought in line, else null.
+     */
+    fun setProperties(title: String, author: String, subject: String, keywords: String): String?
     /** Changes the comment or text of note [id] in one undoable step. */
     fun updateNoteText(id: String, text: String)
     /** A plain-words reason why [values] cannot be put in field [name], or null when they can. */

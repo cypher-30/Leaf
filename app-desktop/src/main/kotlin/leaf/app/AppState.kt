@@ -225,6 +225,7 @@ class AppState(
             if (signAfterOpen) { tab.signOpen = true; signAfterOpen = false }
             if (pictureAfterOpen) { tab.addPictureOpen = true; pictureAfterOpen = false }
             if (redactAfterOpen) { tab.redactOpen = true; redactAfterOpen = false }
+            if (detailsAfterOpen) { tab.detailsOpen = true; detailsAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -466,7 +467,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1215,6 +1216,7 @@ class AppState(
             ToolPanel.Redact -> closeRedact()
             ToolPanel.EditText -> closeEditText()
             ToolPanel.Picture -> closeAddPicture()
+            ToolPanel.Details -> closeDetails()
             null -> {}
         }
     }
@@ -1234,6 +1236,7 @@ class AppState(
             ToolPanel.Redact -> closeRedact()
             ToolPanel.EditText -> if (t.pickedRun != null) pickRun(null) else closeEditText()
             ToolPanel.Picture -> if (t.pictureChosen != null) t.pictureChosen = null else if (t.cropKeep != null) cancelCrop() else if (t.pictureSelected != null) selectPicture(null) else closeAddPicture()
+            ToolPanel.Details -> closeDetails()
             null -> return false
         }
         return true
@@ -1596,6 +1599,49 @@ class AppState(
         guarded("change the text", "Changing the text") {
             it.doc.editText(run.page, run.id, text, redraw)
             it.editNote = "Line drawn again in ${chk.replacementFont}. Undo with Ctrl+Z."
+        }
+    }
+
+    // ---- Document details (F028) ----
+    val detailsOpen: Boolean get() = active?.detailsOpen ?: false
+    /** Set when the command is used with no file open: the panel opens as soon as the chosen file is open. */
+    var detailsAfterOpen = false
+
+    /** Opens the Document details panel for the shown file; with no file open, [detailsAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openDetails(): Boolean {
+        val t = active ?: run { detailsAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Details)) return true
+        t.detailsOpen = true; t.detailsNote = null; t.detailsTyped = false
+        return true
+    }
+    fun closeDetails() { val t = active; if (t != null) { t.detailsOpen = false; t.detailsTyped = false; t.detailsNote = null }; detailsAfterOpen = false }
+
+    /** Reads the details of [tab] again (after every edit). Typed-in boxes are kept while [DocTab.detailsTyped]. */
+    suspend fun loadDetails(tab: DocTab) {
+        try {
+            val p = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.properties() }
+            tab.details = p; tab.detailsError = null
+            if (!tab.detailsTyped) { tab.detailTitle = p.title; tab.detailAuthor = p.author; tab.detailSubject = p.subject; tab.detailKeywords = p.keywords }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            tab.detailsError = "Leaf could not read the details of this PDF."
+        }
+    }
+
+    /** True when a box in the Document details panel differs from what the file says. */
+    fun detailsChanged(t: DocTab): Boolean {
+        val p = t.details ?: return false
+        return t.detailTitle != p.title || t.detailAuthor != p.author || t.detailSubject != p.subject || t.detailKeywords != p.keywords
+    }
+
+    fun applyDetails() {
+        val t = active ?: return
+        if (!detailsChanged(t)) return
+        val title = t.detailTitle; val author = t.detailAuthor; val subject = t.detailSubject; val keywords = t.detailKeywords
+        guarded("change the details", "Changing the details", tab = t) {
+            val note = it.doc.setProperties(title, author, subject, keywords)
+            it.detailsTyped = false
+            it.detailsNote = note ?: "Details changed. Undo with Ctrl+Z, or use Save to keep them in the file."
         }
     }
 

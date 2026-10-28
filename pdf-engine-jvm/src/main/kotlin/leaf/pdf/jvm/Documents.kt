@@ -249,6 +249,17 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun styleTextBox(id: String, sizePt: Float?, colour: Int?) = edit { d -> NoteWriter.styleTextBox(d, id, sizePt, colour) }
     override fun changePicture(id: String, quarterTurns: Int, keep: leaf.pdf.PageRect?) = edit { d -> NoteWriter.changePicture(d, id, quarterTurns, keep) }
 
+    override fun properties(): leaf.pdf.DocProperties {
+        val snap = output
+        return Loader.loadPDF(snap.file).use { PdfProperties.read(it, snap.size()) }
+    }
+
+    override fun setProperties(title: String, author: String, subject: String, keywords: String): String? {
+        var note: String? = null
+        edit { d -> note = PdfProperties.write(d, title, author, subject, keywords) }
+        return note
+    }
+
     override fun updateNoteText(id: String, text: String) = edit { d -> NoteWriter.setText(d, id, text) }
 
     override fun formValueProblem(name: String, values: List<String>): String? =

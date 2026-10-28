@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -135,6 +135,23 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var redactDone by mutableStateOf<RedactDone?>(null)
     /** (pages done, pages to do) while a redaction runs, else null. */
     var redactProgress by mutableStateOf<Pair<Int, Int>?>(null)
+
+    // ---- Document details (F028), one set per tab ----
+    /** The "Document details" panel is shown beside the pages while true. */
+    var detailsOpen: Boolean
+        get() = panel == ToolPanel.Details
+        set(v) = panelFlag(ToolPanel.Details, v)
+    /** What the file says about itself, read in the background after each change; null until the first read finishes. */
+    var details by mutableStateOf<leaf.pdf.DocProperties?>(null)
+    var detailsError by mutableStateOf<String?>(null)
+    var detailTitle by mutableStateOf("")
+    var detailAuthor by mutableStateOf("")
+    var detailSubject by mutableStateOf("")
+    var detailKeywords by mutableStateOf("")
+    /** True once a box was typed in, so a re-read after another change does not wipe what is being typed. */
+    var detailsTyped by mutableStateOf(false)
+    /** A plain sentence about the last change ("Details changed. Undo with Ctrl+Z."), or null. */
+    var detailsNote by mutableStateOf<String?>(null)
 
     // ---- Edit text (F019), one set per tab ----
     /** The "Edit text" panel is shown beside the pages while true. */

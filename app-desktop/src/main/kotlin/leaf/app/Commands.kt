@@ -96,6 +96,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Fill and sign"].orEmpty(), idle, busyNote) { if (!state.openForm()) onOpen() }
     out += PaletteCommand("addpicture", "Add picture", "Put a picture from a file on a page, then move, resize, turn or crop it.", LeafIcons.Image, "Tools", null,
         TOOL_SYNONYMS["Add picture"].orEmpty() + listOf("add image", "insert picture", "insert image"), idle, busyNote) { if (!state.openAddPicture()) onOpen() }
+    out += PaletteCommand("details", "Document details", "See and change the title, author, subject and keywords, and see the page size, file size and PDF version.", LeafIcons.InfoOutline, "Tools", null,
+        listOf("properties", "metadata", "info", "information", "author", "title", "keywords", "subject", "page size", "file size", "version"), idle, busyNote) { if (!state.openDetails()) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
     if (doc != null) {

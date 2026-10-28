@@ -111,6 +111,15 @@ fun main(args: Array<String>) {
                 if (mode == "picked") kotlinx.coroutines.runBlocking { state.loadPictures(t) }
             }
         }
+        // LEAF_SHOT_DETAILS=filled|typed|done: open Document details; typed also types a new title and author (not applied yet); done applies them through the real code path.
+        System.getenv("LEAF_SHOT_DETAILS")?.let { mode ->
+            val t = state.active!!
+            state.openDetails()
+            fun load() = kotlinx.coroutines.runBlocking { state.loadDetails(t) }
+            load()
+            if (mode == "typed" || mode == "done") { t.detailTitle = "Garden club annual report"; t.detailAuthor = "Amina Wanjiru"; t.detailsTyped = true }
+            if (mode == "done") { state.applyDetails(); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150); load() }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!
