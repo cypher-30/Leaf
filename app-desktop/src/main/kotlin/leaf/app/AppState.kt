@@ -229,6 +229,7 @@ class AppState(
             if (sanitiseAfterOpen) { tab.sanitiseOpen = true; sanitiseAfterOpen = false }
             if (flattenAfterOpen) { tab.flattenOpen = true; flattenAfterOpen = false }
             if (marksAfterOpen) { tab.marksOpen = true; marksAfterOpen = false }
+            if (sizeAfterOpen) { tab.sizeOpen = true; sizeAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -470,7 +471,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1272,6 +1273,7 @@ class AppState(
             ToolPanel.Sanitise -> closeSanitise()
             ToolPanel.Flatten -> closeFlatten()
             ToolPanel.Marks -> closeMarks()
+            ToolPanel.Size -> closeSize()
             null -> {}
         }
     }
@@ -1295,6 +1297,7 @@ class AppState(
             ToolPanel.Sanitise -> closeSanitise()
             ToolPanel.Flatten -> closeFlatten()
             ToolPanel.Marks -> closeMarks()
+            ToolPanel.Size -> closeSize()
             null -> return false
         }
         return true
@@ -1798,16 +1801,17 @@ class AppState(
         catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { tab.marksFound = null }
     }
 
-    /** The pages the panel's "Which pages" choice stands for (zero-based), or a plain-words problem. */
-    fun marksPages(t: DocTab): leaf.pdf.RangeResult {
+    /** The pages a panel's "Which pages" choice stands for (zero-based): 0 all, 1 odd, 2 even, 3 the pages typed in [text]; or a plain-words problem. */
+    fun pageChoice(t: DocTab, mode: Int, text: String): leaf.pdf.RangeResult {
         val n = t.doc.view.pageCount
-        return when (t.marks.rangeMode) {
+        return when (mode) {
             1 -> leaf.pdf.RangeResult.Pages((0 until n step 2).toList())
             2 -> leaf.pdf.RangeResult.Pages((1 until n step 2).toList())
-            3 -> if (t.marks.rangeText.isBlank()) leaf.pdf.RangeResult.Problem("Type the pages, for example 2-5, 8.") else leaf.pdf.parsePageRange(t.marks.rangeText, n)
+            3 -> if (text.isBlank()) leaf.pdf.RangeResult.Problem("Type the pages, for example 2-5, 8.") else leaf.pdf.parsePageRange(text, n)
             else -> leaf.pdf.RangeResult.Pages((0 until n).toList())
         }
     }
+    fun marksPages(t: DocTab): leaf.pdf.RangeResult = pageChoice(t, t.marks.rangeMode, t.marks.rangeText)
 
     private fun applyMark(what: String, label: String, done: (Int) -> String, run: (DocTab, List<Int>) -> Unit) {
         val t = active ?: return
@@ -1822,6 +1826,52 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Crop and resize pages (F039) ----
+    val sizeOpen: Boolean get() = active?.sizeOpen ?: false
+    /** Set when the command is used with no file open: the panel opens as soon as the chosen file is open. */
+    var sizeAfterOpen = false
+
+    /** Opens the Crop and resize pages panel for the shown file; [part] 0 crop, 1 resize. Returns false when a file must be chosen first. */
+    fun openSize(part: Int? = null): Boolean {
+        val t = active ?: run { sizeAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Size)) return true
+        t.sizeOpen = true; t.sizeNote = null
+        if (part != null) t.sizeForm.part = part
+        return true
+    }
+    fun closeSize() { val t = active; if (t != null) { t.sizeOpen = false; t.sizeNote = null }; sizeAfterOpen = false }
+
+    /** Reads which pages have hidden edges (after every edit). */
+    suspend fun loadSize(tab: DocTab) {
+        try { tab.sizeFound = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.croppedPages() } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { tab.sizeFound = null }
+    }
+
+    fun sizePages(t: DocTab): leaf.pdf.RangeResult = pageChoice(t, t.sizeForm.rangeMode, t.sizeForm.rangeText)
+
+    private fun applySize(what: String, label: String, done: (Int) -> String, run: (DocTab, List<Int>) -> Int) {
+        val t = active ?: return
+        val pages = (sizePages(t) as? leaf.pdf.RangeResult.Pages)?.pages ?: return
+        if (pages.isEmpty()) return
+        guarded(what, label, tab = t) { val n = run(it, pages); it.sizeNote = done(n) + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+    fun cropByMargins() {
+        val t = active ?: return; val m = t.sizeForm.margins() ?: return
+        applySize("crop the pages", "Cropping the pages", { "Cut the edges of ${pagesWord(it)}. Nothing was deleted: Bring the edges back undoes it, even after saving." }) { tab, p -> tab.doc.cropPages(m, p); p.size }
+    }
+    fun cropToContent() {
+        val t = active ?: return; val pad = leaf.pdf.mmToPoints(t.sizeForm.padding() ?: return)
+        applySize("trim the empty edges", "Trimming the empty edges", { if (it == 0) "Nothing to trim: every chosen page is empty or already fits its contents." else "Trimmed the empty edges of ${pagesWord(it)}. Nothing was deleted: Bring the edges back undoes it, even after saving." }) { tab, p -> tab.doc.cropToContent(p, pad) }
+    }
+    fun resetEdges() {
+        applySize("bring the edges back", "Bringing the edges back", { if (it == 0) "None of the chosen pages was cropped." else "Brought the edges back on ${pagesWord(it)}." }) { tab, p -> tab.doc.resetCrop(p) }
+    }
+    fun resizeChosen() {
+        val t = active ?: return; val spec = t.sizeForm.resizeSpec() ?: return
+        applySize("change the paper size", "Changing the paper size", { "Changed the paper size of ${pagesWord(it)}." }) { tab, p -> tab.doc.resizePages(spec, p); p.size }
     }
 
     // ---- Redact (F065) ----

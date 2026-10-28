@@ -141,6 +141,41 @@ class SanitiseSurvey(val found: Map<SanitiseItem, Int>) {
 class SanitiseResult(val removed: Map<SanitiseItem, Int>, val notRemoved: Int)
 
 /** The kinds of mark Leaf puts on pages, and can take off again. */
+/** Space to cut from each side of a page, as the page is shown, in points (1 point = 1/72 inch). */
+class PageMargins(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f) {
+    val isEmpty: Boolean get() = left <= 0f && top <= 0f && right <= 0f && bottom <= 0f
+}
+
+/** Paper sizes people ask for, upright, in points. */
+enum class PaperSize(val label: String, val widthPt: Float, val heightPt: Float) {
+    A3("A3", 841.89f, 1190.55f), A4("A4", 595.28f, 841.89f), A5("A5", 419.53f, 595.28f), Letter("Letter", 612f, 792f), Legal("Legal", 612f, 1008f);
+    val mmLabel: String get() = "${Math.round(widthPt * 25.4f / 72f)} x ${Math.round(heightPt * 25.4f / 72f)} mm"
+}
+
+/** What happens to a page's contents when the paper changes size. */
+enum class ResizeFit(val label: String, val help: String) {
+    Fit("Make the contents fit", "The page's contents grow or shrink, in proportion, to fill the new paper, and sit in the middle."),
+    Keep("Keep the contents the same size", "The contents stay as big as they are and sit in the middle. Extra paper stays empty; on smaller paper the edges are cut off.")
+}
+
+/**
+ * The new paper for [resizePages]. With [matchDirection] a page that is wider than it is tall gets the size turned sideways too, so a landscape page
+ * stays landscape; without it every page gets exactly [widthPt] by [heightPt].
+ */
+class ResizeSpec(val widthPt: Float, val heightPt: Float, val fit: ResizeFit = ResizeFit.Fit, val matchDirection: Boolean = true) {
+    /** The size, as shown, that a page now [shownWidth] by [shownHeight] points gets (turned sideways when its direction is to be kept). */
+    fun sizeFor(shownWidth: Float, shownHeight: Float): Pair<Float, Float> {
+        val turned = matchDirection && shownWidth != shownHeight && ((shownWidth > shownHeight) != (widthPt > heightPt))
+        return if (turned) heightPt to widthPt else widthPt to heightPt
+    }
+}
+
+/** Millimetres to points (1 point = 1/72 inch). */
+fun mmToPoints(mm: Float): Float = mm * 72f / 25.4f
+
+/** Points to millimetres. */
+fun pointsToMm(pt: Float): Float = pt * 25.4f / 72f
+
 enum class PageMarkKind(val label: String) { Watermark("Watermark"), Header("Header"), Footer("Footer"), Numbers("Page numbers") }
 
 /** Where a page number goes. */
@@ -279,6 +314,19 @@ interface PdfDocument : AutoCloseable {
     fun pageMarks(): PageMarkSurvey
     /** Takes off every mark of the given kinds that Leaf added, in one undoable step; returns how many it took off. Marks made by other programs are not touched. */
     fun removePageMarks(kinds: Set<PageMarkKind>): Int
+    /**
+     * Hides the edges of [pages] (zero-based): [margins] are cut from each side of the page as it is shown, in one undoable step. Nothing is deleted
+     * from the file (the page keeps what is outside the new edge), so it can be brought back with [resetCrop]. Refuses margins that leave less than 20 points.
+     */
+    fun cropPages(margins: PageMargins, pages: List<Int>)
+    /** Crops each of [pages] to its own printed area plus [paddingPt] of white on every side, in one undoable step; returns how many pages were cropped (a blank page is left alone). Blocks; call off the UI thread. */
+    fun cropToContent(pages: List<Int>, paddingPt: Float): Int
+    /** Brings back everything outside the edges of [pages], in one undoable step; returns how many pages were cropped before. */
+    fun resetCrop(pages: List<Int>): Int
+    /** The pages (zero-based) whose edges are currently hidden. Reads the file; blocks, so call off the UI thread. */
+    fun croppedPages(): List<Int>
+    /** Gives [pages] a new paper size in one undoable step: the page is made [ResizeSpec.widthPt] by [ResizeSpec.heightPt] and its contents (notes, form fields and links too) are moved to suit. */
+    fun resizePages(spec: ResizeSpec, pages: List<Int>)
     /** What [flatten] would act on. Reads the file; blocks, so call off the UI thread. */
     fun flattenSurvey(): FlattenSurvey
     /**

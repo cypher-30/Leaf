@@ -157,6 +157,23 @@ fun main(args: Array<String>) {
             }
             kotlinx.coroutines.runBlocking { state.loadMarks(t) }
         }
+        // LEAF_SHOT_PAGESIZE=crop|trim|resize|done: open Crop and resize pages; crop has edges typed in (the pages show what will be cut), trim the empty-edges choice, resize the paper choice; done crops pages 1 to 2 and trims page 3 through the real code path.
+        System.getenv("LEAF_SHOT_PAGESIZE")?.let { mode ->
+            val t = state.active!!
+            state.openSize(if (mode == "resize") 1 else 0)
+            val f = t.sizeForm
+            if (mode == "crop") { f.top = "20"; f.bottom = "15"; f.left = "12"; f.right = "12" }
+            if (mode == "trim") f.cropMode = 1
+            if (mode == "resize") { f.paper = leaf.pdf.PaperSize.A5.ordinal; f.rangeMode = 3; f.rangeText = "1-4" }
+            fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150) }
+            if (mode == "done") {
+                f.top = "20"; f.bottom = "15"; f.left = "12"; f.right = "12"; f.rangeMode = 3; f.rangeText = "1-2"; state.cropByMargins(); settle()
+                f.setAllEdges(""); f.rangeText = "3"; state.cropToContent(); settle()
+                f.rangeMode = 0
+                t.refresh()
+            }
+            kotlinx.coroutines.runBlocking { state.loadSize(t) }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

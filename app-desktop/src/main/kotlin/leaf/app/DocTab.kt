@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -189,6 +189,17 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var marksFound by mutableStateOf<leaf.pdf.PageMarkSurvey?>(null)
     /** A plain sentence about the last thing done ("Page numbers added to 11 pages..."), or null. */
     var marksNote by mutableStateOf<String?>(null)
+
+    // ---- Crop and resize pages (F039), one set per tab ----
+    /** The "Crop and resize pages" panel is shown beside the pages while true. */
+    var sizeOpen: Boolean
+        get() = panel == ToolPanel.Size
+        set(v) = panelFlag(ToolPanel.Size, v)
+    val sizeForm = SizeForm()
+    /** The pages (zero-based) whose edges are hidden, read after each change; null until the first read finishes. */
+    var sizeFound by mutableStateOf<List<Int>?>(null)
+    /** A plain sentence about the last thing done, or null. */
+    var sizeNote by mutableStateOf<String?>(null)
 
     // ---- Edit text (F019), one set per tab ----
     /** The "Edit text" panel is shown beside the pages while true. */

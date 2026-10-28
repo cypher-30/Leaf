@@ -79,6 +79,7 @@ fun PageImage(
         if (links) FormLayer(state, index, fresh)
         if (links) SignLayer(state, index)
         if (links) RedactLayer(state, index)
+        if (links) CropPreviewLayer(state, index)
         if (links) TextEditLayer(state, index)
         if (links) PictureEditLayer(state, index, fresh)
     }
@@ -415,6 +416,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.Sanitise -> SanitisePanel(state)
                     ToolPanel.Flatten -> FlattenPanel(state)
                     ToolPanel.Marks -> MarksPanel(state)
+                    ToolPanel.Size -> SizePanel(state)
                     null -> {}
                 }
             }

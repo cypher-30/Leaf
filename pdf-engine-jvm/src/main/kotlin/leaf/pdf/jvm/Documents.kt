@@ -273,6 +273,25 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return n
     }
 
+    override fun cropPages(margins: leaf.pdf.PageMargins, pages: List<Int>) = edit { d -> PdfCrop.crop(d, pages, pages.map { margins }) }
+    override fun cropToContent(pages: List<Int>, paddingPt: Float): Int {
+        require(pages.isNotEmpty()) { "Choose at least one page." }
+        val found = ArrayList<Pair<Int, leaf.pdf.PageMargins>>()
+        for (p in pages.distinct().sorted()) PdfContentBounds.margins(view, p, paddingPt)?.let { found += p to it }
+        if (found.isNotEmpty()) edit { d -> PdfCrop.crop(d, found.map { it.first }, found.map { it.second }) }
+        return found.size
+    }
+    override fun resetCrop(pages: List<Int>): Int {
+        var n = 0
+        edit { d -> n = PdfCrop.reset(d, pages) }
+        return n
+    }
+    override fun croppedPages(): List<Int> {
+        val snap = output
+        return Loader.loadPDF(snap.file).use { PdfCrop.cropped(it) }
+    }
+    override fun resizePages(spec: leaf.pdf.ResizeSpec, pages: List<Int>) = edit { d -> PdfCrop.resize(d, spec, pages) }
+
     override fun flattenSurvey(): leaf.pdf.FlattenSurvey {
         val snap = output
         return Loader.loadPDF(snap.file).use { PdfFlatten.survey(it) }
