@@ -428,6 +428,15 @@ interface PdfTools {
     fun passwordWorks(file: java.io.File, password: String): Boolean
 
     /**
+     * Saves the words of [pages] (zero-based) of [source] to the new file [target] (which must not exist) as [format]: headings, paragraphs, lists,
+     * bold and italic are rebuilt from the page layout, so tables and columns come out as plain lines. Never changes [source]; nothing is left behind
+     * when it fails or is stopped. Pages without text are listed in the result; when none of the chosen pages has text it is refused in plain words.
+     * [onProgress] gets (pages done, total).
+     */
+    fun pdfToText(source: java.io.File, pages: List<Int>, format: TextFormat, options: TextExportOptions, target: java.io.File,
+                  onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): TextExportResult
+
+    /**
      * Makes one page per picture in [pictures] (in that order) in [target], which must not exist. Returns the page count. A picture that
      * cannot be read stops the run with its name in the message, and nothing is written. [onProgress] gets (pictures done, total).
      */
@@ -533,6 +542,19 @@ enum class PictureFormat(val label: String, val extension: String, val help: Str
 }
 
 /** How sharp the pictures are: pages are drawn at [dpi] dots per inch (a letter page is about 8.5 inches wide). */
+/** The files a PDF's words can be saved as. */
+enum class TextFormat(val label: String, val help: String, val extension: String) {
+    Text("Plain text (.txt)", "Just the words, in reading order. Opens in Notepad or any editor. Headings and lists become plain lines.", "txt"),
+    Markdown("Markdown (.md)", "Words with simple marks for headings, bold, italic and lists. Good for note apps and web publishing.", "md"),
+    Web("Web page (.html)", "A page that opens in a browser, with headings, lists and web links. Pictures are not included.", "html"),
+}
+
+/** Choices for saving a PDF's words. [pageMarkers] says where each page starts; [dropRunningText] leaves out page numbers and headers or footers that repeat on every page; [keepLineBreaks] (plain text only) keeps every line as it is in the PDF instead of joining lines into paragraphs. */
+class TextExportOptions(val pageMarkers: Boolean = true, val dropRunningText: Boolean = true, val keepLineBreaks: Boolean = false)
+
+/** What was written: how many [pages] were read, [words] saved, and which of the chosen pages (zero-based) had no text of their own (pictures of text, such as scans). */
+class TextExportResult(val pages: Int, val words: Int, val pagesWithoutText: List<Int>)
+
 enum class PictureDetail(val label: String, val help: String, val dpi: Int) {
     Small("Small", "About 800 pixels across. Good for email and the web.", 96),
     Normal("Normal", "About 1,250 pixels across. Good for most uses.", 150),

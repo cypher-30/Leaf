@@ -913,7 +913,7 @@ class AppState(
     /** A PDF made from pictures: the new [file] and its [pages]. */
     class PdfMadeFromPictures(val file: File, val pages: Int)
     var convertOpen by mutableStateOf(false)
-    /** 0 = PDF to pictures, 1 = pictures to PDF. */
+    /** 0 = PDF to pictures, 1 = pictures to PDF, 2 = PDF to text. */
     var convertMode by mutableStateOf(0)
     var convertSource by mutableStateOf<ConvertSource?>(null)
         private set
@@ -931,15 +931,16 @@ class AppState(
         private set
     private val convertStop = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    /** Opens the Convert page, starting with the file in the tab being shown (if any). */
-    fun openConvert() {
+    /** Opens the Convert page ([mode] 0 pictures, 1 pictures to PDF, 2 words as text; null keeps the last), starting with the file in the tab being shown (if any). */
+    fun openConvert(mode: Int? = null) {
         settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; protectOpen = false; batchOpen = false; printOpen = false; convertOpen = true
-        picturesDone = null; pdfFromPicturesDone = null
+        picturesDone = null; pdfFromPicturesDone = null; textDone = null
+        if (mode != null && convertProgress == null) convertMode = mode
         val f = active?.file
-        if (convertMode == 0 && f != null && convertSource?.file != f) setConvertSource(f)
+        if (convertMode != 1 && f != null && convertSource?.file != f) setConvertSource(f)
     }
     fun closeConvert() { if (convertProgress == null) convertOpen = false }
-    fun chooseConvertMode(mode: Int) { if (convertProgress == null) { convertMode = mode; message = null; picturesDone = null; pdfFromPicturesDone = null } }
+    fun chooseConvertMode(mode: Int) { if (convertProgress == null) { convertMode = mode; message = null; picturesDone = null; pdfFromPicturesDone = null; textDone = null } }
     fun stopConvert() { convertStop.set(true) }
 
     /** Chooses the PDF whose pages become pictures. */
@@ -948,7 +949,7 @@ class AppState(
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot convert it.", true)
-        }) { convertSource = ConvertSource(file, tools.pageCount(file)); convertRange = ""; picturesDone = null; message = null }
+        }) { convertSource = ConvertSource(file, tools.pageCount(file)); convertRange = ""; picturesDone = null; textDone = null; convertTextSurvey = null; message = null }
     }
 
     /** The pages typed in the range box, or a plain-words problem. */
@@ -978,6 +979,53 @@ class AppState(
         }) {
             val r = tools.pdfToPictures(s.file, pages, format, detail, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() })
             picturesDone = PicturesDone(r); convertProgress = null; message = null
+        }
+    }
+
+    // ---- Convert: PDF to text, Markdown, web page (F054) ----
+    /** Words saved from a PDF: the new [file], its [format] and what it holds. */
+    class TextDone(val file: File, val format: leaf.pdf.TextFormat, val result: leaf.pdf.TextExportResult)
+    var textFormat by mutableStateOf(leaf.pdf.TextFormat.Text)
+    var textMarkers by mutableStateOf(true)
+    var textDropRunning by mutableStateOf(true)
+    var textKeepLines by mutableStateOf(false)
+    var textDone by mutableStateOf<TextDone?>(null)
+        private set
+    /** How many pages of the chosen PDF have words of their own, read when the text mode is shown; null until then. */
+    var convertTextSurvey by mutableStateOf<leaf.pdf.OcrSurvey?>(null)
+        private set
+
+    /** Reads how many pages of the chosen PDF have text (for the warning about scans). Off the UI thread; harmless to repeat. */
+    suspend fun loadConvertTextSurvey() {
+        val s = convertSource ?: return
+        if (convertTextSurvey != null) return
+        try { convertTextSurvey = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.ocrSurvey(s.file) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    }
+
+    /** The file the words go in: next to the original, named after it with the format's ending, never one that already exists. */
+    fun textTarget(): File? {
+        val s = convertSource ?: return null
+        val base = s.file.name.removeSuffix(".pdf").removeSuffix(".PDF"); val ext = textFormat.extension
+        var f = File(s.file.parentFile, "$base.$ext"); var n = 2
+        while (f.exists()) f = File(s.file.parentFile, "$base $n.$ext").also { n++ }
+        return f
+    }
+
+    /** Saves the words of the chosen pages in the background. */
+    fun pdfToText(wait: Boolean = false, target: File? = textTarget()) {
+        val s = convertSource ?: return
+        val to = target ?: return
+        val pages = (convertPages() as? leaf.pdf.RangeResult.Pages)?.pages?.takeIf { it.isNotEmpty() } ?: return
+        val format = textFormat
+        val options = leaf.pdf.TextExportOptions(textMarkers, textDropRunning, textKeepLines && format == leaf.pdf.TextFormat.Text)
+        convertStop.set(false); convertProgress = 0 to pages.size; textDone = null
+        background("Saving the words of ${s.file.name}", wait, onError = {
+            convertProgress = null
+            message = if (it is java.util.concurrent.CancellationException) Message("Stopped", "Nothing was saved and the original was not changed.", false)
+                      else Message("Could not save the words", it.message ?: "Unknown problem", true)
+        }) {
+            val r = tools.pdfToText(s.file, pages, format, options, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() })
+            textDone = TextDone(to, format, r); convertProgress = null; message = null
         }
     }
 
@@ -1020,6 +1068,7 @@ class AppState(
     internal fun previewConvertProgress(done: Int, total: Int) { convertProgress = done to total }
     internal fun previewPicturesDone(r: leaf.pdf.PicturesResult) { picturesDone = PicturesDone(r) }
     internal fun previewPdfDone(f: File, pages: Int) { pdfFromPicturesDone = PdfMadeFromPictures(f, pages) }
+    internal suspend fun previewTextSurvey() = loadConvertTextSurvey()
 
     // ---- Scan to text / OCR (F062) ----
     class OcrSource(val file: File, val survey: leaf.pdf.OcrSurvey)

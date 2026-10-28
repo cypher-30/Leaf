@@ -12,7 +12,7 @@ private val TOOL_SYNONYMS = mapOf(
     "Fill and sign" to listOf("form", "fill", "type in", "tick", "checkbox", "complete", "application"),
     "Merge" to listOf("combine", "join", "append", "together", "unite"),
     "Split" to listOf("divide", "separate", "extract", "cut", "break"),
-    "Convert" to listOf("export", "word", "image", "images", "jpg", "png", "text", "docx"),
+    "Convert" to listOf("export", "word", "image", "images", "jpg", "png", "text", "docx", "markdown", "html", "txt"),
     "Compress" to listOf("shrink", "smaller", "reduce", "size", "optimise", "optimize", "email"),
     "Protect" to listOf("password", "lock", "encrypt", "private", "secure"),
     "Scan to text" to listOf("ocr", "scanned", "recognise", "recognize", "searchable"),
@@ -130,6 +130,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Protect"].orEmpty() + listOf("add password", "remove password", "unlock", "encrypt", "decrypt", "password protect"), idle, busyNote) { state.openProtect() }
     out += PaletteCommand("convert", "Convert", "Save PDF pages as PNG or JPG pictures, or put pictures together into a PDF.", LeafIcons.SwapHoriz, "Tools", null,
         TOOL_SYNONYMS["Convert"].orEmpty() + listOf("pdf to jpg", "pdf to png", "images to pdf", "pictures to pdf", "photo to pdf", "jpg to pdf"), idle, busyNote) { state.openConvert() }
+    out += PaletteCommand("totext", "Save the words as text, Markdown or a web page", "Save the words of a PDF as a .txt, .md or .html file you can edit or paste. The PDF is not changed.", LeafIcons.Subject, "Tools", null,
+        listOf("pdf to text", "pdf to txt", "pdf to markdown", "pdf to html", "export text", "extract text", "save text", "copy all text", "markdown", "html", "txt", "web page", "words"), idle, busyNote) { state.openConvert(2) }
     out += PaletteCommand("ocr", "Scan to text", "Read the words on scanned pages and make a copy you can search and copy text from. It all happens on this PC.", LeafIcons.Subject, "Tools", null,
         TOOL_SYNONYMS["Scan to text"].orEmpty() + listOf("ocr", "read scan", "make searchable", "text from picture"), idle, busyNote) { state.openOcr() }
     out += PaletteCommand("compress", "Compress a PDF", "Make a smaller copy of a PDF, for example to send by email. The original is not changed.", LeafIcons.Compress, "Tools", null,

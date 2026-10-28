@@ -309,10 +309,11 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 )
                 if (state.convertOpen) ConvertScreen(
                     state,
-                    onChooseFile = { pickFile(window, "Choose the PDF to turn into pictures", false)?.let { state.setConvertSource(it) } },
+                    onChooseFile = { pickFile(window, if (state.convertMode == 2) "Choose the PDF whose words to save" else "Choose the PDF to turn into pictures", false)?.let { state.setConvertSource(it) } },
                     onAddPictures = { state.addPictures(pickPictures(window, "Choose the pictures to put in a PDF")) },
                     onStartPictures = { state.pagesToPictures() },
                     onStartPdf = { state.picturesToPdf() },
+                    onStartText = { state.pdfToText() },
                     onOpenPdf = { f -> state.closeConvert(); state.open(f) },
                     onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
                 )

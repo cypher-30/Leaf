@@ -36,10 +36,10 @@ import leaf.ui.theme.Leaf
 import leaf.ui.theme.LeafRadius
 import leaf.ui.theme.LeafSpace
 
-/** The Convert page: PDF pages to pictures, or pictures to a PDF. It covers the window; Back (or Esc) returns to whatever was open. */
+/** The Convert page: PDF pages to pictures, pictures to a PDF, or a PDF's words to a text, Markdown or web page file. It covers the window; Back (or Esc) returns to whatever was open. */
 @Composable
 fun ConvertScreen(
-    state: AppState, onChooseFile: () -> Unit, onAddPictures: () -> Unit, onStartPictures: () -> Unit, onStartPdf: () -> Unit,
+    state: AppState, onChooseFile: () -> Unit, onAddPictures: () -> Unit, onStartPictures: () -> Unit, onStartPdf: () -> Unit, onStartText: () -> Unit,
     onOpenPdf: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier,
 ) {
     val c = Leaf.colors
@@ -57,20 +57,23 @@ fun ConvertScreen(
             val width = (maxWidth - LeafSpace.s8.dp * 2).coerceIn(300.dp, 760.dp)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.width(width).padding(vertical = LeafSpace.s8.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s6.dp)) {
-                    LeafSegmented(listOf("PDF to pictures", "Pictures to PDF"), state.convertMode, { state.chooseConvertMode(it) })
+                    LeafSegmented(listOf("PDF to pictures", "Pictures to PDF", "PDF to text"), state.convertMode, { state.chooseConvertMode(it) })
                     state.message?.let { LeafBanner(it.title, it.body, if (it.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth()) }
                     state.convertProgress?.let { (done, total) ->
                         LeafSurfaceCard(Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
-                                Txt(if (state.convertMode == 0) "Saving page $done of $total..." else "Adding picture $done of $total...", Leaf.type.heading)
+                                Txt(when (state.convertMode) { 0 -> "Saving page $done of $total..."; 2 -> "Reading page $done of $total..."; else -> "Adding picture $done of $total..." }, Leaf.type.heading)
                                 LeafProgress(if (total == 0) 0f else done.toFloat() / total, Modifier.fillMaxWidth())
                                 Txt("You can stop at any time. Stopping saves nothing.", Leaf.type.caption, c.textMuted)
                                 Row { LeafButton("Stop", { state.stopConvert() }, kind = ButtonKind.Secondary) }
                             }
                         }
                     }
-                    if (state.convertMode == 0) PdfToPictures(state, onChooseFile, onStartPictures, onShowFolder)
-                    else PicturesToPdf(state, onAddPictures, onStartPdf, onOpenPdf, onShowFolder)
+                    when (state.convertMode) {
+                        0 -> PdfToPictures(state, onChooseFile, onStartPictures, onShowFolder)
+                        2 -> PdfToText(state, onChooseFile, onStartText, onShowFolder)
+                        else -> PicturesToPdf(state, onAddPictures, onStartPdf, onOpenPdf, onShowFolder)
+                    }
                     Spacer(Modifier.height(LeafSpace.s8.dp))
                 }
             }
@@ -92,15 +95,7 @@ private fun PdfToPictures(state: AppState, onChooseFile: () -> Unit, onStart: ()
         Txt("The PDF to turn into pictures", Leaf.type.title)
         if (src == null) Txt("Choose a PDF. Each page you pick is saved as its own picture file. You can also drop the PDF on this window.", Leaf.type.body, c.textMuted)
     }
-    LeafSurfaceCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
-                Txt(src?.file?.name ?: "No file chosen yet", Leaf.type.heading, if (src == null) c.textMuted else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (src != null) Txt("${src.pages} page${if (src.pages == 1) "" else "s"}", Leaf.type.caption, c.textMuted)
-            }
-            LeafButton(if (src == null) "Choose a PDF" else "Choose another", onChooseFile, kind = if (src == null) ButtonKind.Primary else ButtonKind.Secondary, icon = LeafIcons.PictureAsPdf, enabled = !busy)
-        }
-    }
+    ConvertSourceCard(state, onChooseFile)
     if (state.convertUnsaved) LeafBanner("Unsaved changes are not included", "This file has changes you have not saved. Convert uses the saved file, so save first if you want the changes in the pictures.", BannerKind.Warning, Modifier.fillMaxWidth())
     if (src == null) return
     val range = state.convertPages()
@@ -132,6 +127,98 @@ private fun PdfToPictures(state: AppState, onChooseFile: () -> Unit, onStart: ()
             Leaf.type.body, if (why == null) c.text else c.textMuted,
         )
         Row { LeafButton("Save pages as pictures", onStart, kind = ButtonKind.Primary, icon = LeafIcons.SwapHoriz, enabled = why == null) }
+    }
+}
+
+/** The chosen PDF with its page count and a button to choose another. */
+@Composable
+private fun ConvertSourceCard(state: AppState, onChooseFile: () -> Unit) {
+    val c = Leaf.colors
+    val src = state.convertSource
+    LeafSurfaceCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
+                Txt(src?.file?.name ?: "No file chosen yet", Leaf.type.heading, if (src == null) c.textMuted else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (src != null) Txt("${src.pages} page${if (src.pages == 1) "" else "s"}", Leaf.type.caption, c.textMuted)
+            }
+            LeafButton(if (src == null) "Choose a PDF" else "Choose another", onChooseFile, kind = if (src == null) ButtonKind.Primary else ButtonKind.Secondary, icon = LeafIcons.PictureAsPdf, enabled = state.busy == null)
+        }
+    }
+}
+
+/** Page numbers as a plain sentence: "3", "3 and 5", "3, 5 and 8", "3, 5, 8 and 4 more". */
+private fun pageList(pages: List<Int>): String {
+    val n = pages.map { it + 1 }
+    return when { n.size == 1 -> "${n[0]}"; n.size <= 4 -> n.dropLast(1).joinToString(", ") + " and " + n.last(); else -> n.take(3).joinToString(", ") + " and ${n.size - 3} more" }
+}
+
+@Composable
+private fun PdfToText(state: AppState, onChooseFile: () -> Unit, onStart: () -> Unit, onShowFolder: (java.io.File) -> Unit) {
+    val c = Leaf.colors
+    val src = state.convertSource
+    val working = state.convertProgress != null
+    val busy = state.busy != null
+    androidx.compose.runtime.LaunchedEffect(src?.file) { state.loadConvertTextSurvey() }
+    state.textDone?.let { d ->
+        val r = d.result
+        LeafBanner("Done: ${r.words} word${if (r.words == 1) "" else "s"} from ${r.pages} page${if (r.pages == 1) "" else "s"}", "Saved as \"${d.file.name}\" next to the PDF. The original PDF was not changed. Look it over before you rely on it: Leaf works out headings and lists from how the pages look.", BannerKind.Info, Modifier.fillMaxWidth())
+        if (r.pagesWithoutText.isNotEmpty()) LeafBanner("Page${if (r.pagesWithoutText.size == 1) "" else "s"} ${pageList(r.pagesWithoutText)} had no words", "Those pages are pictures of text, such as a scan, so there was nothing to save. Use Scan to text on the PDF first, then save the words of the copy it makes.", BannerKind.Warning, Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+            LeafButton("Open the file", { runCatching { java.awt.Desktop.getDesktop().open(d.file) } }, kind = ButtonKind.Primary, icon = LeafIcons.Subject)
+            LeafButton("Show it in its folder", { onShowFolder(d.file.parentFile) }, kind = ButtonKind.Secondary, icon = LeafIcons.FolderOpen)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+        Txt("The PDF whose words to save", Leaf.type.title)
+        if (src == null) Txt("Choose a PDF. Its words are saved in a new file next to it. You can also drop the PDF on this window.", Leaf.type.body, c.textMuted)
+    }
+    ConvertSourceCard(state, onChooseFile)
+    if (state.convertUnsaved) LeafBanner("Unsaved changes are not included", "This file has changes you have not saved. Convert uses the saved file, so save first if you want the changes in the words.", BannerKind.Warning, Modifier.fillMaxWidth())
+    if (src == null) return
+    state.convertTextSurvey?.let { sv ->
+        if (sv.pagesWithText == 0) LeafBanner("This PDF has no words to save", "Its pages are pictures, such as a scan. Use Scan to text first, then save the words of the copy it makes.", BannerKind.Warning, Modifier.fillMaxWidth())
+        else if (sv.pagesWithText < sv.pages) LeafBanner("${sv.pages - sv.pagesWithText} of ${sv.pages} pages have no words", "Pages that are pictures, such as scans, give nothing to save. Use Scan to text first if you need them.", BannerKind.Warning, Modifier.fillMaxWidth())
+    }
+    val range = state.convertPages()
+    val problem = (range as? RangeResult.Problem)?.message
+    val pages = (range as? RangeResult.Pages)?.pages.orEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        Txt("Which pages?", Leaf.type.title)
+        Txt("Leave this empty for every page, or write pages like 1-3, 5.", Leaf.type.body, c.textMuted)
+        LeafTextInput(state.convertRange, { state.convertRange = it }, Modifier.width(320.dp), placeholder = "All pages", error = problem, enabled = !working)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
+        Txt("What kind of file?", Leaf.type.title)
+        leaf.pdf.TextFormat.entries.forEach { f -> OptionCard(f.label, f.help, state.textFormat == f, if (f == leaf.pdf.TextFormat.Text) "Simplest" else null) { state.textFormat = f } }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        Txt("Choices", Leaf.type.title)
+        LeafToggle(state.textMarkers, { state.textMarkers = it }, "Mark where each page starts", enabled = !working)
+        LeafToggle(state.textDropRunning, { state.textDropRunning = it }, "Leave out page numbers and repeating headers or footers", enabled = !working)
+        Txt("Looks at the top and bottom of each page. A header or footer is only recognised when it repeats on three or more of the pages you save.", Leaf.type.caption, c.textMuted)
+        if (state.textFormat == leaf.pdf.TextFormat.Text) {
+            LeafToggle(state.textKeepLines, { state.textKeepLines = it }, "Keep each line as it is in the PDF", enabled = !working)
+            Txt("Off: lines of a paragraph are joined, which is easier to read and to paste. On: every line stays its own line, which suits tables and poems.", Leaf.type.caption, c.textMuted)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+        Txt("What to expect", Leaf.type.title)
+        Txt("Leaf works out headings, paragraphs, lists, bold and italic from how the pages look. Tables and columns come out as plain lines, and pictures are not included. A word split by a hyphen at the end of a line is joined back together.", Leaf.type.body, c.textMuted)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        val why = when {
+            working -> "Leaf is saving the words."
+            busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+            problem != null -> "Fix the pages above first."
+            pages.isEmpty() -> "There are no pages to read."
+            state.convertTextSurvey?.pagesWithText == 0 -> "This PDF has no words to save."
+            else -> null
+        }
+        Txt(
+            why ?: "The words of ${pages.size} page${if (pages.size == 1) "" else "s"} will be saved as \"${state.textTarget()?.name}\" next to the original. The original is not changed.",
+            Leaf.type.body, if (why == null) c.text else c.textMuted,
+        )
+        Row { LeafButton("Save the words", onStart, kind = ButtonKind.Primary, icon = LeafIcons.Subject, enabled = why == null) }
     }
 }
 

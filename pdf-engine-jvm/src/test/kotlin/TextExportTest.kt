@@ -1,0 +1,159 @@
+import leaf.pdf.TextExportOptions
+import leaf.pdf.TextFormat
+import leaf.pdf.jvm.PdfBoxTools
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.pdmodel.PDPage
+import org.apache.pdfbox.pdmodel.PDPageContentStream
+import org.apache.pdfbox.pdmodel.common.PDRectangle
+import org.apache.pdfbox.pdmodel.font.PDFont
+import org.apache.pdfbox.pdmodel.font.PDType1Font
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName
+import java.io.File
+import java.util.concurrent.CancellationException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class TextExportTest {
+    private val plain = PDType1Font(FontName.HELVETICA); private val bold = PDType1Font(FontName.HELVETICA_BOLD); private val italic = PDType1Font(FontName.HELVETICA_OBLIQUE)
+    private fun dir() = File.createTempFile("textexport", "").apply { delete(); mkdirs() }
+    private fun testFile(name: String) = File("../testdata/$name").also { require(it.exists()) { "missing ${it.absolutePath}" } }
+
+    /** Draws [parts] one after another on one line starting at ([x], [y]). */
+    private fun line(cs: PDPageContentStream, size: Float, x: Float, y: Float, vararg parts: Pair<PDFont, String>) {
+        var cx = x
+        for ((f, t) in parts) { cs.beginText(); cs.setFont(f, size); cs.newLineAtOffset(cx, y); cs.showText(t); cs.endText(); cx += f.getStringWidth(t) / 1000f * size }
+    }
+
+    /** Three pages: a running header, page numbers, headings, wrapped paragraphs, styles, a link, a hyphenated word, two lists, and a paragraph that runs over a page. */
+    private fun sample(file: File) {
+        PDDocument().use { d ->
+            repeat(3) { n ->
+                val page = PDPage(PDRectangle.A4); d.addPage(page)
+                PDPageContentStream(d, page).use { cs ->
+                    line(cs, 9f, 50f, 800f, plain to "Garden Club Report")
+                    line(cs, 9f, 290f, 30f, plain to "${n + 1}")
+                    when (n) {
+                        0 -> {
+                            line(cs, 24f, 50f, 740f, bold to "Growing Beans")
+                            line(cs, 11f, 50f, 700f, plain to "Beans are easy to grow. Visit https://example.org/beans. Read the infor-")
+                            line(cs, 11f, 50f, 686f, plain to "mation first.")
+                            line(cs, 16f, 50f, 640f, bold to "Sowing")
+                            line(cs, 11f, 50f, 610f, plain to "Sow seeds ", bold to "twice", plain to " as deep as they are wide ", italic to "in spring", plain to ".")
+                            line(cs, 11f, 50f, 570f, plain to "• Water daily"); line(cs, 11f, 50f, 556f, plain to "• Mulch well"); line(cs, 11f, 50f, 542f, plain to "• Pick often")
+                            line(cs, 11f, 50f, 510f, plain to "1. Dig the bed"); line(cs, 11f, 50f, 496f, plain to "2. Sow the seeds")
+                            line(cs, 11f, 50f, 450f, plain to "Maths: 5 * 3 = 15 <ok> & [x]")
+                        }
+                        1 -> { line(cs, 16f, 50f, 740f, bold to "Harvest"); line(cs, 11f, 50f, 700f, plain to "The pods are ready when") }
+                        else -> line(cs, 11f, 50f, 740f, plain to "they snap cleanly.")
+                    }
+                }
+            }
+            d.documentInformation.title = "Beans & Peas"
+            d.save(file)
+        }
+    }
+
+    private fun export(src: File, format: TextFormat, options: TextExportOptions = TextExportOptions(), pages: List<Int> = listOf(0, 1, 2)): Pair<String, leaf.pdf.TextExportResult> {
+        val out = File(src.parentFile, "out-${System.nanoTime()}.${format.extension}")
+        val r = PdfBoxTools.pdfToText(src, pages, format, options, out, { _, _ -> }, { false })
+        return out.readText(Charsets.UTF_8) to r
+    }
+
+    @Test fun markdownRebuildsHeadingsStylesListsAndLinks() {
+        val d = dir()
+        try {
+            val src = File(d, "s.pdf").also { sample(it) }
+            val (md, r) = export(src, TextFormat.Markdown)
+            assertEquals(3, r.pages); assertTrue(r.pagesWithoutText.isEmpty()); assertTrue(r.words > 40, "words ${r.words}")
+            for (want in listOf("# Growing Beans", "## Sowing", "## Harvest", "**twice**", "*in spring*", "- Water daily", "- Pick often", "1. Dig the bed", "2. Sow the seeds",
+                "<https://example.org/beans>.", "information first.", "<!-- Page 2 -->", "5 \\* 3 = 15 \\<ok\\> & \\[x\\]")) assertTrue(md.contains(want), "missing [$want] in:\n$md")
+            assertFalse(md.contains("Garden Club Report"), "the running header should be left out"); assertFalse(Regex("(?m)^[123]$").containsMatchIn(md), "page numbers should be left out")
+            assertTrue(md.contains("Beans are easy to grow."), md)
+        } finally { d.deleteRecursively() }
+    }
+
+    @Test fun webPageHasStructureEscapesAndTheDocumentTitle() {
+        val d = dir()
+        try {
+            val (html, _) = export(File(d, "s.pdf").also { sample(it) }, TextFormat.Web)
+            for (want in listOf("<meta charset=\"utf-8\">", "<title>Beans &amp; Peas</title>", "<h1>Growing Beans</h1>", "<h2>Sowing</h2>", "<strong>twice</strong>", "<em>in spring</em>", "<ul>", "<li>Water daily</li>", "</ul>", "<ol>",
+                "<li>Dig the bed</li>", "<a href=\"https://example.org/beans\">https://example.org/beans</a>.", "&lt;ok&gt; &amp; [x]", "id=\"page-2\"")) assertTrue(html.contains(want), "missing [$want] in:\n$html")
+            assertFalse(html.contains("Garden Club Report"))
+        } finally { d.deleteRecursively() }
+    }
+
+    @Test fun plainTextKeepsWordsAndListsWithoutMarks() {
+        val d = dir()
+        try {
+            val (txt, _) = export(File(d, "s.pdf").also { sample(it) }, TextFormat.Text)
+            for (want in listOf("Growing Beans", "Sowing", "- Water daily", "1. Dig the bed", "information first.", "[Page 3]", "5 * 3 = 15 <ok> & [x]")) assertTrue(txt.contains(want), "missing [$want] in:\n$txt")
+            assertFalse(txt.contains("**") || txt.contains("<h1>") || txt.contains("\\*"))
+        } finally { d.deleteRecursively() }
+    }
+
+    @Test fun withoutPageMarkersAParagraphOverAPageBreakIsOneParagraph() {
+        val d = dir()
+        try {
+            val (md, _) = export(File(d, "s.pdf").also { sample(it) }, TextFormat.Markdown, TextExportOptions(pageMarkers = false))
+            assertTrue(md.contains("The pods are ready when they snap cleanly."), md); assertFalse(md.contains("Page 2"))
+        } finally { d.deleteRecursively() }
+    }
+
+    @Test fun runningTextIsKeptWhenAskedAndLinesStayWhenAsked() {
+        val d = dir()
+        try {
+            val src = File(d, "s.pdf").also { sample(it) }
+            assertTrue(export(src, TextFormat.Text, TextExportOptions(dropRunningText = false)).first.contains("Garden Club Report"))
+            val kept = export(src, TextFormat.Text, TextExportOptions(keepLineBreaks = true)).first
+            assertTrue(kept.contains("Read the infor-\nmation first."), kept)
+        } finally { d.deleteRecursively() }
+    }
+
+    @Test fun onlyTheChosenPagesAreSaved() {
+        val d = dir()
+        try {
+            val (md, r) = export(File(d, "s.pdf").also { sample(it) }, TextFormat.Markdown, pages = listOf(1))
+            assertEquals(1, r.pages); assertTrue(md.contains("# Harvest"), md); assertFalse(md.contains("Growing Beans")) // the levels are worked out from the pages saved: here Harvest is the only heading size
+        } finally { d.deleteRecursively() }
+    }
+
+    @Test fun pagesWithoutTextAreReportedAndAScanIsRefusedInPlainWords() {
+        val d = dir()
+        try {
+            val mixed = File(d, "m.pdf")
+            PDDocument().use { doc -> repeat(2) { doc.addPage(PDPage()) }; PDPageContentStream(doc, doc.getPage(0)).use { line(it, 12f, 50f, 700f, plain to "Only the first page has words") }; doc.save(mixed) }
+            val (_, r) = export(mixed, TextFormat.Text, pages = listOf(0, 1))
+            assertEquals(listOf(1), r.pagesWithoutText)
+            val e = assertFailsWith<IllegalArgumentException> { export(testFile("leaf-test-3-scan.pdf").let { f -> File(d, "scan.pdf").also { f.copyTo(it) } }, TextFormat.Text) }
+            assertTrue(e.message!!.contains("Scan to text"), e.message)
+        } finally { d.deleteRecursively() }
+    }
+
+    @Test fun anExistingFileIsNotReplacedAndAStopLeavesNothingBehind() {
+        val d = dir()
+        try {
+            val src = File(d, "s.pdf").also { sample(it) }
+            val taken = File(d, "taken.txt").also { it.writeText("mine") }
+            assertFailsWith<IllegalArgumentException> { PdfBoxTools.pdfToText(src, listOf(0), TextFormat.Text, TextExportOptions(), taken, { _, _ -> }, { false }) }
+            assertEquals("mine", taken.readText())
+            val target = File(d, "never.md")
+            assertFailsWith<CancellationException> { PdfBoxTools.pdfToText(src, listOf(0, 1), TextFormat.Markdown, TextExportOptions(), target, { _, _ -> }, { true }) }
+            assertFalse(target.exists()); assertFalse(File(d, "never.md.leaf-tmp").exists())
+        } finally { d.deleteRecursively() }
+    }
+
+    @Test fun theReportComesOutWithItsHeadings() {
+        val d = dir()
+        try {
+            val src = File(d, "r.pdf").also { testFile("leaf-test-1-report.pdf").copyTo(it) }
+            val (md, r) = export(src, TextFormat.Markdown, pages = (0 until 11).toList())
+            assertEquals(11, r.pages); assertTrue(r.pagesWithoutText.isEmpty())
+            assertTrue(md.lines().any { it.startsWith("# ") && it.contains("Honey Bee") }, md.take(600))
+            assertTrue(md.lines().count { it.startsWith("#") } >= 6, "headings: ${md.lines().filter { it.startsWith("#") }}")
+            File("build/text-export-report.md").also { it.parentFile.mkdirs() }.writeText(md, Charsets.UTF_8)
+        } finally { d.deleteRecursively() }
+    }
+}
