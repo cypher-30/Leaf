@@ -13,8 +13,9 @@ fun main(args: Array<String>) {
     val out = File(args[0]).also { it.mkdirs() }
     val report = File(args[1], "leaf-test-1-report.pdf")
     val scan = File(args[1], "leaf-test-3-scan.pdf")
-    for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) for ((name, wh) in listOf("small" to (640 to 460), "start" to (1280 to 860))) {
+    for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) for ((name, wh) in listOf("small" to (640 to 460), "start" to (1280 to 860), "tall" to (1280 to 1800))) {
         for (stateName in listOf("empty", "filled", "error", "bookmark", "bookmark-filtered", "bookmark-error", "size", "size-big", "size-working", "size-error")) {
+            if (name == "tall" && stateName !in listOf("filled", "bookmark", "bookmark-filtered", "size", "size-big")) continue // the tall picture is for the file list at the bottom
             val state = AppState().also { it.themeChoice = choice; it.openSplit() }
             if (stateName in listOf("filled", "error")) {
                 state.setSplitSource(report, wait = true)

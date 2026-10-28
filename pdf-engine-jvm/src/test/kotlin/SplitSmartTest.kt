@@ -159,4 +159,67 @@ class SplitSmartTest {
             assertFailsWith<IllegalArgumentException> { PdfBoxTools.planSplitBySize(many, 100L) }
         } finally { dir.deleteRecursively() }
     }
+
+    /** 8 pages, each with its own 60 KB picture; page 1 is a contents page with a link to every other page, a named destination for pages 2 and 4, and the file opens on page 6. */
+    private fun linked(file: File) {
+        val rnd = Random(11)
+        PDDocument().use { d ->
+            repeat(8) {
+                val page = PDPage(PDRectangle(300f, 400f)); d.addPage(page)
+                val side = 140
+                val img = LosslessFactory.createFromImage(d, BufferedImage(side, side, BufferedImage.TYPE_INT_RGB).also { im -> for (y in 0 until side) for (x in 0 until side) im.setRGB(x, y, rnd.nextInt(0xFFFFFF)) })
+                PDPageContentStream(d, page).use { it.drawImage(img, 10f, 10f, 100f, 100f) }
+            }
+            fun dest(i: Int) = org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageXYZDestination().also { it.page = d.getPage(i) }
+            val contents = d.getPage(0)
+            for (i in 1 until 8) contents.annotations.add(org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink().also { l ->
+                l.rectangle = PDRectangle(20f, 380f - i * 30f, 100f, 20f); l.destination = dest(i)
+                l.borderStyle = org.apache.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary().also { b -> b.width = 0f }
+            })
+            d.documentCatalog.openAction = dest(5)
+            val names = org.apache.pdfbox.pdmodel.PDDocumentNameDictionary(d.documentCatalog)
+            names.dests = org.apache.pdfbox.pdmodel.PDDestinationNameTreeNode().also { it.names = java.util.TreeMap(mapOf("ch2" to dest(2), "ch4" to dest(4))) }
+            d.documentCatalog.names = names
+            d.save(file)
+        }
+    }
+
+    @Test fun aPieceCarriesNothingOfThePagesItDoesNotHave() {
+        val dir = tmp()
+        try {
+            val src = File(dir, "linked.pdf"); linked(src)
+            val made = PdfBoxTools.split(src, listOf(listOf(0), listOf(0, 1), listOf(5), listOf(2, 3, 4)), listOf("a", "b", "c", "d"), File(dir, "out"))
+            val whole = src.length()
+            assertTrue(made[0].length() < whole / 6, "the contents page alone (one page, one picture, an eighth of the file) is ${made[0].length()} bytes of ${whole}: it must not carry the pictures of the pages it links to")
+            assertTrue(made[1].length() < whole * 3 / 10, "contents and page 2 (two pictures, a quarter of the file) are ${made[1].length()} bytes")
+            fun links(f: File) = leaf.pdf.jvm.Pdf.open(f).use { doc -> doc.view.links(0).map { it.destPage } }
+            assertEquals(emptyList(), links(made[0]), "links to pages that are not in the file are gone")
+            assertEquals(listOf(1), links(made[1]), "the link to the page that is in the file still works")
+            org.apache.pdfbox.Loader.loadPDF(made[0]).use { d -> assertEquals(null, d.documentCatalog.openAction, "the file does not open on a page it does not have") }
+            org.apache.pdfbox.Loader.loadPDF(made[2]).use { d -> assertNotNull(d.documentCatalog.openAction, "the piece with page 6 still opens on it") }
+            org.apache.pdfbox.Loader.loadPDF(made[3]).use { d ->
+                val kept = d.documentCatalog.names?.dests?.names?.keys.orEmpty()
+                assertEquals(setOf("ch2", "ch4"), kept.toSet(), "pages 3 to 5 hold the places called ch2 (page 3) and ch4 (page 5)")
+            }
+            org.apache.pdfbox.Loader.loadPDF(made[1]).use { d -> assertTrue(d.documentCatalog.names?.dests?.names.orEmpty().isEmpty(), "a named place on a page that is not in the file is dropped") }
+            // the size Split would measure is the size it writes, with links and all
+            val plan = PdfBoxTools.planSplitBySize(src, whole / 3)
+            val again = PdfBoxTools.split(src, plan.pieces, plan.pieces.indices.map { "s$it" }, File(dir, "out2"))
+            again.forEachIndexed { i, f -> assertEquals(plan.sizes[i], f.length(), "measured equals written for piece ${i + 1}") }
+            assertTrue(plan.sizes.all { it <= whole / 3 })
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun formFieldsStayWithTheirOwnPage() {
+        val form = File("../testdata/leaf-test-2-form.pdf")
+        val dir = tmp()
+        try {
+            fun fields(f: File) = org.apache.pdfbox.Loader.loadPDF(f).use { d -> d.documentCatalog.acroForm?.fieldTree?.filter { it !is org.apache.pdfbox.pdmodel.interactive.form.PDNonTerminalField }?.map { it.fullyQualifiedName }.orEmpty().toSet() }
+            val pages = org.apache.pdfbox.Loader.loadPDF(form).use { it.numberOfPages }
+            val made = PdfBoxTools.split(form, (0 until pages).map { listOf(it) }, (0 until pages).map { "f$it" }, dir)
+            val all = fields(form); val parts = made.map { fields(it) }
+            assertEquals(all, parts.flatten().toSet(), "no field is lost")
+            assertEquals(all.size, parts.sumOf { it.size }, "no field is copied into a file whose page does not hold it: $parts")
+        } finally { dir.deleteRecursively() }
+    }
 }

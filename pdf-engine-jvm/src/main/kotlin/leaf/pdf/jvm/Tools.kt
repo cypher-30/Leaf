@@ -122,8 +122,7 @@ object PdfBoxTools : PdfTools {
                     Loader.loadPDF(source).use { d ->
                         val keep = pages.toSet()
                         require(keep.all { it in 0 until d.numberOfPages }) { "${source.name} has ${d.numberOfPages} pages, so the chosen pages do not fit." }
-                        for (p in d.numberOfPages - 1 downTo 0) if (p !in keep) d.removePage(p)
-                        d.documentCatalog.documentOutline = null // bookmarks of the whole file would point at pages that are not here
+                        PdfSplitPrune.keepOnly(d, keep)
                         d.save(tmp)
                     }
                     Files.move(tmp.toPath(), target.toPath())

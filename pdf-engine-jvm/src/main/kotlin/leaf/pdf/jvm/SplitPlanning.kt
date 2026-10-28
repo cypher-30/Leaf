@@ -43,8 +43,7 @@ internal object PdfSplitPlanning {
 
     /** The size of a file holding just [pages] of [source], built the way Split builds it. */
     private fun measure(source: File, pages: Set<Int>): Long = Loader.loadPDF(source).use { d ->
-        for (p in d.numberOfPages - 1 downTo 0) if (p !in pages) d.removePage(p)
-        d.documentCatalog.documentOutline = null
+        PdfSplitPrune.keepOnly(d, pages)
         Counter().also { d.save(it) }.count
     }
 
@@ -72,6 +71,7 @@ internal object PdfSplitPlanning {
             }
             pieces += (start until start + lo).toList(); sizes += loSize
             start += lo
+            if (pieces.size > leaf.pdf.MAX_SPLIT_FILES) break // far too many files: the answer is "too many", no need to measure the rest
         }
         return SizeSplitPlan(pieces, sizes, tooBig)
     }
