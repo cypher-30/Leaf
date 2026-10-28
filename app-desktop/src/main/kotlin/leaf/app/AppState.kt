@@ -227,6 +227,7 @@ class AppState(
             if (redactAfterOpen) { tab.redactOpen = true; redactAfterOpen = false }
             if (detailsAfterOpen) { tab.detailsOpen = true; detailsAfterOpen = false }
             if (sanitiseAfterOpen) { tab.sanitiseOpen = true; sanitiseAfterOpen = false }
+            if (flattenAfterOpen) { tab.flattenOpen = true; flattenAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -1219,6 +1220,7 @@ class AppState(
             ToolPanel.Picture -> closeAddPicture()
             ToolPanel.Details -> closeDetails()
             ToolPanel.Sanitise -> closeSanitise()
+            ToolPanel.Flatten -> closeFlatten()
             null -> {}
         }
     }
@@ -1240,6 +1242,7 @@ class AppState(
             ToolPanel.Picture -> if (t.pictureChosen != null) t.pictureChosen = null else if (t.cropKeep != null) cancelCrop() else if (t.pictureSelected != null) selectPicture(null) else closeAddPicture()
             ToolPanel.Details -> closeDetails()
             ToolPanel.Sanitise -> closeSanitise()
+            ToolPanel.Flatten -> closeFlatten()
             null -> return false
         }
         return true
@@ -1683,6 +1686,41 @@ class AppState(
         val items = sanitiseWillRemove(t)
         if (items.isEmpty()) return
         guarded("remove the hidden details", "Removing hidden details", tab = t) { it.sanitiseResult = it.doc.sanitise(items) }
+    }
+
+    // ---- Make part of the page / flatten (F018) ----
+    val flattenOpen: Boolean get() = active?.flattenOpen ?: false
+    /** Set when the command is used with no file open: the panel opens as soon as the chosen file is open. */
+    var flattenAfterOpen = false
+
+    /** Opens the Make part of the page panel for the shown file; with no file open, [flattenAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openFlatten(): Boolean {
+        val t = active ?: run { flattenAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Flatten)) return true
+        t.flattenOpen = true; t.flattenResult = null
+        return true
+    }
+    fun closeFlatten() { val t = active; if (t != null) { t.flattenOpen = false; t.flattenResult = null }; flattenAfterOpen = false }
+
+    /** Counts the notes and form fields of [tab] again (after every edit). */
+    suspend fun loadFlatten(tab: DocTab) {
+        try {
+            tab.flattenFound = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.flattenSurvey() }
+            tab.flattenError = null
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            tab.flattenError = "Leaf could not look through this PDF for notes and form fields."
+        }
+    }
+
+    /** Whether a press of the button would do something: a ticked kind that is present. */
+    fun flattenCanRun(t: DocTab): Boolean { val f = t.flattenFound ?: return false; return (t.flattenNotes && f.notes > 0) || (t.flattenForms && f.formFields > 0) }
+
+    fun applyFlatten() {
+        val t = active ?: return
+        if (!flattenCanRun(t)) return
+        val notes = t.flattenNotes; val forms = t.flattenForms
+        guarded("make the notes and answers part of the page", "Making notes and answers part of the page", tab = t) { it.flattenResult = it.doc.flatten(notes, forms) }
     }
 
     // ---- Redact (F065) ----

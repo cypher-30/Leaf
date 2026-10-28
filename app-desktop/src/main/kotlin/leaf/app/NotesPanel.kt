@@ -208,6 +208,7 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
             if (kinds.size > 2) FlowRow(Modifier.padding(horizontal = LeafSpace.s5.dp).padding(bottom = LeafSpace.s3.dp), horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
                 kinds.forEach { f -> FilterChip(f.label, tab.noteFilter == f) { tab.noteFilter = f } }
             }
+            LeafButton("Make part of the page...", { state.openFlatten() }, Modifier.padding(horizontal = LeafSpace.s4.dp).padding(bottom = LeafSpace.s3.dp), kind = ButtonKind.Quiet, icon = LeafIcons.Stamp, enabled = state.busy == null)
         }
         when {
             tab.noteListError != null -> Txt(tab.noteListError!!, Leaf.type.body, c.danger, Modifier.padding(horizontal = LeafSpace.s5.dp))

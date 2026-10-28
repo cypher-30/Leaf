@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -165,6 +165,19 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var sanitiseChosen by mutableStateOf<Set<leaf.pdf.SanitiseItem>>(leaf.pdf.SanitiseItem.entries.filter { it.onByDefault }.toSet())
     /** What the last "Remove" did, or null. */
     var sanitiseResult by mutableStateOf<leaf.pdf.SanitiseResult?>(null)
+
+    // ---- Make part of the page / flatten (F018), one set per tab ----
+    /** The "Make part of the page" panel is shown beside the pages while true. */
+    var flattenOpen: Boolean
+        get() = panel == ToolPanel.Flatten
+        set(v) = panelFlag(ToolPanel.Flatten, v)
+    /** What the file holds, read in the background after each change; null until the first read finishes. */
+    var flattenFound by mutableStateOf<leaf.pdf.FlattenSurvey?>(null)
+    var flattenError by mutableStateOf<String?>(null)
+    var flattenNotes by mutableStateOf(true)
+    var flattenForms by mutableStateOf(true)
+    /** What the last press of the button did, or null. */
+    var flattenResult by mutableStateOf<leaf.pdf.FlattenResult?>(null)
 
     // ---- Edit text (F019), one set per tab ----
     /** The "Edit text" panel is shown beside the pages while true. */

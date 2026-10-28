@@ -140,6 +140,12 @@ class SanitiseSurvey(val found: Map<SanitiseItem, Int>) {
 /** What [PdfDocument.sanitise] took out, and how many places it could not safely clean (so it left them as they were). */
 class SanitiseResult(val removed: Map<SanitiseItem, Int>, val notRemoved: Int)
 
+/** What "Make part of the page" would act on: [notes] that can be drawn into the page, [notesLeft] that cannot (no picture of their own, or they must stay upright), and [formFields] with their answers. */
+class FlattenSurvey(val notes: Int, val notesLeft: Int, val formFields: Int)
+
+/** What [PdfDocument.flatten] did: notes and form fields drawn into the pages, and notes it left as they were. */
+class FlattenResult(val notes: Int, val notesLeft: Int, val formFields: Int)
+
 /** A page size in plain words, such as "A4 (210 x 297 mm)", for a page [widthPt] x [heightPt] points (either way up). */
 fun pageSizeLabel(widthPt: Float, heightPt: Float): String {
     val mm = { pt: Float -> pt * 25.4f / 72f }
@@ -227,6 +233,13 @@ interface PdfDocument : AutoCloseable {
      * the file's second copy of these details (XMP) could not be brought in line, else null.
      */
     fun setProperties(title: String, author: String, subject: String, keywords: String): String?
+    /** What [flatten] would act on. Reads the file; blocks, so call off the UI thread. */
+    fun flattenSurvey(): FlattenSurvey
+    /**
+     * Draws the notes ([notes]) and/or form answers ([forms]) into the pages exactly as they look now and removes them as notes and fields, in
+     * one undoable step. A note that has no picture of its own, or that must stay upright on a turned page, is left as it is and counted in [FlattenResult.notesLeft].
+     */
+    fun flatten(notes: Boolean, forms: Boolean): FlattenResult
     /** What hidden details the open version holds. Reads the file; blocks, so call off the UI thread. */
     fun sanitiseSurvey(): SanitiseSurvey
     /**

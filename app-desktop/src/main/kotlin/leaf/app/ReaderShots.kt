@@ -128,6 +128,21 @@ fun main(args: Array<String>) {
             load()
             if (mode == "done") { state.applySanitise(); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150); load() }
         }
+        // LEAF_SHOT_FLATTEN=found|done: add a highlight, a text box and a comment (and fill a form field when the file has a form) through the engine, open Make part of the page; done presses the button.
+        System.getenv("LEAF_SHOT_FLATTEN")?.let { mode ->
+            val t = state.active!!; val doc = state.doc!!
+            doc.addNotes(listOf(
+                leaf.pdf.Note.Markup(0, leaf.pdf.NoteColours.markers[0], leaf.pdf.MarkupKind.Highlight, listOf(leaf.pdf.PageRect(0.12f, 0.2f, 0.6f, 0.25f))),
+                leaf.pdf.Note.TextBox(0, leaf.pdf.NoteColours.pens[4], leaf.pdf.PageRect(0.12f, 0.098f, 0.9f, 0.135f), "Draft: check the dates", 16f),
+                leaf.pdf.Note.Comment(0, leaf.pdf.NoteColours.pens[3], leaf.pdf.PagePoint(0.8f, 0.2f), "A comment"),
+            ))
+            if (doc.view.formFields().any { it.name == "email" }) doc.setFormValue("email", listOf("amina@example.org"))
+            t.cache.clear(); t.refresh()
+            state.openFlatten()
+            fun load() = kotlinx.coroutines.runBlocking { state.loadFlatten(t) }
+            load()
+            if (mode == "done") { state.applyFlatten(); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150); load() }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

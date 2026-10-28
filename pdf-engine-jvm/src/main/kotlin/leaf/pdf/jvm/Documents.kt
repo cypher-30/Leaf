@@ -260,6 +260,17 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return note
     }
 
+    override fun flattenSurvey(): leaf.pdf.FlattenSurvey {
+        val snap = output
+        return Loader.loadPDF(snap.file).use { PdfFlatten.survey(it) }
+    }
+
+    override fun flatten(notes: Boolean, forms: Boolean): leaf.pdf.FlattenResult {
+        var result: leaf.pdf.FlattenResult? = null
+        edit { d -> result = PdfFlatten.apply(d, notes, forms) }
+        return result!!
+    }
+
     override fun sanitiseSurvey(): leaf.pdf.SanitiseSurvey {
         val snap = output
         return Loader.loadPDF(snap.file).use { leaf.pdf.SanitiseSurvey(PdfSanitise.Run(it, emptySet(), apply = false).go().found) }
