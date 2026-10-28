@@ -103,6 +103,9 @@ object PdfBoxTools : PdfTools {
         }
     }
 
+    override fun bookmarks(source: File): List<leaf.pdf.BookmarkEntry> = PdfSplitPlanning.bookmarks(source)
+    override fun planSplitBySize(source: File, maxBytes: Long, cancelled: () -> Boolean): leaf.pdf.SizeSplitPlan = PdfSplitPlanning.bySize(source, maxBytes, cancelled)
+
     override fun split(source: File, pieces: List<List<Int>>, names: List<String>, folder: File, onProgress: (Int, Int) -> Unit): List<File> {
         require(pieces.isNotEmpty() && pieces.size == names.size) { "Nothing to split." }
         val madeFolder = !folder.exists()

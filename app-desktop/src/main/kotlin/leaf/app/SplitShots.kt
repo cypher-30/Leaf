@@ -12,16 +12,29 @@ import java.io.File
 fun main(args: Array<String>) {
     val out = File(args[0]).also { it.mkdirs() }
     val report = File(args[1], "leaf-test-1-report.pdf")
+    val scan = File(args[1], "leaf-test-3-scan.pdf")
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) for ((name, wh) in listOf("small" to (640 to 460), "start" to (1280 to 860))) {
-        for (stateName in listOf("empty", "filled", "error")) {
+        for (stateName in listOf("empty", "filled", "error", "bookmark", "bookmark-filtered", "bookmark-error", "size", "size-big", "size-working", "size-error")) {
             val state = AppState().also { it.themeChoice = choice; it.openSplit() }
-            if (stateName != "empty") {
+            if (stateName in listOf("filled", "error")) {
                 state.setSplitSource(report, wait = true)
                 state.splitMode = SplitMode.EveryFewPages; state.splitFew = if (stateName == "error") "11" else "4"
                 state.nameUsePages = true
             }
+            if (stateName.startsWith("bookmark")) {
+                state.setSplitSource(report, wait = true)
+                state.splitMode = SplitMode.ByBookmark; state.splitLevel = 1
+                if (stateName == "bookmark-filtered") state.splitPattern = "^\\d+\\."
+                if (stateName == "bookmark-error") state.splitPattern = "zzz"
+            }
+            if (stateName.startsWith("size")) {
+                state.setSplitSource(scan, wait = true)
+                state.splitMode = SplitMode.BySize
+                state.splitMegabytes = when (stateName) { "size-big" -> "0.06"; "size-error" -> "abc"; else -> "0.3" }
+                if (stateName == "size" || stateName == "size-big") kotlinx.coroutines.runBlocking { state.previewSizePlan() }
+            }
             val scene = ImageComposeScene(wh.first, wh.second, Density(1f)) { LeafTheme(choice, state.reduceMotion) { SplitScreen(state, {}, {}, {}) } }
-            repeat(6) { scene.render(it * 50_000_000L); Thread.sleep(40) }
+            if (stateName == "size-working") scene.render(0L) else repeat(6) { scene.render(it * 50_000_000L); Thread.sleep(40) }
             File(out, "split-$stateName-$name-${choice.name.lowercase()}.png").writeBytes(scene.render(1_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             scene.close()
         }

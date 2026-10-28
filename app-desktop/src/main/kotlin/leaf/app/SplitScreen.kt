@@ -39,6 +39,8 @@ private val MODES = listOf(
     SplitMode.AfterPages to "After certain pages",
     SplitMode.OddAndEven to "Odd and even pages",
     SplitMode.EverySinglePage to "Every page",
+    SplitMode.ByBookmark to "By bookmarks",
+    SplitMode.BySize to "By file size",
 )
 
 private fun modeHelp(m: SplitMode) = when (m) {
@@ -47,6 +49,8 @@ private fun modeHelp(m: SplitMode) = when (m) {
     SplitMode.AfterPages -> "A new file starts on the page after each page you type. For example 3, 7 makes three files."
     SplitMode.OddAndEven -> "Two files: one with pages 1, 3, 5 and so on, and one with pages 2, 4, 6 and so on. Useful for double-sided scans."
     SplitMode.EverySinglePage -> "One new file for every page."
+    SplitMode.ByBookmark -> "A new file starts at each bookmark (the clickable list of chapters some PDFs have). Choose how deep in the list to cut, and optionally only the bookmarks with certain words in their title."
+    SplitMode.BySize -> "Each new file is no bigger than the size you choose, for example to send by email. Leaf measures the real files, so the sizes below are what you get."
 }
 
 /** The Split page. It covers the window; Back (or Esc) returns to whatever was open. */
@@ -58,6 +62,7 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
     val plan = state.splitPlan
     val names = state.splitNameList
     val busy = state.busy != null
+    androidx.compose.runtime.LaunchedEffect(src?.file, state.splitMode, state.splitMegabytes) { if (state.splitMode == SplitMode.BySize) state.refreshSizePlan() }
     Column(modifier.fillMaxSize().background(c.bg)) {
         Row(
             Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
@@ -74,7 +79,7 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                 Column(Modifier.width(width).padding(vertical = LeafSpace.s8.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s6.dp)) {
                     state.message?.let { LeafBanner(it.title, it.body, if (it.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth()) }
                     state.splitDone?.let { d ->
-                        LeafBanner("Done: ${d.count} new files", "They are in the folder \"${d.folder.name}\", next to the original. The original was not changed.", BannerKind.Info, Modifier.fillMaxWidth())
+                        LeafBanner("Done: ${d.count} new files", "They are in the folder \"${d.folder.name}\", next to the original. The original was not changed." + if (d.largestBytes > 0L && state.splitMode == SplitMode.BySize) " The biggest file is ${leaf.pdf.sizeLabel(d.largestBytes)}." else "", BannerKind.Info, Modifier.fillMaxWidth())
                         Row { LeafButton("Show the folder", { onShowFolder(d.folder) }, kind = ButtonKind.Secondary, icon = LeafIcons.PictureAsPdf) }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
@@ -102,9 +107,15 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                                 SplitMode.EveryFewPages -> LeafTextInput(state.splitFew, { state.splitFew = it }, Modifier.width(160.dp), placeholder = "Pages per file")
                                 SplitMode.PageRanges -> LeafTextInput(state.splitRanges, { state.splitRanges = it }, Modifier.fillMaxWidth(), placeholder = "For example 1-3, 5, 7-9")
                                 SplitMode.AfterPages -> LeafTextInput(state.splitAfter, { state.splitAfter = it }, Modifier.width(260.dp), placeholder = "For example 3, 7")
+                                SplitMode.ByBookmark -> BookmarkChoices(state)
+                                SplitMode.BySize -> SizeChoices(state)
                                 else -> {}
                             }
-                            plan?.problem?.let { Txt(it, Leaf.type.caption, c.danger) }
+                            plan?.problem?.let { Txt(it, Leaf.type.caption, if (plan.pending) c.textMuted else c.danger) }
+                            if (state.splitMode == SplitMode.BySize && plan != null && plan.problem == null) {
+                                val big = state.splitSizeResult?.plan?.tooBig.orEmpty()
+                                if (big.isNotEmpty()) LeafBanner("${big.size} page${if (big.size == 1) " is" else "s are"} bigger than the limit on ${if (big.size == 1) "its" else "their"} own", "A page cannot be cut in pieces, so ${if (big.size == 1) "it gets" else "each gets"} a file of its own and ${if (big.size == 1) "that file is" else "those files are"} over the limit. Compress the PDF first to make pictures smaller.", BannerKind.Warning, Modifier.fillMaxWidth())
+                            }
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                             Txt("Name the files", Leaf.type.title)
@@ -114,7 +125,8 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                                     LeafCheckbox(state.nameUseName, { state.nameUseName = it }, "Original name")
                                     LeafCheckbox(state.nameUseNumber, { state.nameUseNumber = it }, "Number (1, 2, 3 ...)")
                                     LeafCheckbox(state.nameUsePages, { state.nameUsePages = it }, "Pages it has (p1-3)")
-                                    if (names.isNotEmpty()) Txt("Example: ${names.first()}.pdf", Leaf.type.mono, c.textMuted)
+                                    if (state.splitMode == SplitMode.ByBookmark) LeafCheckbox(state.nameUseTitle, { state.nameUseTitle = it }, "Bookmark title")
+                                    if (names.isNotEmpty()) Txt("Example: ${(if (state.splitMode == SplitMode.ByBookmark) names.getOrNull(1) else null) ?: names.first()}.pdf", Leaf.type.mono, c.textMuted)
                                 }
                             }
                         }
@@ -127,7 +139,7 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                                     plan.pieces.take(PREVIEW_ROWS).forEachIndexed { i, pages ->
                                         Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                                             Txt("${names[i]}.pdf", Leaf.type.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Txt(pagesLabel(pages), Leaf.type.caption, c.textMuted, maxLines = 1)
+                                            Txt(pagesLabel(pages) + (plan.notes?.getOrNull(i)?.let { " · $it" } ?: ""), Leaf.type.caption, c.textMuted, maxLines = 1)
                                         }
                                         if (i < minOf(plan.pieces.size, PREVIEW_ROWS) - 1) Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.border))
                                     }
@@ -138,6 +150,7 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                         Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
                             val folder = state.splitFolder()
                             val why = when {
+                                plan?.pending == true -> "Leaf is still working out the files."
                                 plan?.problem != null -> "Fix the problem above first."
                                 busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
                                 else -> null
@@ -159,4 +172,42 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
             }
         }
     }
+}
+
+/** By bookmarks: how deep in the bookmark list to cut, and an optional title filter. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BookmarkChoices(state: AppState) {
+    val c = Leaf.colors
+    val counts = leaf.pdf.bookmarkLevels(state.splitBookmarks.orEmpty())
+    if (counts.isEmpty()) return
+    Txt("Which bookmarks", Leaf.type.label)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        counts.take(4).forEachIndexed { i, n ->
+            val level = i + 1
+            LeafButton(if (level == 1) "Top level ($n)" else "Level $level ($n)", { state.splitLevel = level }, kind = if (state.splitLevel == level) ButtonKind.Primary else ButtonKind.Secondary)
+        }
+        if (counts.size > 1) LeafButton("Every level (${counts.sum()})", { state.splitLevel = 0 }, kind = if (state.splitLevel == 0) ButtonKind.Primary else ButtonKind.Secondary)
+    }
+    Txt("Top level means the main chapters; the next level are the headings inside them. The number is how many bookmarks are at that level.", Leaf.type.caption, c.textMuted)
+    Txt("Only bookmarks with these words in the title (optional)", Leaf.type.label)
+    LeafTextInput(state.splitPattern, { state.splitPattern = it }, Modifier.fillMaxWidth(), placeholder = "For example Chapter")
+    Txt("Capital letters do not matter. For more control you can use a pattern: ^Chapter \\d+ means titles that start with the word Chapter and a number. Leave this empty to use every bookmark at the level.", Leaf.type.caption, c.textMuted)
+}
+
+/** By size: the biggest a new file may be. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SizeChoices(state: AppState) {
+    val c = Leaf.colors
+    Txt("Biggest size of one new file, in megabytes (MB)", Leaf.type.label)
+    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically) {
+        LeafTextInput(state.splitMegabytes, { state.splitMegabytes = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(8) }, Modifier.width(140.dp), placeholder = "10")
+        Txt("MB", Leaf.type.body, c.textMuted)
+        if (state.splitSizeWorking) Txt("Measuring...", Leaf.type.caption, c.textMuted)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+        listOf("5", "10", "20", "25").forEach { v -> LeafButton("$v MB", { state.splitMegabytes = v }, kind = ButtonKind.Quiet) }
+    }
+    Txt("Many email programs refuse files over 20 or 25 MB. Pages are never cut in half, and a picture that several pages share is saved again in every file that needs it, so the files can add up to more than the original.", Leaf.type.caption, c.textMuted)
 }

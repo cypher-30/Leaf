@@ -504,6 +504,16 @@ interface PdfTools {
             onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): OcrResult
 
     fun split(source: java.io.File, pieces: List<List<Int>>, names: List<String>, folder: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<java.io.File>
+
+    /** Every bookmark of [source], in the order of the file, with how deep it sits and the page it goes to. Empty when the file has none. Blocks; call off the UI thread. */
+    fun bookmarks(source: java.io.File): List<BookmarkEntry>
+
+    /**
+     * Works out where to cut [source] so that each new file is no bigger than [maxBytes], by building the candidate files and measuring them (the size of a
+     * file is not the sum of its pages: fonts and pictures shared by pages are saved again in every file). A page that is bigger than [maxBytes] on its own
+     * gets a file of its own and is listed in [SizeSplitPlan.tooBig]. [cancelled] is checked often and stops the work with a cancellation exception. Blocks.
+     */
+    fun planSplitBySize(source: java.io.File, maxBytes: Long, cancelled: () -> Boolean = { false }): SizeSplitPlan
 }
 
 // ---- Compress ----
@@ -642,10 +652,24 @@ class OcrResult(val pagesRead: Int, val pagesSkipped: Int, val words: Int, val w
 
 // ---- Split ----
 
-enum class SplitMode { EveryFewPages, PageRanges, EverySinglePage, OddAndEven, AfterPages }
+enum class SplitMode { EveryFewPages, PageRanges, EverySinglePage, OddAndEven, AfterPages, ByBookmark, BySize }
+
+/** One bookmark: [level] 1 is the top of the list, 2 sits inside a level 1 bookmark and so on; [page] is zero-based, or null when it goes nowhere. */
+class BookmarkEntry(val level: Int, val title: String, val page: Int?)
+
+/** Where to cut for a size limit: the pages of each new file, their measured [sizes] in bytes, and which of the files ([tooBig], zero-based) are one page that is over the limit on its own. */
+class SizeSplitPlan(val pieces: List<List<Int>>, val sizes: List<Long>, val tooBig: List<Int>)
 
 /** What a split will make: [pieces] are zero-based page lists, one per new file, or a plain-words [problem]. */
-class SplitPlan(val pieces: List<List<Int>>, val problem: String?)
+class SplitPlan(
+    val pieces: List<List<Int>>, val problem: String?,
+    /** A name for each file taken from the file itself (a bookmark's title), or null for a piece without one. */
+    val titles: List<String?>? = null,
+    /** A short note shown beside each file in the preview (its size), or null. */
+    val notes: List<String>? = null,
+    /** True while the plan is still being worked out: [problem] is then a "please wait" and not an error. */
+    val pending: Boolean = false,
+)
 
 const val MAX_SPLIT_FILES = 500
 
@@ -678,6 +702,7 @@ fun planSplit(mode: SplitMode, input: String, pageCount: Int): SplitPlan {
             }
             out
         }
+        SplitMode.ByBookmark, SplitMode.BySize -> return bad("This way of splitting needs the file's bookmarks or sizes, which are read from the file.")
         SplitMode.AfterPages -> {
             if (input.isBlank()) return bad("Type the pages to split after, for example 3, 7. A new file starts on the page after each one.")
             val cuts = sortedSetOf<Int>()
@@ -694,6 +719,40 @@ fun planSplit(mode: SplitMode, input: String, pageCount: Int): SplitPlan {
     if (pieces.size > MAX_SPLIT_FILES) return bad("That would make ${pieces.size} files. Leaf makes up to $MAX_SPLIT_FILES at once; choose fewer.")
     if (pieces.size < 2 && mode != SplitMode.PageRanges) return bad("That would make only one file. Choose a way that makes two or more.")
     return SplitPlan(pieces, null)
+}
+
+/** How many bookmarks sit at each depth: index 0 is level 1. */
+fun bookmarkLevels(entries: List<BookmarkEntry>): List<Int> {
+    val deepest = entries.maxOfOrNull { it.level } ?: return emptyList()
+    return (1..deepest).map { l -> entries.count { it.level == l && it.page != null } }
+}
+
+/**
+ * Splits a document of [pageCount] pages where a bookmark starts: a new file begins on the page of each bookmark at [level] (1 is the top of the list;
+ * 0 means bookmarks of every depth) whose title matches [pattern]. [pattern] is empty for every bookmark; otherwise a file starts only where the title
+ * contains it, ignoring capital letters, and it may be a pattern such as "^Chapter \\d+". Pages before the first match make a file of their own, so no page
+ * is lost. Several bookmarks on one page make one file named after the first.
+ */
+fun planSplitByBookmarks(entries: List<BookmarkEntry>, level: Int, pattern: String, pageCount: Int): SplitPlan {
+    fun bad(m: String) = SplitPlan(emptyList(), m)
+    if (entries.none { it.page != null }) return bad("This file has no bookmarks, so there is nothing to split at. Try another way of splitting.")
+    val regex = if (pattern.isBlank()) null else try { Regex(pattern.trim(), RegexOption.IGNORE_CASE) } catch (e: Exception) {
+        return bad("\"${pattern.trim()}\" is not a valid pattern. Type plain words such as Chapter, or fix the pattern.")
+    }
+    val chosen = entries.filter { it.page != null && it.page in 0 until pageCount && (level == 0 || it.level == level) && (regex == null || regex.containsMatchIn(it.title)) }
+    if (chosen.isEmpty()) {
+        val where = if (level == 0) "" else " at level $level"
+        return bad(if (regex == null) "This file has no bookmarks$where. Choose another level." else "No bookmark$where has a title with \"${pattern.trim()}\" in it.")
+    }
+    val starts = LinkedHashMap<Int, String>()
+    for (e in chosen.sortedBy { it.page }) starts.putIfAbsent(e.page!!, e.title.trim())
+    val pieces = ArrayList<List<Int>>(); val titles = ArrayList<String?>()
+    val firsts = starts.keys.toList()
+    if (firsts.first() > 0) { pieces += (0 until firsts.first()).toList(); titles += null }
+    firsts.forEachIndexed { i, from -> pieces += (from until (firsts.getOrNull(i + 1) ?: pageCount)).toList(); titles += starts[from] }
+    if (pieces.size > MAX_SPLIT_FILES) return bad("That would make ${pieces.size} files. Leaf makes up to $MAX_SPLIT_FILES at once; choose a higher level or a narrower title.")
+    if (pieces.size < 2) return bad("That would make only one file: the only bookmark that fits is on page 1. Choose another level or title.")
+    return SplitPlan(pieces, null, titles)
 }
 
 /** "pages 1-3", "page 4", "pages 1-3, 5" for a list of zero-based pages. */
@@ -713,7 +772,7 @@ fun pagesLabel(pages: List<Int>): String {
  * Names for the new files, without ".pdf". The pieces the person ticked are joined with "-": the original name, the number
  * (padded so the files sort in order: 01, 02, ...) and the pages ("p1-3"). Nothing ticked falls back to the number so names never collide.
  */
-fun splitNames(original: String, pieces: List<List<Int>>, useName: Boolean, useNumber: Boolean, usePages: Boolean): List<String> {
+fun splitNames(original: String, pieces: List<List<Int>>, useName: Boolean, useNumber: Boolean, usePages: Boolean, titles: List<String?>? = null, useTitle: Boolean = false): List<String> {
     val width = pieces.size.toString().length
     val clean = { s: String -> s.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.') }
     val names = pieces.mapIndexed { i, p ->
@@ -721,6 +780,7 @@ fun splitNames(original: String, pieces: List<List<Int>>, useName: Boolean, useN
         if (useName) bits += original
         if (useNumber || (!usePages && !useName)) bits += (i + 1).toString().padStart(width, '0')
         if (usePages) bits += pagesLabel(p).replace("pages ", "p").replace("page ", "p").replace(", ", "_")
+        if (useTitle) titles?.getOrNull(i)?.let { t -> clean(t.replace(Regex("\\s+"), " ")).take(60).trim().takeIf { it.isNotEmpty() }?.let { bits += it } }
         clean(bits.joinToString("-")).ifEmpty { "part" }
     }
     // Two files must never get the same name (a later one would replace an earlier one).

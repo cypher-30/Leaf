@@ -344,7 +344,9 @@ class AppState(
     // ---- Split (F049, F052) ----
     class SplitSource(val file: File, val pageCount: Int)
     /** What a finished split made: where, and how many files. */
-    class SplitDone(val folder: File, val count: Int)
+    class SplitDone(val folder: File, val count: Int, val largestBytes: Long = 0L)
+    /** The files a size limit would make, worked out for [file] and [maxBytes]. */
+    class SizePlanResult(val file: File, val maxBytes: Long, val plan: leaf.pdf.SizeSplitPlan)
     var splitOpen by mutableStateOf(false)
     var splitSource by mutableStateOf<SplitSource?>(null)
         private set
@@ -355,6 +357,19 @@ class AppState(
     var nameUseName by mutableStateOf(true)
     var nameUseNumber by mutableStateOf(true)
     var nameUsePages by mutableStateOf(false)
+    var nameUseTitle by mutableStateOf(true)
+    /** By bookmarks: 1 is the top of the bookmark list, 0 means every depth. */
+    var splitLevel by mutableStateOf(1)
+    var splitPattern by mutableStateOf("")
+    /** The bookmarks of the chosen file, read with it; null until then. */
+    var splitBookmarks by mutableStateOf<List<leaf.pdf.BookmarkEntry>?>(null)
+        private set
+    /** By size: the most one new file may be, in megabytes as typed. */
+    var splitMegabytes by mutableStateOf("10")
+    var splitSizeResult by mutableStateOf<SizePlanResult?>(null)
+        private set
+    var splitSizeWorking by mutableStateOf(false)
+        private set
     var splitDone by mutableStateOf<SplitDone?>(null)
         private set
 
@@ -372,7 +387,11 @@ class AppState(
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot split it.", true)
-        }) { splitSource = SplitSource(file, tools.pageCount(file)); splitDone = null; message = null }
+        }) {
+            splitSource = SplitSource(file, tools.pageCount(file)); splitDone = null; message = null; splitSizeResult = null
+            splitBookmarks = try { tools.bookmarks(file) } catch (_: Exception) { emptyList() }
+            splitLevel = 1
+        }
     }
 
     private val splitInput: String get() = when (splitMode) {
@@ -382,11 +401,46 @@ class AppState(
         else -> ""
     }
     /** The files the current choices would make, or the reason they cannot. Null until a file is chosen. */
-    val splitPlan: leaf.pdf.SplitPlan? get() = splitSource?.let { leaf.pdf.planSplit(splitMode, splitInput, it.pageCount) }
+    val splitPlan: leaf.pdf.SplitPlan? get() {
+        val s = splitSource ?: return null
+        return when (splitMode) {
+            leaf.pdf.SplitMode.ByBookmark -> splitBookmarks?.let { leaf.pdf.planSplitByBookmarks(it, splitLevel, splitPattern, s.pageCount) } ?: leaf.pdf.SplitPlan(emptyList(), "Leaf is reading the bookmarks...", pending = true)
+            leaf.pdf.SplitMode.BySize -> {
+                val bytes = splitLimitBytes() ?: return leaf.pdf.SplitPlan(emptyList(), "Type a size in megabytes, for example 10.")
+                val r = splitSizeResult?.takeIf { it.file == s.file && it.maxBytes == bytes }
+                    ?: return leaf.pdf.SplitPlan(emptyList(), "Leaf is working out where to cut...", pending = true)
+                val p = r.plan
+                if (p.pieces.size < 2) leaf.pdf.SplitPlan(emptyList(), "The whole file is already ${leaf.pdf.sizeLabel(p.sizes.firstOrNull() ?: 0L)}, which fits in ${splitMegabytes.trim()} MB, so there is nothing to split. Type a smaller size.")
+                else if (p.pieces.size > leaf.pdf.MAX_SPLIT_FILES) leaf.pdf.SplitPlan(emptyList(), "That would make ${p.pieces.size} files. Leaf makes up to ${leaf.pdf.MAX_SPLIT_FILES} at once; type a bigger size.")
+                else leaf.pdf.SplitPlan(p.pieces, null, notes = p.sizes.mapIndexed { i, b -> (if (i in p.tooBig) "over the limit, " else "") + leaf.pdf.sizeLabel(b) })
+            }
+            else -> leaf.pdf.planSplit(splitMode, splitInput, s.pageCount)
+        }
+    }
     val splitNameList: List<String> get() {
         val s = splitSource ?: return emptyList(); val p = splitPlan ?: return emptyList()
-        return leaf.pdf.splitNames(s.file.name.removeSuffix(".pdf").removeSuffix(".PDF"), p.pieces, nameUseName, nameUseNumber, nameUsePages)
+        return leaf.pdf.splitNames(s.file.name.removeSuffix(".pdf").removeSuffix(".PDF"), p.pieces, nameUseName, nameUseNumber, nameUsePages, p.titles, nameUseTitle && splitMode == leaf.pdf.SplitMode.ByBookmark)
     }
+
+    /** The size limit typed, in bytes; null when it is not a sensible number (between 0.05 and 100000 MB). */
+    fun splitLimitBytes(): Long? = splitMegabytes.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.05..100000.0 }?.let { (it * 1024 * 1024).toLong() }
+
+    /** Works out the files for the size typed, after a short pause so typing does not start a run per keystroke. Cancelling the caller stops the run. */
+    suspend fun refreshSizePlan(debounceMs: Long = 500L) {
+        val s = splitSource ?: return
+        val bytes = splitLimitBytes() ?: return
+        if (splitSizeResult?.let { it.file == s.file && it.maxBytes == bytes } == true) return
+        if (debounceMs > 0) kotlinx.coroutines.delay(debounceMs)
+        splitSizeWorking = true
+        try {
+            val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+            val plan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.planSplitBySize(s.file, bytes, cancelled = { job?.isActive == false }) }
+            splitSizeResult = SizePlanResult(s.file, bytes, plan)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { message = Message("Could not work out the files", e.message ?: "Unknown problem", true)
+        } finally { splitSizeWorking = false }
+    }
+    internal suspend fun previewSizePlan() = refreshSizePlan(0L)
     /** The new folder: next to the original, named after it, and never one that already exists. */
     fun splitFolder(): File? {
         val s = splitSource ?: return null
@@ -406,7 +460,7 @@ class AppState(
         val names = splitNameList
         background("Splitting ${s.file.name} into ${plan.pieces.size} files", wait, onError = { message = Message("Could not split", it.message ?: "Unknown problem", true) }) {
             val made = tools.split(s.file, plan.pieces, names, folder)
-            splitDone = SplitDone(folder, made.size); message = null
+            splitDone = SplitDone(folder, made.size, made.maxOfOrNull { it.length() } ?: 0L); message = null
         }
     }
 
