@@ -14,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import leaf.pdf.mmToPoints
 
 class CropTest {
     /** Pages 300 x 400 points with a black 60 x 60 square whose lower left corner is at (60, 100); optionally turned, cropped, or holding a link over the square. */
@@ -91,8 +92,11 @@ class CropTest {
             assertEquals(2, doc.cropToContent(listOf(0, 1, 2), 10f))
             val (w, h) = size(doc, 0)
             assertNear(60f + 20f, w, 3f, "width: the square is 60 wide plus 10 each side"); assertNear(60f + 20f, h, 3f, "height")
-            val m = ink(doc, 0)
-            assertNear(10f, m.left, 2.5f, "padding left"); assertNear(10f, m.top, 2.5f, "padding top")
+            // the 10 points of padding are white and the square fills the rest: look at the picture of the page
+            val b = doc.view.render(0, 160); val scale = b.width / w
+            fun dark(xPt: Float, yPt: Float) = (b.bgra[((yPt * scale).toInt() * b.width + (xPt * scale).toInt()) * 4].toInt() and 255) < 100
+            assertTrue(!dark(4f, 4f) && !dark(w - 4f, h - 4f), "the padding at the corners is white")
+            assertTrue(dark(w / 2f, h / 2f) && dark(14f, 14f), "the square starts about 10 points in")
         }
     }
 
@@ -167,5 +171,95 @@ class CropTest {
                 assertEquals(listOf(1), doc.croppedPages())
             }
         } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun aNoteOrLinkSharedByTwoPagesIsMovedOnlyOnce() {
+        // a copied page shares the original's annotations: both pages point at the one link
+        val bytes = ByteArrayOutputStream().also { out ->
+            PDDocument().use { d ->
+                val link = PDAnnotationLink().also { l ->
+                    l.rectangle = PDRectangle(60f, 100f, 60f, 60f); l.action = org.apache.pdfbox.pdmodel.interactive.action.PDActionURI().also { u -> u.uri = "https://example.org/" }
+                    l.borderStyle = org.apache.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary().also { b -> b.width = 0f }
+                    l.cosObject.isDirect = false
+                }
+                repeat(2) {
+                    val page = PDPage(PDRectangle(300f, 400f)); d.addPage(page)
+                    PDPageContentStream(d, page).use { cs -> cs.setNonStrokingColor(Color.BLACK); cs.addRect(60f, 100f, 60f, 60f); cs.fill() }
+                    page.annotations.add(link)
+                }
+                d.save(out)
+            }
+        }.toByteArray()
+        Pdf.open("t.pdf", bytes).use { doc ->
+            doc.resizePages(ResizeSpec(PaperSize.A4.widthPt, PaperSize.A4.heightPt, ResizeFit.Fit), listOf(0, 1))
+            for (p in 0..1) {
+                val (w, h) = size(doc, p); val m = ink(doc, p)
+                val box = assertNotNull(doc.view.links(p).firstOrNull(), "page ${p + 1}: the link is still there")
+                assertNear(m.left / w, box.left, 0.01f, "page ${p + 1}: link left"); assertNear(m.top / h, box.top, 0.01f, "page ${p + 1}: link top")
+            }
+        }
+    }
+
+    @Test fun numbersAddedToACroppedPageLandInsideIt() {
+        Pdf.open("t.pdf", sample(3)).use { doc ->
+            val edge = mmToPoints(20f)
+            doc.cropPages(PageMargins(edge, edge, edge, edge), listOf(0, 1, 2))
+            doc.addPageNumbers(NumberSpec(style = NumberStyle.Plain, startAt = 1), listOf(0, 1, 2))
+            val hit = assertNotNull(doc.view.search(0, "1").matches.firstOrNull(), "the number is on the cropped page: [${doc.view.text(0)}]").rects.first()
+            assertTrue(hit.left in 0f..1f && hit.right in 0f..1f && hit.top in 0f..1f && hit.bottom in 0f..1f, "inside the page: ${hit.left} ${hit.top} ${hit.right} ${hit.bottom}")
+            assertTrue(hit.bottom > 0.85f, "near the bottom of the cropped page, not lost in the hidden strip: ${hit.bottom}")
+            // and saying the words of the cropped page leaves the page numbers out as running text
+            val dir = java.nio.file.Files.createTempDirectory("leaf-crop-text").toFile()
+            try {
+                val src = File(dir, "cropped.pdf"); doc.saveCopy(src)
+                val target = File(dir, "out.txt")
+                leaf.pdf.jvm.PdfTextExport.export(src, listOf(0, 1, 2), TextFormat.Text, TextExportOptions(pageMarkers = false), target, { _, _ -> }, { false })
+                val text = target.readText()
+                assertTrue(!Regex("(?m)^[123]$").containsMatchIn(text), "the page numbers are left out of the words: [$text]")
+            } finally { dir.deleteRecursively() }
+        }
+    }
+
+    @Test fun trimmingAScanIgnoresSpecksAndLooksOnlyAtWhatIsPrinted() {
+        val scan = File("../testdata/leaf-test-3-scan.pdf")
+        Pdf.open(scan).use { doc ->
+            val (w0, h0) = size(doc, 0)
+            val trimmed = doc.cropToContent((0 until doc.view.pageCount).toList(), mmToPoints(5f))
+            val (w, h) = size(doc, 0)
+            println("SCAN TRIM: $trimmed of ${doc.view.pageCount} pages trimmed; page 1 is $w x $h, was $w0 x $h0")
+            assertTrue(trimmed >= 1, "at least one scanned page is trimmed (got $trimmed)")
+            assertTrue(w <= w0 + 0.5f && h <= h0 + 0.5f && w >= 100f && h >= 100f, "page 1 is still a usable page: $w x $h from $w0 x $h0")
+        }
+        // a lone speck in a corner and a thin dark edge must not hold the trim back
+        val out = ByteArrayOutputStream()
+        PDDocument().use { d ->
+            val page = PDPage(PDRectangle(300f, 400f)); d.addPage(page)
+            PDPageContentStream(d, page).use { cs ->
+                cs.setNonStrokingColor(Color.BLACK); cs.addRect(100f, 150f, 80f, 40f); cs.fill()
+                cs.addRect(2f, 396f, 1f, 1f); cs.fill() // one speck near the top left corner
+                cs.addRect(0f, 0f, 300f, 0.4f); cs.fill() // a hairline along the bottom edge
+            }
+            d.save(out)
+        }
+        Pdf.open("t.pdf", out.toByteArray()).use { doc ->
+            assertEquals(1, doc.cropToContent(listOf(0), 5f))
+            val (w, h) = size(doc, 0)
+            assertTrue(w < 130f && h < 90f, "trimmed to the 80 x 40 block, not held back by the speck or the hairline: $w x $h")
+        }
+    }
+
+    @Test fun aCropBoxHandedDownByThePageTreeCountsAndCanBeBroughtBack() {
+        val out = ByteArrayOutputStream()
+        PDDocument().use { d ->
+            repeat(2) { d.addPage(PDPage(PDRectangle(300f, 400f))) }
+            d.pages.cosObject.setItem(COSName.CROP_BOX, PDRectangle(20f, 20f, 200f, 300f))
+            d.save(out)
+        }
+        Pdf.open("t.pdf", out.toByteArray()).use { doc ->
+            assertEquals(200f to 300f, size(doc, 0)); assertEquals(listOf(0, 1), doc.croppedPages())
+            assertEquals(1, doc.resetCrop(listOf(0)))
+            assertEquals(300f to 400f, size(doc, 0), "the edges are back"); assertEquals(200f to 300f, size(doc, 1), "page 2 was not chosen")
+            assertEquals(listOf(1), doc.croppedPages())
+        }
     }
 }

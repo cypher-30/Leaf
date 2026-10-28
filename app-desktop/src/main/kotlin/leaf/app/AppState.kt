@@ -1842,6 +1842,13 @@ class AppState(
         if (part != null) t.sizeForm.part = part
         return true
     }
+    /** Opens the panel with only [pages] (zero-based) chosen, from a page's right-click menu or the Organise screen. */
+    fun openSizeFor(pages: Collection<Int>) {
+        if (pages.isEmpty() || !openSize(0)) return
+        val t = active ?: return
+        t.sizeForm.rangeMode = 3
+        t.sizeForm.rangeText = pages.sorted().joinToString(", ") { "${it + 1}" }
+    }
     fun closeSize() { val t = active; if (t != null) { t.sizeOpen = false; t.sizeNote = null }; sizeAfterOpen = false }
 
     /** Reads which pages have hidden edges (after every edit). */

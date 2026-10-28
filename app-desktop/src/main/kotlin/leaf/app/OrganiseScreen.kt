@@ -108,6 +108,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                 LeafButton("Earlier", { state.nudgeSelection(-1) }, kind = ButtonKind.Secondary, icon = LeafIcons.ArrowBack, enabled = has && idle)
                 LeafButton("Later", { state.nudgeSelection(1) }, kind = ButtonKind.Secondary, icon = LeafIcons.ChevronRight, enabled = has && idle)
                 LeafButton("Copy", { state.duplicateSelection() }, kind = ButtonKind.Secondary, icon = LeafIcons.ContentCopy, enabled = has && idle)
+                LeafButton("Crop or resize...", { state.openSizeFor(sel) }, kind = ButtonKind.Secondary, icon = LeafIcons.Crop, enabled = has && idle)
                 LeafButton("Save as new PDF", onExtract, kind = ButtonKind.Secondary, icon = LeafIcons.Save, enabled = has && idle)
                 LeafButton("Delete", { state.deleteSelection() }, kind = ButtonKind.Danger, icon = LeafIcons.Delete, enabled = has && idle)
             }

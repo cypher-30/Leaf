@@ -79,13 +79,17 @@ internal object PdfCrop {
         var n = 0
         for (i in pagesOf(d, pages)) {
             val page = d.getPage(i)
-            if (isCropped(page)) { page.cosObject.removeItem(COSName.CROP_BOX); n++ }
+            if (!isCropped(page)) continue
+            page.cosObject.removeItem(COSName.CROP_BOX)
+            // a crop box handed down by the page tree comes back as soon as the page's own one is gone: give the page its own, as big as the paper
+            if (isCropped(page)) page.cropBox = page.mediaBox
+            n++
         }
         return n
     }
 
+    /** A page is cropped when its visible box is smaller than its paper, whether the box is its own or handed down from the page tree. */
     private fun isCropped(page: PDPage): Boolean {
-        if (page.cosObject.getDictionaryObject(COSName.CROP_BOX) == null) return false
         val c = page.cropBox; val m = page.mediaBox
         return abs(c.lowerLeftX - m.lowerLeftX) > 0.5f || abs(c.lowerLeftY - m.lowerLeftY) > 0.5f || abs(c.upperRightX - m.upperRightX) > 0.5f || abs(c.upperRightY - m.upperRightY) > 0.5f
     }
@@ -113,9 +117,10 @@ internal object PdfCrop {
         }
     }
 
-    private fun mapAnnotations(page: PDPage, s: Float, tx: Float, ty: Float) {
+    private fun mapAnnotations(page: PDPage, s: Float, tx: Float, ty: Float, done: MutableSet<Any>) {
         for (a in page.annotations) {
             val dict = a.cosObject
+            if (!done.add(dict)) continue // a note, field or link shared with another page (a copied page does this) is moved once
             (dict.getDictionaryObject(COSName.RECT) as? COSArray)?.let { mapRect(it, s, tx, ty) }
             for (key in listOf("QuadPoints", "Vertices", "L", "CL")) (dict.getDictionaryObject(COSName.getPDFName(key)) as? COSArray)?.let { mapPairs(it, s, tx, ty) }
             (dict.getDictionaryObject(COSName.getPDFName("InkList")) as? COSArray)?.let { list -> for (k in 0 until list.size()) (list.getObject(k) as? COSArray)?.let { mapPairs(it, s, tx, ty) } }
@@ -129,6 +134,7 @@ internal object PdfCrop {
     fun resize(d: PDDocument, spec: ResizeSpec, pages: List<Int>) {
         require(spec.widthPt >= 72f / 4 && spec.heightPt >= 72f / 4 && spec.widthPt <= 14400f && spec.heightPt <= 14400f) { "That paper size is not possible. Use between 9 mm and 5 metres." }
         val chosen = pagesOf(d, pages)
+        val moved: MutableSet<Any> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
         for (i in chosen) {
             val page = d.getPage(i); val cb = page.cropBox; val rot = turn(page)
             val shownW = if (rot == 90 || rot == 270) cb.height else cb.width; val shownH = if (rot == 90 || rot == 270) cb.width else cb.height
@@ -143,7 +149,7 @@ internal object PdfCrop {
             page.contentStreams.forEach { mine += it }
             mine += after
             page.setContents(mine)
-            mapAnnotations(page, s, tx, ty)
+            mapAnnotations(page, s, tx, ty, moved)
             val box = PDRectangle(0f, 0f, uw, uh)
             page.mediaBox = box; page.cropBox = box
             page.cosObject.removeItem(COSName.CROP_BOX); for (key in listOf(TRIM, BLEED, ART)) page.cosObject.removeItem(key)

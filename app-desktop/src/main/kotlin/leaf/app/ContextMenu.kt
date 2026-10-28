@@ -183,6 +183,7 @@ fun readerPageMenu(state: AppState, i: Int): List<MenuItem> {
         MenuEntry("Print this page...", leaf.ui.icons.LeafIcons.Print, "Ctrl+P", enabled = idle) { state.printOnePage(i) },
         MenuEntry("Find in this document...", leaf.ui.icons.LeafIcons.Search, "Ctrl+F") { state.openSearch() },
         MenuEntry("Organise pages", leaf.ui.icons.LeafIcons.GridView, enabled = idle) { state.openOrganiseWith(i) },
+        MenuEntry("Crop or resize this page...", leaf.ui.icons.LeafIcons.Crop, enabled = idle) { state.openSizeFor(one) },
         MenuEntry("Document details...", leaf.ui.icons.LeafIcons.InfoOutline) { state.openDetails() },
     )
 }
