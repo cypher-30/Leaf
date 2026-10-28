@@ -143,6 +143,20 @@ fun main(args: Array<String>) {
             load()
             if (mode == "done") { state.applyFlatten(); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150); load() }
         }
+        // LEAF_SHOT_MARKS=watermark|header|numbers|done: open Watermark, header and footer on that part with words filled in; done adds a watermark, a footer and page numbers through the real code path.
+        System.getenv("LEAF_SHOT_MARKS")?.let { mode ->
+            val t = state.active!!
+            state.openMarks(when (mode) { "header" -> 1; "numbers" -> 2; else -> 0 })
+            val f = t.marks
+            if (mode != "empty") { f.wmText = "CONFIDENTIAL"; f.hf[0] = "{file}"; f.hf[2] = "{date}"; f.hf[4] = "Page {page} of {pages}"; f.rangeMode = if (mode == "watermark") 3 else 0; f.rangeText = "1-3, 5" }
+            fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150) }
+            if (mode == "done") {
+                f.rangeMode = 0; f.wmColour = 1; state.addWatermark(); settle()
+                f.hf[2] = ""; state.addHeaderFooter(); settle()
+                t.refresh()
+            }
+            kotlinx.coroutines.runBlocking { state.loadMarks(t) }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

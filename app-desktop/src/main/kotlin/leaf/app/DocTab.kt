@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -178,6 +178,17 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var flattenForms by mutableStateOf(true)
     /** What the last press of the button did, or null. */
     var flattenResult by mutableStateOf<leaf.pdf.FlattenResult?>(null)
+
+    // ---- Watermark, header and footer, page numbers (F024), one set per tab ----
+    /** The "Watermark, header and footer" panel is shown beside the pages while true. */
+    var marksOpen: Boolean
+        get() = panel == ToolPanel.Marks
+        set(v) = panelFlag(ToolPanel.Marks, v)
+    val marks = MarksForm()
+    /** The marks Leaf added, read in the background after each change; null until the first read finishes. */
+    var marksFound by mutableStateOf<leaf.pdf.PageMarkSurvey?>(null)
+    /** A plain sentence about the last thing done ("Page numbers added to 11 pages..."), or null. */
+    var marksNote by mutableStateOf<String?>(null)
 
     // ---- Edit text (F019), one set per tab ----
     /** The "Edit text" panel is shown beside the pages while true. */

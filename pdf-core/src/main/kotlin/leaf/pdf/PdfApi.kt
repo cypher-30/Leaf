@@ -140,6 +140,42 @@ class SanitiseSurvey(val found: Map<SanitiseItem, Int>) {
 /** What [PdfDocument.sanitise] took out, and how many places it could not safely clean (so it left them as they were). */
 class SanitiseResult(val removed: Map<SanitiseItem, Int>, val notRemoved: Int)
 
+/** The kinds of mark Leaf puts on pages, and can take off again. */
+enum class PageMarkKind(val label: String) { Watermark("Watermark"), Header("Header"), Footer("Footer"), Numbers("Page numbers") }
+
+/** Where a page number goes. */
+enum class MarkPlace(val label: String, val top: Boolean) {
+    TopLeft("Top left", true), TopCentre("Top middle", true), TopRight("Top right", true),
+    BottomLeft("Bottom left", false), BottomCentre("Bottom middle", false), BottomRight("Bottom right", false),
+}
+
+/** How a page number reads. [pattern] uses {page} and {pages}. */
+enum class NumberStyle(val label: String, val pattern: String) {
+    Plain("3", "{page}"), Page("Page 3", "Page {page}"), PageOf("Page 3 of 10", "Page {page} of {pages}"), Slash("3 / 10", "{page} / {pages}"),
+}
+
+/** A watermark: big, light text across the page. [scale] is 0.5..1 of the largest size that fits; [opacity] 0.05..1; [colour] is 0xRRGGBB; [diagonal] false means straight across. [behind] puts it under the page's own content. */
+class WatermarkSpec(val text: String, val scale: Float = 0.8f, val opacity: Float = 0.25f, val colour: Int = 0x7A7A7A, val diagonal: Boolean = true, val behind: Boolean = false)
+
+/**
+ * Words at the top and bottom of each page, in three places each. Blank places are left out. {page}, {pages}, {date} and {file} are replaced
+ * on each page. [marginPt] is the distance from the page edge.
+ */
+class HeaderFooterSpec(
+    val headerLeft: String = "", val headerCentre: String = "", val headerRight: String = "",
+    val footerLeft: String = "", val footerCentre: String = "", val footerRight: String = "",
+    val sizePt: Float = 10f, val colour: Int = 0x5F5B52, val marginPt: Float = 28f,
+) { val isEmpty: Boolean get() = listOf(headerLeft, headerCentre, headerRight, footerLeft, footerCentre, footerRight).all { it.isBlank() } }
+
+/** Page numbers: the first chosen page gets [startAt], the next one more, and so on. */
+class NumberSpec(val place: MarkPlace = MarkPlace.BottomCentre, val style: NumberStyle = NumberStyle.PageOf, val startAt: Int = 1, val sizePt: Float = 10f, val colour: Int = 0x5F5B52, val marginPt: Float = 28f)
+
+/** How many marks Leaf added are on the pages, by kind (one per page it was put on). */
+class PageMarkSurvey(val counts: Map<PageMarkKind, Int>) {
+    fun count(kind: PageMarkKind) = counts[kind] ?: 0
+    val total: Int get() = counts.values.sum()
+}
+
 /** What "Make part of the page" would act on: [notes] that can be drawn into the page, [notesLeft] that cannot (no picture of their own, or they must stay upright), and [formFields] with their answers. */
 class FlattenSurvey(val notes: Int, val notesLeft: Int, val formFields: Int)
 
@@ -233,6 +269,16 @@ interface PdfDocument : AutoCloseable {
      * the file's second copy of these details (XMP) could not be brought in line, else null.
      */
     fun setProperties(title: String, author: String, subject: String, keywords: String): String?
+    /** Puts a watermark on [pages] (zero-based) in one undoable step. Refuses, in plain words, text Leaf has no font for. */
+    fun addWatermark(spec: WatermarkSpec, pages: List<Int>)
+    /** Puts the header and footer words on [pages] in one undoable step. Refuses text that is too wide for the page. */
+    fun addHeaderFooter(spec: HeaderFooterSpec, pages: List<Int>)
+    /** Numbers [pages] in one undoable step. */
+    fun addPageNumbers(spec: NumberSpec, pages: List<Int>)
+    /** The marks Leaf added to the open version. Reads the file; blocks, so call off the UI thread. */
+    fun pageMarks(): PageMarkSurvey
+    /** Takes off every mark of the given kinds that Leaf added, in one undoable step; returns how many it took off. Marks made by other programs are not touched. */
+    fun removePageMarks(kinds: Set<PageMarkKind>): Int
     /** What [flatten] would act on. Reads the file; blocks, so call off the UI thread. */
     fun flattenSurvey(): FlattenSurvey
     /**

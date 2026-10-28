@@ -102,6 +102,10 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("sanitise", "sanitize", "clean", "scrub", "metadata", "privacy", "javascript", "scripts", "attachments", "hidden", "layers", "remove metadata", "strip", "anonymise", "anonymize"), idle, busyNote) { if (!state.openSanitise()) onOpen() }
     out += PaletteCommand("flatten", "Make part of the page", "Turn notes and form answers into part of the page so nobody can move, change or delete them.", LeafIcons.Stamp, "Tools", null,
         listOf("flatten", "burn in", "lock", "lock form", "merge notes", "print to pdf", "fix", "permanent", "stamp"), idle, busyNote) { if (!state.openFlatten()) onOpen() }
+    out += PaletteCommand("marks", "Watermark, header and footer", "Put a watermark, words at the top or bottom, or page numbers on many pages at once. You can take them off again.", LeafIcons.Stamp, "Tools", null,
+        listOf("watermark", "header", "footer", "page numbers", "number pages", "bates", "draft", "confidential", "stamp", "date on every page", "paginate"), idle, busyNote) { if (!state.openMarks()) onOpen() }
+    out += PaletteCommand("pagenumbers", "Add page numbers", "Number the pages: choose where, how it reads and which pages.", LeafIcons.Stamp, "Tools", null,
+        listOf("number", "numbers", "pages", "page number", "paginate", "numbering"), idle, busyNote) { if (!state.openMarks(2)) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
     if (doc != null) {

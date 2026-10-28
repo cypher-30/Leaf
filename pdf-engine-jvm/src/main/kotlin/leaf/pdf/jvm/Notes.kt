@@ -408,6 +408,9 @@ internal object NoteText {
         return existingFont(d) ?: PDType0Font.load(d, bundled.inputStream(), false)
     }
 
+    /** The bundled font, embedded as a subset, for words stamped on pages (see [PdfMarks]). Throws the plain-words refusal for a character it lacks. */
+    fun stampFont(d: PDDocument, text: String): PDFont { check(text); return PDType0Font.load(d, bundled.inputStream(), true) }
+
     /** Number of lines [text] takes at [sizePt] in a box [widthPt] wide: words wrap at spaces, a new line starts at each Enter. */
     internal fun lineCount(font: PDFont, text: String, sizePt: Float, widthPt: Float): Int {
         val space = font.getStringWidth(" ") / 1000f * sizePt

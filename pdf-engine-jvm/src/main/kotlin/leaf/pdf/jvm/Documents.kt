@@ -260,6 +260,19 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return note
     }
 
+    override fun addWatermark(spec: leaf.pdf.WatermarkSpec, pages: List<Int>) = edit { d -> PdfMarks.watermark(d, spec, pages) }
+    override fun addHeaderFooter(spec: leaf.pdf.HeaderFooterSpec, pages: List<Int>) = edit { d -> PdfMarks.headerFooter(d, spec, pages, sourceName) }
+    override fun addPageNumbers(spec: leaf.pdf.NumberSpec, pages: List<Int>) = edit { d -> PdfMarks.numbers(d, spec, pages) }
+    override fun pageMarks(): leaf.pdf.PageMarkSurvey {
+        val snap = output
+        return Loader.loadPDF(snap.file).use { PdfMarks.survey(it) }
+    }
+    override fun removePageMarks(kinds: Set<leaf.pdf.PageMarkKind>): Int {
+        var n = 0
+        edit { d -> n = PdfMarks.remove(d, kinds) }
+        return n
+    }
+
     override fun flattenSurvey(): leaf.pdf.FlattenSurvey {
         val snap = output
         return Loader.loadPDF(snap.file).use { PdfFlatten.survey(it) }
