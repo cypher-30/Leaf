@@ -193,6 +193,26 @@
       "date": "2026-10-28",
       "by": "claude",
       "decision": "F020 second slice: text boxes made under Add notes can be moved, resized and restyled in place; moveNote accepts text boxes and redraws them at the new width, growing downwards when the words need room. A click still opens a box for typing and a drag moves it. Moving or editing objects that were already part of the page content is left to later work (Edit text F019 covers words)."
+    },
+    {
+      "date": "2026-10-28",
+      "by": "claude",
+      "decision": "F054 (PDF to text/Markdown/HTML) was built for the three formats the user named; RTF, tables and columns, pictures and real link annotations are left out and listed as gaps. Headings are worked out from font size and bold, never from tags. Page numbers and repeating headers are left out by default, found by position (top and bottom tenth of the page as shown) and repeat on three or more pages."
+    },
+    {
+      "date": "2026-10-29",
+      "by": "claude",
+      "decision": "F039 crop only sets the page's visible box (nothing deleted, so it can be undone even after saving); the panel says the hidden edges are still in the file and points to Redact. Resize wraps the page content in a clipped, scaled block and moves notes, fields and links with it. Trim to content takes the page's most common colour as the paper."
+    },
+    {
+      "date": "2026-10-29",
+      "by": "claude",
+      "decision": "F050 split by file size measures real candidate files instead of adding up page sizes, because pictures and fonts shared by pages are saved again in every file. Split and the measuring share PdfSplitPrune so measured equals written. The new files lose tags and bookmarks. This also changes F049: pieces no longer carry links, named places, first-view action, form fields or threads that point at pages they do not have."
+    },
+    {
+      "date": "2026-10-29",
+      "by": "claude",
+      "decision": "Open for the user: whether Leaf should honour the Protect screen's \"Allow copying text\" limit in text selection, copy and PDF to text. Today none of them does (PDFBox ignores it). Left as is until the user decides."
     }
   ]
 }
