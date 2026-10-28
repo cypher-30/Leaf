@@ -34,7 +34,7 @@ fun FlattenPanel(state: AppState, modifier: Modifier = Modifier) {
     ToolPanelFrame(LeafIcons.Stamp, "Make part of the page", "Close the make part of the page panel", { state.closeFlatten() }, modifier, onHide = { state.hidePanel() }) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
             Txt("Notes and form answers sit on top of the page, so they can be moved, changed or deleted. This draws them into the page itself.", Leaf.type.caption, c.textMuted)
-            Txt("They look exactly the same, but nobody can move, change or delete them any more, and form answers can no longer be typed into.", Leaf.type.body)
+            Txt("On the page they look the same, but nobody can move, change or delete them any more, and form answers can no longer be typed into.", Leaf.type.body)
             tab.flattenResult?.let { r ->
                 LeafBanner("Done", flattenedSentence(r) + " Undo with Ctrl+Z, or use Save to keep this in the file.", BannerKind.Info, Modifier.fillMaxWidth())
                 if (r.notesLeft > 0) LeafBanner(
@@ -49,7 +49,7 @@ fun FlattenPanel(state: AppState, modifier: Modifier = Modifier) {
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
                         LeafCheckbox(tab.flattenNotes && found.notes > 0, { tab.flattenNotes = it }, if (found.notes > 0) "Notes (${found.notes})" else "Notes: none that can be drawn in", enabled = found.notes > 0 && !busy)
-                        Txt("Highlights, drawings, shapes, text boxes and pictures you added.", Leaf.type.caption, c.textMuted, Modifier.padding(start = 28.dp))
+                        Txt("Highlights, drawings, shapes, text boxes and pictures you added. A comment keeps only its small icon: the words inside it are removed.", Leaf.type.caption, c.textMuted, Modifier.padding(start = 28.dp))
                         if (found.notesLeft > 0) Txt("${plural(found.notesLeft, "note", "notes")} cannot be drawn in and will stay as ${if (found.notesLeft == 1) "a note" else "notes"}.", Leaf.type.caption, c.warning, Modifier.padding(start = 28.dp))
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {

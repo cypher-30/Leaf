@@ -133,9 +133,12 @@ private fun AddPassword(state: AppState) {
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
         val why = state.addProtectProblem() ?: if (busy) "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}." else null
         Txt(why ?: "A protected copy will be saved as \"${state.protectTarget()?.name}\" next to the original. The original is not changed.", Leaf.type.body, if (why == null) c.text else c.textMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically) {
-            LeafButton("Make a protected copy", { state.addPassword() }, kind = ButtonKind.Primary, icon = LeafIcons.Lock, enabled = why == null)
-            if (state.active != null) LeafButton("Remove hidden details first...", { state.openSanitise() }, kind = ButtonKind.Quiet, icon = LeafIcons.Redact, enabled = !busy)
+        Row { LeafButton("Make a protected copy", { state.addPassword() }, kind = ButtonKind.Primary, icon = LeafIcons.Lock, enabled = why == null) }
+        // Protect works on the saved file, so the link is only offered for the file that is open, with the reason to save first.
+        val openFile = runCatching { state.active?.file?.canonicalPath }.getOrNull()
+        if (openFile != null && openFile == runCatching { state.protectSource?.file?.canonicalPath }.getOrNull()) {
+            LeafButton("Remove hidden details...", { state.openSanitise() }, kind = ButtonKind.Quiet, icon = LeafIcons.Redact, enabled = !busy)
+            Txt("Protect works on the saved file. If you remove hidden details, press Save, then come back to Protect.", Leaf.type.caption, c.textMuted)
         }
     }
 }

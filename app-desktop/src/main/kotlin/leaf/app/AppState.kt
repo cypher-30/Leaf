@@ -1694,8 +1694,9 @@ class AppState(
     var flattenAfterOpen = false
 
     /** Opens the Make part of the page panel for the shown file; with no file open, [flattenAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
-    fun openFlatten(): Boolean {
+    fun openFlatten(notes: Boolean = true, forms: Boolean = true): Boolean {
         val t = active ?: run { flattenAfterOpen = true; return false }
+        t.flattenNotes = notes; t.flattenForms = forms // from the Notes panel only notes are ticked, from the form panel only the answers
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
         if (!makeRoomFor(t, ToolPanel.Flatten)) return true
         t.flattenOpen = true; t.flattenResult = null
