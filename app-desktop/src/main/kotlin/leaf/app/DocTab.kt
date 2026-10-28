@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -152,6 +152,19 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var detailsTyped by mutableStateOf(false)
     /** A plain sentence about the last change ("Details changed. Undo with Ctrl+Z."), or null. */
     var detailsNote by mutableStateOf<String?>(null)
+
+    // ---- Remove hidden details (F066), one set per tab ----
+    /** The "Remove hidden details" panel is shown beside the pages while true. */
+    var sanitiseOpen: Boolean
+        get() = panel == ToolPanel.Sanitise
+        set(v) = panelFlag(ToolPanel.Sanitise, v)
+    /** What the file holds, read in the background after each change; null until the first read finishes. */
+    var sanitiseFound by mutableStateOf<leaf.pdf.SanitiseSurvey?>(null)
+    var sanitiseError by mutableStateOf<String?>(null)
+    /** The kinds ticked in the panel. */
+    var sanitiseChosen by mutableStateOf<Set<leaf.pdf.SanitiseItem>>(leaf.pdf.SanitiseItem.entries.filter { it.onByDefault }.toSet())
+    /** What the last "Remove" did, or null. */
+    var sanitiseResult by mutableStateOf<leaf.pdf.SanitiseResult?>(null)
 
     // ---- Edit text (F019), one set per tab ----
     /** The "Edit text" panel is shown beside the pages while true. */

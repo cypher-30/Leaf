@@ -226,6 +226,7 @@ class AppState(
             if (pictureAfterOpen) { tab.addPictureOpen = true; pictureAfterOpen = false }
             if (redactAfterOpen) { tab.redactOpen = true; redactAfterOpen = false }
             if (detailsAfterOpen) { tab.detailsOpen = true; detailsAfterOpen = false }
+            if (sanitiseAfterOpen) { tab.sanitiseOpen = true; sanitiseAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -1217,6 +1218,7 @@ class AppState(
             ToolPanel.EditText -> closeEditText()
             ToolPanel.Picture -> closeAddPicture()
             ToolPanel.Details -> closeDetails()
+            ToolPanel.Sanitise -> closeSanitise()
             null -> {}
         }
     }
@@ -1237,6 +1239,7 @@ class AppState(
             ToolPanel.EditText -> if (t.pickedRun != null) pickRun(null) else closeEditText()
             ToolPanel.Picture -> if (t.pictureChosen != null) t.pictureChosen = null else if (t.cropKeep != null) cancelCrop() else if (t.pictureSelected != null) selectPicture(null) else closeAddPicture()
             ToolPanel.Details -> closeDetails()
+            ToolPanel.Sanitise -> closeSanitise()
             null -> return false
         }
         return true
@@ -1643,6 +1646,43 @@ class AppState(
             it.detailsTyped = false
             it.detailsNote = note ?: "Details changed. Undo with Ctrl+Z, or use Save to keep them in the file."
         }
+    }
+
+    // ---- Remove hidden details (F066) ----
+    val sanitiseOpen: Boolean get() = active?.sanitiseOpen ?: false
+    /** Set when the command is used with no file open: the panel opens as soon as the chosen file is open. */
+    var sanitiseAfterOpen = false
+
+    /** Opens the Remove hidden details panel for the shown file; with no file open, [sanitiseAfterOpen] is set and the caller asks for a file. Returns false when a file must be chosen first. */
+    fun openSanitise(): Boolean {
+        val t = active ?: run { sanitiseAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Sanitise)) return true
+        t.sanitiseOpen = true; t.sanitiseResult = null
+        return true
+    }
+    fun closeSanitise() { val t = active; if (t != null) { t.sanitiseOpen = false; t.sanitiseResult = null }; sanitiseAfterOpen = false }
+
+    /** Looks for hidden details in [tab] again (after every edit). */
+    suspend fun loadSanitise(tab: DocTab) {
+        try {
+            tab.sanitiseFound = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.sanitiseSurvey() }
+            tab.sanitiseError = null
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            tab.sanitiseError = "Leaf could not look through this PDF for hidden details."
+        }
+    }
+
+    fun toggleSanitise(item: leaf.pdf.SanitiseItem, on: Boolean) { val t = active ?: return; t.sanitiseChosen = if (on) t.sanitiseChosen + item else t.sanitiseChosen - item }
+
+    /** The kinds that are ticked and also present in the file: what a press of the button would remove. */
+    fun sanitiseWillRemove(t: DocTab): Set<leaf.pdf.SanitiseItem> { val f = t.sanitiseFound ?: return emptySet(); return t.sanitiseChosen.filter { f.count(it) > 0 }.toSet() }
+
+    fun applySanitise() {
+        val t = active ?: return
+        val items = sanitiseWillRemove(t)
+        if (items.isEmpty()) return
+        guarded("remove the hidden details", "Removing hidden details", tab = t) { it.sanitiseResult = it.doc.sanitise(items) }
     }
 
     // ---- Redact (F065) ----

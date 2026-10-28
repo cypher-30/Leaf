@@ -81,6 +81,8 @@ fun RedactPanel(state: AppState, modifier: Modifier = Modifier) {
                 else "Pages with a box become plain pictures: no text can be searched or copied from them at all.", Leaf.type.caption, c.textMuted)
             LeafToggle(tab.redactClear, { tab.redactClear = it }, "Remove the file's title, author and other details", enabled = !working)
             Txt("Pages with a box also lose their links, notes and form fields. Pages without a box are not touched. Bookmarks, attachments and the words in them are not changed.", Leaf.type.caption, c.textMuted)
+            LeafButton("Remove other hidden details too...", { state.openSanitise() }, kind = ButtonKind.Quiet, icon = LeafIcons.Redact, enabled = !working && !busy)
+            Txt("Attached files, scripts and hidden layers can hold private details that a black box does not touch.", Leaf.type.caption, c.textMuted)
 
             tab.redactProgress?.let { (done, total) ->
                 Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {

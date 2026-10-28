@@ -133,7 +133,10 @@ private fun AddPassword(state: AppState) {
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
         val why = state.addProtectProblem() ?: if (busy) "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}." else null
         Txt(why ?: "A protected copy will be saved as \"${state.protectTarget()?.name}\" next to the original. The original is not changed.", Leaf.type.body, if (why == null) c.text else c.textMuted)
-        Row { LeafButton("Make a protected copy", { state.addPassword() }, kind = ButtonKind.Primary, icon = LeafIcons.Lock, enabled = why == null) }
+        Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp), verticalAlignment = Alignment.CenterVertically) {
+            LeafButton("Make a protected copy", { state.addPassword() }, kind = ButtonKind.Primary, icon = LeafIcons.Lock, enabled = why == null)
+            if (state.active != null) LeafButton("Remove hidden details first...", { state.openSanitise() }, kind = ButtonKind.Quiet, icon = LeafIcons.Redact, enabled = !busy)
+        }
     }
 }
 

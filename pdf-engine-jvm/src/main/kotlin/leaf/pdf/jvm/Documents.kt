@@ -260,6 +260,17 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return note
     }
 
+    override fun sanitiseSurvey(): leaf.pdf.SanitiseSurvey {
+        val snap = output
+        return Loader.loadPDF(snap.file).use { leaf.pdf.SanitiseSurvey(PdfSanitise.Run(it, emptySet(), apply = false).go().found) }
+    }
+
+    override fun sanitise(items: Set<leaf.pdf.SanitiseItem>): leaf.pdf.SanitiseResult {
+        var result: leaf.pdf.SanitiseResult? = null
+        edit { d -> result = PdfSanitise.Run(d, items, apply = true).go().let { leaf.pdf.SanitiseResult(it.removed, it.notRemoved) } }
+        return result!!
+    }
+
     override fun updateNoteText(id: String, text: String) = edit { d -> NoteWriter.setText(d, id, text) }
 
     override fun formValueProblem(name: String, values: List<String>): String? =

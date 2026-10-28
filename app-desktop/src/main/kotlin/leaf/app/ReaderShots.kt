@@ -120,6 +120,14 @@ fun main(args: Array<String>) {
             if (mode == "typed" || mode == "done") { t.detailTitle = "Garden club annual report"; t.detailAuthor = "Amina Wanjiru"; t.detailsTyped = true }
             if (mode == "done") { state.applyDetails(); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150); load() }
         }
+        // LEAF_SHOT_SANITISE=found|done: open Remove hidden details (use testdata/leaf-test-4-hidden.pdf); done removes everything but form scripts and notes through the real code path.
+        System.getenv("LEAF_SHOT_SANITISE")?.let { mode ->
+            val t = state.active!!
+            state.openSanitise()
+            fun load() = kotlinx.coroutines.runBlocking { state.loadSanitise(t) }
+            load()
+            if (mode == "done") { state.applySanitise(); Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150); load() }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

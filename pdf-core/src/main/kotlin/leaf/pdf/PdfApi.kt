@@ -119,6 +119,27 @@ class DocProperties(
     val fileBytes: Long, val hasForm: Boolean, val hasNotes: Boolean, val hasBookmarks: Boolean,
 )
 
+/** What "Remove hidden details" can take out of a PDF. [onByDefault] is false for things people often want to keep. */
+enum class SanitiseItem(val label: String, val help: String, val warning: String?, val onByDefault: Boolean) {
+    Details("Title, author and other details", "The name of the author, the program that made the file and similar facts. Other people can read them in the file's properties.", null, true),
+    Scripts("Scripts that run by themselves", "JavaScript: small programs inside the PDF that can run when it opens or when something on a page is clicked.", null, true),
+    FieldScripts("Scripts in form fields", "Small programs that check or add up what is typed into a form.", "Form totals and number formatting will stop working.", false),
+    Attachments("Attached files", "Other files tucked inside the PDF. They stay out of sight until someone looks for them.", null, true),
+    Launch("Links that open files or send data", "Links that start another file or program, or send form answers somewhere. Ordinary web links are kept.", null, true),
+    HiddenLayers("Hidden layers", "Parts of the page that are switched off, so nobody sees them, but are still in the file.", null, true),
+    Leftovers("Page pictures and program data", "Small preview pictures of the pages, and notes the program that made the file left for itself.", null, true),
+    Notes("Notes and comments", "Highlights, comments, drawings and pictures that were added on top of the pages. People can see these, so they are not ticked for you.", null, false),
+}
+
+/** How many of each [SanitiseItem] a file holds. */
+class SanitiseSurvey(val found: Map<SanitiseItem, Int>) {
+    fun count(item: SanitiseItem): Int = found[item] ?: 0
+    val total: Int get() = found.values.sum()
+}
+
+/** What [PdfDocument.sanitise] took out, and how many places it could not safely clean (so it left them as they were). */
+class SanitiseResult(val removed: Map<SanitiseItem, Int>, val notRemoved: Int)
+
 /** A page size in plain words, such as "A4 (210 x 297 mm)", for a page [widthPt] x [heightPt] points (either way up). */
 fun pageSizeLabel(widthPt: Float, heightPt: Float): String {
     val mm = { pt: Float -> pt * 25.4f / 72f }
@@ -206,6 +227,13 @@ interface PdfDocument : AutoCloseable {
      * the file's second copy of these details (XMP) could not be brought in line, else null.
      */
     fun setProperties(title: String, author: String, subject: String, keywords: String): String?
+    /** What hidden details the open version holds. Reads the file; blocks, so call off the UI thread. */
+    fun sanitiseSurvey(): SanitiseSurvey
+    /**
+     * Takes the chosen kinds of hidden detail out in one undoable step. Never makes a page look different: a hidden layer is only removed
+     * when every place that uses it could be cleaned, otherwise it stays (still hidden) and is counted in [SanitiseResult.notRemoved].
+     */
+    fun sanitise(items: Set<SanitiseItem>): SanitiseResult
     /** Changes the comment or text of note [id] in one undoable step. */
     fun updateNoteText(id: String, text: String)
     /** A plain-words reason why [values] cannot be put in field [name], or null when they can. */

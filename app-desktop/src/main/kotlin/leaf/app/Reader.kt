@@ -412,6 +412,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.EditText -> EditTextPanel(state)
                     ToolPanel.Picture -> AddPicturePanel(state)
                     ToolPanel.Details -> DetailsPanel(state)
+                    ToolPanel.Sanitise -> SanitisePanel(state)
                     null -> {}
                 }
             }

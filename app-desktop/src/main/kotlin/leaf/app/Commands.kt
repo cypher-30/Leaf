@@ -98,6 +98,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Add picture"].orEmpty() + listOf("add image", "insert picture", "insert image"), idle, busyNote) { if (!state.openAddPicture()) onOpen() }
     out += PaletteCommand("details", "Document details", "See and change the title, author, subject and keywords, and see the page size, file size and PDF version.", LeafIcons.InfoOutline, "Tools", null,
         listOf("properties", "metadata", "info", "information", "author", "title", "keywords", "subject", "page size", "file size", "version"), idle, busyNote) { if (!state.openDetails()) onOpen() }
+    out += PaletteCommand("sanitise", "Remove hidden details", "Find and remove what a PDF keeps out of sight: author details, scripts, attached files, hidden layers.", LeafIcons.Redact, "Tools", null,
+        listOf("sanitise", "sanitize", "clean", "scrub", "metadata", "privacy", "javascript", "scripts", "attachments", "hidden", "layers", "remove metadata", "strip", "anonymise", "anonymize"), idle, busyNote) { if (!state.openSanitise()) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,
         listOf("signature", "sign", "initial", "autograph", "my name"), idle, busyNote) { if (!state.openSign()) onOpen() }
     if (doc != null) {
