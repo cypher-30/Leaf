@@ -142,6 +142,12 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Merge"].orEmpty() + listOf("merge", "concatenate", "combine files"), idle, busyNote) { state.openMerge() }
     out += PaletteCommand("split", "Split a PDF", "Break one PDF into several smaller files. The original is not changed.", LeafIcons.CallSplit, "Tools", null,
         TOOL_SYNONYMS["Split"].orEmpty() + listOf("split", "separate", "extract pages", "odd even", "split by bookmark", "split chapters", "chapters", "split by size", "email size", "too big to email", "MB", "smaller files"), idle, busyNote) { state.openSplit() }
+    out += PaletteCommand("newblank-a4", "New blank PDF (A4)", "Make a new PDF with one empty A4 page, saved in your Documents folder. Add more pages later in Organise pages.", LeafIcons.Add, "Tools", null,
+        listOf("new pdf", "blank pdf", "empty pdf", "create pdf", "blank page", "new document", "a4"), idle, busyNote) { state.newBlankPdf(leaf.pdf.BlankPaper.A4) }
+    out += PaletteCommand("newblank-letter", "New blank PDF (US Letter)", "Make a new PDF with one empty US Letter page, saved in your Documents folder. Add more pages later in Organise pages.", LeafIcons.Add, "Tools", null,
+        listOf("new pdf", "blank pdf", "empty pdf", "create pdf", "blank page", "new document", "letter", "us letter"), idle, busyNote) { state.newBlankPdf(leaf.pdf.BlankPaper.Letter) }
+    out += PaletteCommand("clipboard-pdf", "PDF from the picture on the clipboard", "Turn a screenshot or copied picture into a one-page PDF, saved in your Documents folder.", LeafIcons.PictureAsPdf, "Tools", null,
+        listOf("clipboard", "paste", "screenshot", "screen shot", "picture to pdf", "image to pdf", "paste picture"), idle, busyNote) { state.pdfFromClipboard() }
     for (t in HOME_TASKS.filter { !it.live }) {
         out += PaletteCommand("tool-${t.title}", t.title, t.description, t.icon, "Not in Leaf yet", null, TOOL_SYNONYMS[t.title].orEmpty(), false, "Not in Leaf yet.")
     }

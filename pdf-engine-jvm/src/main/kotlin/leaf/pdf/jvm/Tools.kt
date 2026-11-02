@@ -63,6 +63,19 @@ object PdfBoxTools : PdfTools {
         return PdfCompressor.compress(source, preset, target, onProgress)
     }
 
+    override fun blankPdf(paper: leaf.pdf.BlankPaper, pages: Int, target: File) {
+        require(pages in 1..1000) { "A new PDF needs between 1 and 1000 pages." }
+        require(!target.exists()) { "${target.name} already exists, so Leaf did not replace it." }
+        val tmp = File(target.path + ".leaf-tmp")
+        try {
+            PDDocument().use { d ->
+                repeat(pages) { d.addPage(org.apache.pdfbox.pdmodel.PDPage(org.apache.pdfbox.pdmodel.common.PDRectangle(paper.widthPt, paper.heightPt))) }
+                d.save(tmp)
+            }
+            Files.move(tmp.toPath(), target.toPath())
+        } finally { if (tmp.exists()) tmp.delete() }
+    }
+
     override fun merge(inputs: List<MergeInput>, options: MergeOptions, target: File, onProgress: (Int, Int) -> Unit): Int {
         require(inputs.isNotEmpty()) { "Nothing to merge." }
         require(options.mix == null || inputs.size == 2) { "Mixing pages needs exactly two files: the fronts in one and the backs in the other." }

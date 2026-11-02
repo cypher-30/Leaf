@@ -1124,6 +1124,51 @@ class AppState(
         }
     }
 
+    // ---- New PDFs from nothing or from the clipboard (F057) ----
+    /** Where new PDFs go: the Documents folder when there is one (else the home folder), under a name that is not taken. */
+    internal fun newFileTarget(baseName: String, folder: File? = null): File {
+        val home = File(System.getProperty("user.home"))
+        val dir = folder ?: File(home, "Documents").takeIf { it.isDirectory } ?: home
+        var f = File(dir, "$baseName.pdf"); var n = 2
+        while (f.exists()) f = File(dir, "$baseName $n.pdf").also { n++ }
+        return f
+    }
+
+    /** Makes a new PDF with one empty page of [paper], saves it in Documents and opens it. Pages can be added in Organise. */
+    fun newBlankPdf(paper: leaf.pdf.BlankPaper = leaf.pdf.BlankPaper.A4, wait: Boolean = false, folder: File? = null) {
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        val target = newFileTarget("New blank ${paper.label} PDF", folder)
+        background("Making a new PDF", wait, onError = { message = Message("Could not make a new PDF", it.message ?: "Unknown problem", true) }) {
+            tools.blankPdf(paper, 1, target)
+            message = Message("New blank PDF made", "It has one empty ${paper.label} page and is saved as ${target.name} in ${target.parentFile.name}. Use Organise pages to add more pages.", false)
+            runWhenIdle { open(target) }
+        }
+    }
+
+    /** True when the clipboard holds a picture (a screenshot or a copied image). */
+    fun clipboardHasPicture(): Boolean = runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.imageFlavor) }.getOrDefault(false)
+
+    /** Makes a one-page A4 PDF from the picture on the clipboard, saves it in Documents and opens it. [picture] is for checks, which have no real clipboard. */
+    fun pdfFromClipboard(wait: Boolean = false, folder: File? = null, picture: java.awt.Image? = null) {
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        val image = picture ?: runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.imageFlavor) as? java.awt.Image }.getOrNull()
+        if (image == null) { message = Message("There is no picture on the clipboard", "Copy a picture or take a screenshot first (for example Win + Shift + S), then try again.", false); return }
+        val target = newFileTarget("Clipboard picture", folder)
+        background("Making a PDF from the clipboard picture", wait, onError = { message = Message("Could not make the PDF", it.message ?: "Unknown problem", true) }) {
+            val w = image.getWidth(null); val h = image.getHeight(null)
+            require(w > 0 && h > 0) { "The picture on the clipboard is empty." }
+            val tmp = File.createTempFile("leaf-clipboard-", ".png")
+            try {
+                val bmp = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                bmp.createGraphics().also { it.color = java.awt.Color.WHITE; it.fillRect(0, 0, w, h); it.drawImage(image, 0, 0, null); it.dispose() }
+                javax.imageio.ImageIO.write(bmp, "png", tmp)
+                tools.picturesToPdf(listOf(tmp), leaf.pdf.PageFit.A4, target)
+            } finally { tmp.delete() }
+            message = Message("PDF made from the clipboard", "It is saved as ${target.name} in ${target.parentFile.name}.", false)
+            runWhenIdle { open(target) }
+        }
+    }
+
     /** Shows the working card without running a conversion (used by the screenshot check only). */
     internal fun previewConvertProgress(done: Int, total: Int) { convertProgress = done to total }
     internal fun previewPicturesDone(r: leaf.pdf.PicturesResult) { picturesDone = PicturesDone(r) }

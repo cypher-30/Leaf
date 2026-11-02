@@ -437,10 +437,18 @@ fun mixOrder(a: Int, b: Int, mix: MixOptions): List<Int> {
     return out
 }
 
+/** Paper sizes for a new blank PDF, in points (1/72 inch), portrait. */
+enum class BlankPaper(val label: String, val widthPt: Float, val heightPt: Float) {
+    A4("A4", 595f, 842f),
+    Letter("US Letter", 612f, 792f),
+}
+
 /** Operations that make a new file from other files. They never change the files they read. */
 interface PdfTools {
     /** Page count of [file], or throws if it is not a readable PDF. */
     fun pageCount(file: java.io.File): Int
+    /** Writes a new PDF of [pages] empty pages of [paper] to [target] (which must not exist). Writes a temporary file first, so a failure leaves nothing half-written. */
+    fun blankPdf(paper: BlankPaper, pages: Int, target: java.io.File)
     /**
      * Joins [inputs] in order into [target] (which must not be one of the inputs). Writes to a temporary file first and renames it,
      * so a failure never leaves a half-written [target]. Returns the number of pages written. [onProgress] gets (files done, files total).
