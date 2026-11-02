@@ -152,9 +152,32 @@ fun MergeScreen(state: AppState, onAddFiles: () -> Unit, onMerge: () -> Unit, mo
                         Txt("Options", Leaf.type.title)
                         LeafSurfaceCard(Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
+                                val mixing = state.mergeMix && items.size == 2
                                 Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
-                                    LeafCheckbox(state.mergeBookmarks, { state.mergeBookmarks = it }, "Add a bookmark for each file")
-                                    Txt("Each file gets a clickable entry in the bookmarks list that jumps to its first page.", Leaf.type.caption, c.textMuted, Modifier.padding(start = 30.dp))
+                                    LeafCheckbox(state.mergeBookmarks && !mixing, { state.mergeBookmarks = it }, "Add a bookmark for each file", enabled = !mixing)
+                                    Txt(
+                                        if (mixing) "Not available while mixing, because the pages of both files are woven together."
+                                        else "Each file gets a clickable entry in the bookmarks list that jumps to its first page.",
+                                        Leaf.type.caption, c.textMuted, Modifier.padding(start = 30.dp),
+                                    )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
+                                    LeafCheckbox(mixing, { state.mergeMix = it }, "Mix the pages of the two files instead of joining them", enabled = items.size == 2)
+                                    Txt(
+                                        if (items.size == 2) "For a stack scanned one side at a time: put the fronts in the top file and the backs in the bottom file. The result goes page 1 of the top file, then a page of the bottom file, and so on."
+                                        else "Add exactly two files to use this.",
+                                        Leaf.type.caption, c.textMuted, Modifier.padding(start = 30.dp),
+                                    )
+                                    if (mixing) {
+                                        Column(Modifier.padding(start = 30.dp, top = LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                                            LeafCheckbox(state.mergeMixReverse, { state.mergeMixReverse = it }, "The bottom file runs backwards")
+                                            Txt("Turn this on when the backs were scanned last page first, which is what happens when you flip the whole stack over.", Leaf.type.caption, c.textMuted, Modifier.padding(start = 30.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                                                Txt("Pages from each file in turn", Leaf.type.body)
+                                                LeafTextInput(state.mergeMixEach, { state.mergeMixEach = it.filter(Char::isDigit).take(3) }, Modifier.width(72.dp), placeholder = "1", error = null)
+                                            }
+                                        }
+                                    }
                                 }
                                 Txt("Form fields that can be filled in are kept. A contents page, one page size for all pages and a footer with the file name are not in Leaf yet.", Leaf.type.caption, c.textMuted)
                             }

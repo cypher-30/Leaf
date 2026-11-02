@@ -16,9 +16,10 @@ fun main(args: Array<String>) {
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) for ((name, wh) in listOf("small" to (640 to 460), "start" to (1280 to 860))) {
         val dir = Files.createTempDirectory("leaf-merge-shot").toFile()
         val recent = RecentFiles(dir).also { it.record(report, 11) }
-        for (stateName in listOf("empty", "filled", "error")) {
+        for (stateName in listOf("empty", "filled", "error", "mix")) {
             val state = AppState(recent, SettingsStore(dir)).also { it.themeChoice = choice; it.openMerge() }
-            if (stateName != "empty") state.addMergeFiles(listOf(report, File(data, "leaf-test-2-form.pdf"), File(data, "leaf-test-3-scan.pdf")), wait = true)
+            if (stateName == "mix") { state.addMergeFiles(listOf(report, File(data, "leaf-test-3-scan.pdf")), wait = true); state.mergeMix = true }
+            else if (stateName != "empty") state.addMergeFiles(listOf(report, File(data, "leaf-test-2-form.pdf"), File(data, "leaf-test-3-scan.pdf")), wait = true)
             if (stateName == "error") state.mergeItems[1].range = "4-2"
             val scene = ImageComposeScene(wh.first, wh.second, Density(1f)) { LeafTheme(choice, state.reduceMotion) { MergeScreen(state, {}, {}) } }
             repeat(6) { scene.render(it * 50_000_000L); Thread.sleep(40) }

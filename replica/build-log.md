@@ -538,3 +538,6 @@ Found by a review of the live-preview controller before hand-off; each has a reg
 - **Never checked by me:** real clicking, typing, right-click entries, the Organise button, red crop shading on real pages, the 150% scale view for the new screens, timings on large files for trim, resize, size measuring and text export, a screen reader. The user has not yet tried these seven features.
 - **Open question for the user:** honour the "no copying" limit in text copy and export, or keep ignoring it (see HANDOFF.md).
 - **Next:** F046 mix pages, then F027, F023, F015, F083, F057; the test stage (`replica-test`, `bugs.csv`, performance with the real exe) is still not started.
+
+## Mix pages from two files, 2026-11-02
+- **F046 partial.** Merge has a "Mix the pages of the two files instead of joining them" option (exactly two files): fronts in the top file, backs in the bottom file, "bottom file runs backwards" for backs scanned last page first, and a number of pages to take from each in turn. `mixOrder` in pdf-core, reorder in `PdfBoxTools.merge`; per-file bookmarks are off while mixing. `MergeMixTest` (5 tests) and offscreen renders `merge-mix-*` (light and dark). Not built: mixing more than two files, a preview of the order, Batch action. Real clicks not checked by me.

@@ -2,6 +2,7 @@ package leaf.pdf.jvm
 
 import leaf.pdf.MergeInput
 import leaf.pdf.MergeOptions
+import leaf.pdf.mixOrder
 import leaf.pdf.PdfTools
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.io.RandomAccessReadBufferedFile
@@ -64,6 +65,8 @@ object PdfBoxTools : PdfTools {
 
     override fun merge(inputs: List<MergeInput>, options: MergeOptions, target: File, onProgress: (Int, Int) -> Unit): Int {
         require(inputs.isNotEmpty()) { "Nothing to merge." }
+        require(options.mix == null || inputs.size == 2) { "Mixing pages needs exactly two files: the fronts in one and the backs in the other." }
+        val bookmarks = options.bookmarkPerFile && options.mix == null
         val targetPath = target.canonicalFile
         require(inputs.none { it.file.canonicalFile == targetPath }) { "The new file cannot replace one of the files being merged. Choose a different name." }
         val tmp = File(target.path + ".leaf-tmp")
@@ -83,7 +86,7 @@ object PdfBoxTools : PdfTools {
                 for (p in src.numberOfPages - 1 downTo 0) if (p !in keep) src.removePage(p)
                 val firstIndex = dest.numberOfPages
                 merger.appendDocument(dest, src)
-                if (options.bookmarkPerFile) {
+                if (bookmarks) {
                     val item = PDOutlineItem()
                     item.title = input.file.name.removeSuffix(".pdf").removeSuffix(".PDF")
                     item.destination = PDPageFitDestination().also { it.page = dest.getPage(firstIndex) }
@@ -93,7 +96,13 @@ object PdfBoxTools : PdfTools {
                 onProgress(i + 1, inputs.size)
             }
             // Bookmarks copied from the sources can point at pages that were left out, so the result gets only Leaf's own (or none).
-            if (options.bookmarkPerFile) { outline.openNode(); dest.documentCatalog.documentOutline = outline } else dest.documentCatalog.documentOutline = null
+            options.mix?.let { mix ->
+                val all = (0 until dest.numberOfPages).map { dest.getPage(it) }
+                val firstCount = inputs[0].pages.toSet().size
+                for (p in all.size - 1 downTo 0) dest.removePage(p)
+                mixOrder(firstCount, all.size - firstCount, mix).forEach { dest.addPage(all[it]) }
+            }
+            if (bookmarks) { outline.openNode(); dest.documentCatalog.documentOutline = outline } else dest.documentCatalog.documentOutline = null
             dest.save(tmp)
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             return written

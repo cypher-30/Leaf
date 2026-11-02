@@ -283,6 +283,10 @@ class AppState(
     var mergeOpen by mutableStateOf(false)
     val mergeItems = androidx.compose.runtime.mutableStateListOf<MergeItem>()
     var mergeBookmarks by mutableStateOf(true)
+    /** Mix instead of join (only with exactly two files): fronts in the first file, backs in the second. */
+    var mergeMix by mutableStateOf(false)
+    var mergeMixReverse by mutableStateOf(true)
+    var mergeMixEach by mutableStateOf("1")
     private var nextMergeId = 1
 
     fun openMerge() { mergeOpen = true; settingsOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false }
@@ -333,7 +337,8 @@ class AppState(
     fun merge(target: File, wait: Boolean = false) {
         if (mergeItems.isEmpty() || mergePageTotal == null) return
         val inputs = mergeItems.map { MergeInput(it.file, (it.result as leaf.pdf.RangeResult.Pages).pages) }
-        val options = MergeOptions(bookmarkPerFile = mergeBookmarks)
+        val mix = if (mergeMix && inputs.size == 2) leaf.pdf.MixOptions(mergeMixEach.trim().toIntOrNull()?.coerceIn(1, 100) ?: 1, mergeMixReverse) else null
+        val options = MergeOptions(bookmarkPerFile = mergeBookmarks, mix = mix)
         background("Merging ${inputs.size} files", wait, onError = { message = Message("Could not merge", it.message ?: "Unknown problem", true) }) {
             tools.merge(inputs, options, target)
             mergeItems.clear(); mergeOpen = false; message = null

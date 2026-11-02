@@ -410,7 +410,30 @@ class MergeInput(val file: java.io.File, val pages: List<Int>)
 class MergeOptions(
     /** Adds one bookmark per file (named after the file) pointing at its first page, so the result has a clickable outline. */
     val bookmarkPerFile: Boolean = true,
+    /** When set, exactly two files are woven together page by page instead of joined (no per-file bookmarks, they would point into the middle). */
+    val mix: MixOptions? = null,
 )
+
+/** How two files are woven: [takeEach] pages from the first, then [takeEach] from the second, and so on; leftovers go at the end. */
+class MixOptions(
+    val takeEach: Int = 1,
+    /** The second file's pages are taken last to first (a stack scanned one side at a time comes out with the backs reversed). */
+    val reverseSecond: Boolean = false,
+)
+
+/** The order of a mix as positions in "first file's pages followed by second file's pages" (0 until a is the first file, a until a+b the second). */
+fun mixOrder(a: Int, b: Int, mix: MixOptions): List<Int> {
+    val each = mix.takeEach.coerceAtLeast(1)
+    val first = (0 until a).toList()
+    val second = (a until a + b).toList().let { if (mix.reverseSecond) it.reversed() else it }
+    val out = ArrayList<Int>(a + b)
+    var i = 0; var j = 0
+    while (i < first.size || j < second.size) {
+        repeat(each) { if (i < first.size) out += first[i++] }
+        repeat(each) { if (j < second.size) out += second[j++] }
+    }
+    return out
+}
 
 /** Operations that make a new file from other files. They never change the files they read. */
 interface PdfTools {
