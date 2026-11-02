@@ -1255,6 +1255,23 @@ class AppState(
         if (s.isEmpty()) return
         arrange("delete the pages", "Deleting ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.delete(pageCountNow(), s), "A PDF needs at least one page, so not every page can be deleted. Keep one, or close the file instead.")
     }
+    /**
+     * Looks at every page as drawn and chooses the ones that show only paper, so the person can look at them and press Delete.
+     * Nothing is deleted here. A page with very faint writing could count as blank, which is why the pages are chosen, not removed.
+     */
+    fun findBlankPages(wait: Boolean = false) {
+        val t = active ?: return
+        background("Looking for blank pages", wait, onError = { message = Message("Could not look for blank pages", it.message ?: "Unknown problem", true) }) {
+            val found = t.doc.blankPages { done, total -> busy = "Looking for blank pages ($done of $total)" }
+            t.selection = found.toSet()
+            message = when {
+                found.isEmpty() -> Message("No blank pages found", "Every page has something printed or drawn on it.", false)
+                found.size == t.doc.view.pageCount -> Message("Every page looks blank", "Nothing is chosen to delete, because a PDF needs at least one page. If this file is a scan, the pages may be very faint.", false)
+                else -> Message("Found ${found.size} blank page${if (found.size == 1) "" else "s"}", "${if (found.size == 1) "It is" else "They are"} chosen: ${found.sortedBy { it }.joinToString(", ") { (it + 1).toString() }}. Look at ${if (found.size == 1) "it" else "them"}, then press Delete. Delete can be undone.", false)
+            }
+            if (found.size == t.doc.view.pageCount) t.selection = emptySet()
+        }
+    }
     fun duplicateSelection(s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("copy the pages", "Copying ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.duplicate(pageCountNow(), s)) }
     fun nudgeSelection(step: Int, s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("move the pages", "Moving pages", leaf.pdf.Arrange.nudge(pageCountNow(), s, step)) }
     /** Moves the selected pages so they sit just before page [before] (the page count puts them last). Used by dragging. */

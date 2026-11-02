@@ -116,6 +116,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                 LeafButton("Add a blank page", { state.insertBlank() }, kind = ButtonKind.Quiet, icon = LeafIcons.Add, enabled = idle)
                 LeafButton("Add pages from another PDF", onInsertFile, kind = ButtonKind.Quiet, icon = LeafIcons.PictureAsPdf, enabled = idle)
                 LeafButton("Reverse the order", { state.reversePages() }, kind = ButtonKind.Quiet, icon = LeafIcons.SwapHoriz, enabled = n > 1 && idle)
+                LeafButton("Find blank pages", { state.findBlankPages() }, kind = ButtonKind.Quiet, icon = LeafIcons.Search, enabled = idle)
                 LeafButton("Select all", { state.selectAllPages() }, kind = ButtonKind.Quiet, enabled = sel.size < n)
                 LeafButton("Clear", { state.clearSelection() }, kind = ButtonKind.Quiet, enabled = has)
             }

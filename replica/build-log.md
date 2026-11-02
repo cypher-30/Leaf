@@ -541,3 +541,6 @@ Found by a review of the live-preview controller before hand-off; each has a reg
 
 ## Mix pages from two files, 2026-11-02
 - **F046 partial.** Merge has a "Mix the pages of the two files instead of joining them" option (exactly two files): fronts in the top file, backs in the bottom file, "bottom file runs backwards" for backs scanned last page first, and a number of pages to take from each in turn. `mixOrder` in pdf-core, reorder in `PdfBoxTools.merge`; per-file bookmarks are off while mixing. `MergeMixTest` (5 tests) and offscreen renders `merge-mix-*` (light and dark). Not built: mixing more than two files, a preview of the order, Batch action. Real clicks not checked by me.
+
+## Find blank pages, 2026-11-02
+- **F042 partial.** Organise has "Find blank pages": `PdfDocument.blankPages` looks at each page as drawn (same ink test as Trim empty edges: specks and scanner edge lines ignored, tinted paper counts as blank) and chooses the blank ones with their numbers; the person looks, then presses the existing Delete (undoable). Never deletes by itself; if every page looks blank nothing is chosen. `BlankPagesTest` (4 tests) and renders `organise-noblank-*`, `organise-blankfound-*`. Not built: auto-rotate pages, a sensitivity setting (very faint writing could count as blank), running it in Batch, a check inside the reader. Real clicks not checked by me.

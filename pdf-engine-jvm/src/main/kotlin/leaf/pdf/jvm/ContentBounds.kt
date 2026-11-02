@@ -14,6 +14,25 @@ internal object PdfContentBounds {
      */
     fun margins(view: PdfView, index: Int, paddingPt: Float): PageMargins? {
         val size = view.pageSize(index)
+        val box = inkBox(view, index) ?: return null
+        val w = box.w; val h = box.h; val minX = box.minX; val maxX = box.maxX; val minY = box.minY; val maxY = box.maxY
+        val ptX = size.widthPt / w; val ptY = size.heightPt / h
+        val left = (minX * ptX - paddingPt).coerceAtLeast(0f); val right = ((w - 1 - maxX) * ptX - paddingPt).coerceAtLeast(0f)
+        val top = (minY * ptY - paddingPt).coerceAtLeast(0f); val bottom = ((h - 1 - maxY) * ptY - paddingPt).coerceAtLeast(0f)
+        if (left + top + right + bottom < 1f) return null
+        // never leave less than a usable page
+        val room = PdfCrop.MIN_SIDE
+        if (size.widthPt - left - right < room || size.heightPt - top - bottom < room) return null
+        return PageMargins(left, top, right, bottom)
+    }
+
+    /** True when page [index] shows nothing but paper: no real printing once specks and scanner edge lines are ignored (the same test crop uses). */
+    fun isBlank(view: PdfView, index: Int): Boolean = inkBox(view, index) == null
+
+    private class InkBox(val w: Int, val h: Int, val minX: Int, val minY: Int, val maxX: Int, val maxY: Int)
+
+    /** Where the real printing on page [index] sits in the [WIDTH]-pixel picture of it, or null when there is none. */
+    private fun inkBox(view: PdfView, index: Int): InkBox? {
         val bmp = view.render(index, WIDTH)
         val w = bmp.width; val h = bmp.height
         if (w < 4 || h < 4) return null
@@ -34,14 +53,7 @@ internal object PdfContentBounds {
         val minY = firstReal(inkInRow, needRow, (h * 0.02f).toInt()); val maxY = h - 1 - firstReal(inkInRow.reversedArray(), needRow, (h * 0.02f).toInt())
         val minX = firstReal(inkInColumn, needColumn, (w * 0.02f).toInt()); val maxX = w - 1 - firstReal(inkInColumn.reversedArray(), needColumn, (w * 0.02f).toInt())
         if (minX < 0 || minY < 0 || minX > maxX || minY > maxY) return null
-        val ptX = size.widthPt / w; val ptY = size.heightPt / h
-        val left = (minX * ptX - paddingPt).coerceAtLeast(0f); val right = ((w - 1 - maxX) * ptX - paddingPt).coerceAtLeast(0f)
-        val top = (minY * ptY - paddingPt).coerceAtLeast(0f); val bottom = ((h - 1 - maxY) * ptY - paddingPt).coerceAtLeast(0f)
-        if (left + top + right + bottom < 1f) return null
-        // never leave less than a usable page
-        val room = PdfCrop.MIN_SIDE
-        if (size.widthPt - left - right < room || size.heightPt - top - bottom < room) return null
-        return PageMargins(left, top, right, bottom)
+        return InkBox(w, h, minX, minY, maxX, maxY)
     }
 
     /**

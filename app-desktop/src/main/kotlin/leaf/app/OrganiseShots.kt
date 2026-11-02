@@ -12,10 +12,15 @@ fun main(args: Array<String>) {
     val out = File(args[0]).also { it.mkdirs() }
     val report = File(args[1], "leaf-test-1-report.pdf")
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) for ((name, wh) in listOf("small" to (640 to 460), "start" to (1280 to 860))) {
-        for (stateName in listOf("plain", "chosen", "edited")) {
+        for (stateName in listOf("plain", "chosen", "edited", "noblank", "blankfound")) {
             val state = AppState().also { it.open(report, wait = true); it.themeChoice = choice }
             state.openOrganise()
-            if (stateName != "plain") { state.selectPage(1); state.selectPage(3, ctrl = true); state.selectPage(5, ctrl = true) }
+            if (stateName == "blankfound") { // two blank pages put in with "Add a blank page", then found again by looking
+                state.selectPage(1); state.insertBlank(); while (state.busy != null) Thread.sleep(10)
+                state.selectPage(5); state.insertBlank(); while (state.busy != null) Thread.sleep(10)
+            }
+            if (stateName == "noblank" || stateName == "blankfound") { state.findBlankPages(wait = true); while (state.busy != null) Thread.sleep(10) }
+            if (stateName == "chosen" || stateName == "edited") { state.selectPage(1); state.selectPage(3, ctrl = true); state.selectPage(5, ctrl = true) }
             if (stateName == "edited") { state.duplicateSelection(); while (state.busy != null) Thread.sleep(10) }
             val scene = ImageComposeScene(wh.first, wh.second, Density(1f)) { LeafTheme(choice, state.reduceMotion) { OrganiseScreen(state, {}, {}) } }
             var t = 0L

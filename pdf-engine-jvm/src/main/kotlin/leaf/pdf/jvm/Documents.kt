@@ -281,6 +281,12 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         if (found.isNotEmpty()) edit { d -> PdfCrop.crop(d, found.map { it.first }, found.map { it.second }) }
         return found.size
     }
+    override fun blankPages(onProgress: (Int, Int) -> Unit): List<Int> {
+        val n = view.pageCount
+        val blank = ArrayList<Int>()
+        for (p in 0 until n) { if (PdfContentBounds.isBlank(view, p)) blank += p; onProgress(p + 1, n) }
+        return blank
+    }
     override fun resetCrop(pages: List<Int>): Int {
         var n = 0
         edit { d -> n = PdfCrop.reset(d, pages) }

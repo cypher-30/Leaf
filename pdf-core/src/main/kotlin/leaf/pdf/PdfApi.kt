@@ -321,6 +321,8 @@ interface PdfDocument : AutoCloseable {
     fun cropPages(margins: PageMargins, pages: List<Int>)
     /** Crops each of [pages] to its own printed area plus [paddingPt] of white on every side, in one undoable step; returns how many pages were cropped (a blank page is left alone). Blocks; call off the UI thread. */
     fun cropToContent(pages: List<Int>, paddingPt: Float): Int
+    /** The pages (zero-based, in order) that show nothing but paper: no printing, notes or drawing once tiny specks and scanner edge lines are ignored. Looks at the pages as drawn; blocks, so call off the UI thread. [onProgress] gets (pages checked, pages). */
+    fun blankPages(onProgress: (Int, Int) -> Unit = { _, _ -> }): List<Int>
     /** Brings back everything outside the edges of [pages], in one undoable step; returns how many pages were cropped before. */
     fun resetCrop(pages: List<Int>): Int
     /** The pages (zero-based) whose edges are currently hidden. Reads the file; blocks, so call off the UI thread. */
