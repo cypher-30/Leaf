@@ -213,6 +213,11 @@
       "date": "2026-10-29",
       "by": "claude",
       "decision": "Open for the user: whether Leaf should honour the Protect screen's \"Allow copying text\" limit in text selection, copy and PDF to text. Today none of them does (PDFBox ignores it). Left as is until the user decides."
+    },
+    {
+      "date": "2026-11-02",
+      "by": "claude",
+      "decision": "F046 mixing is a Merge option for exactly two files and turns per-file bookmarks off (they would point into the middle of the mix). F042 only chooses blank pages and never deletes by itself, because very faint writing can look blank. F057: new blank and clipboard PDFs are saved in the Documents folder under a name that is not taken, without a dialog, so the command is one step; scanner input is not built. F027: an edited contents list is rewritten with every entry set to 'fit page' on its page (old exact positions and styles are not kept); documented as a gap rather than preserved."
     }
   ]
 }
