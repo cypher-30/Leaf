@@ -36,6 +36,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import leaf.pdf.OutlineChange
+import leaf.pdf.OutlineEdit
 import leaf.pdf.OutlineItem
 import leaf.ui.components.*
 import leaf.ui.icons.LeafIcons
@@ -270,15 +272,19 @@ fun ThumbnailPanel(state: AppState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ContentsPanel(state: AppState, modifier: Modifier = Modifier) {
+fun ContentsPanel(state: AppState, modifier: Modifier = Modifier, startEditing: Boolean = false, startChosen: List<Int>? = null) {
     val outline = remember(state.revision) { state.doc!!.view.outline() }
-    if (outline.isEmpty()) {
-        Box(modifier.padding(LeafSpace.s6.dp)) {
-            Txt("This PDF has no contents list.", Leaf.type.body, Leaf.colors.textMuted)
-        }
-        return
-    }
     val expanded = remember(state.revision) { mutableStateMapOf<String, Boolean>() }
+    var editing by remember { mutableStateOf(startEditing) }
+    var chosen by remember { mutableStateOf(startChosen) }
+    var typed by remember { mutableStateOf("") }
+    val idle = state.busy == null
+    val pageCount = state.doc!!.view.pageCount
+    val chosenItem = chosen?.let { OutlineEdit.find(outline, it) }
+    // A choice that no longer exists (after Undo, or another file's list) is dropped
+    LaunchedEffect(outline, chosen) { if (chosen != null && chosenItem == null) chosen = null }
+    LaunchedEffect(chosenItem?.title, chosen) { typed = chosenItem?.title ?: "" }
+    fun apply(change: OutlineChange?) { if (change != null) { chosen = change.path; state.setContents(change.items) } }
     val rows = ArrayList<Triple<String, Int, OutlineItem>>()
     fun walk(items: List<OutlineItem>, depth: Int, path: String) {
         items.forEachIndexed { n, it ->
@@ -288,23 +294,66 @@ fun ContentsPanel(state: AppState, modifier: Modifier = Modifier) {
         }
     }
     walk(outline, 0, "")
-    LazyColumn(modifier, contentPadding = PaddingValues(LeafSpace.s3.dp)) {
-        itemsIndexed(rows) { _, (path, depth, item) ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(LeafRadius.sm.dp))
-                    .focusVisible().clickable(enabled = item.pageIndex != null) { item.pageIndex?.let { state.goToPage(it) } }
-                    .padding(start = (LeafSpace.s3 + depth * LeafSpace.s6).dp, top = LeafSpace.s3.dp, bottom = LeafSpace.s3.dp, end = LeafSpace.s3.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(if (editing) "Editing the contents list" else "Contents", Leaf.type.label, Leaf.colors.textMuted, Modifier.weight(1f))
+            LeafButton(if (editing) "Done" else "Edit", { editing = !editing; if (!editing) chosen = null }, kind = ButtonKind.Quiet, icon = if (editing) LeafIcons.Check else LeafIcons.Edit, enabled = idle || editing)
+        }
+        if (editing) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp),
+                horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
             ) {
-                if (item.children.isNotEmpty()) {
-                    val open = expanded[path] != false
-                    Icon(
-                        if (open) LeafIcons.ExpandMore else LeafIcons.ChevronRight, if (open) "Collapse" else "Expand",
-                        Modifier.size(18.dp).clickable { expanded[path] = !open }, tint = Leaf.colors.textMuted,
-                    )
-                } else Spacer(Modifier.size(18.dp))
-                Txt(item.title.ifBlank { "(untitled)" }, Leaf.type.body, modifier = Modifier.weight(1f))
-                item.pageIndex?.let { Txt("${it + 1}", Leaf.type.caption, Leaf.colors.textMuted) }
+                LeafButton("Add this page", { apply(OutlineEdit.add(outline, chosen, "Page ${state.currentPage + 1}", state.currentPage)) }, kind = ButtonKind.Secondary, icon = LeafIcons.Add, enabled = idle)
+                LeafIconButton(LeafIcons.ExpandLess, "Move the chosen entry up", { apply(OutlineEdit.move(outline, chosen ?: return@LeafIconButton, -1)) }, enabled = idle && chosen?.let { OutlineEdit.move(outline, it, -1) } != null)
+                LeafIconButton(LeafIcons.ExpandMore, "Move the chosen entry down", { apply(OutlineEdit.move(outline, chosen ?: return@LeafIconButton, 1)) }, enabled = idle && chosen?.let { OutlineEdit.move(outline, it, 1) } != null)
+                LeafButton("Make a sub-entry", { apply(OutlineEdit.indent(outline, chosen ?: return@LeafButton)) }, kind = ButtonKind.Quiet, enabled = idle && chosen?.let { OutlineEdit.indent(outline, it) } != null)
+                LeafButton("Move out", { apply(OutlineEdit.outdent(outline, chosen ?: return@LeafButton)) }, kind = ButtonKind.Quiet, enabled = idle && chosen?.let { OutlineEdit.outdent(outline, it) } != null)
+                LeafButton("Delete", { apply(OutlineEdit.delete(outline, chosen ?: return@LeafButton)) }, kind = ButtonKind.Danger, icon = LeafIcons.Delete, enabled = idle && chosen != null)
+            }
+            if (chosenItem != null) {
+                Column(Modifier.fillMaxWidth().padding(LeafSpace.s3.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                    LeafTextInput(typed, { typed = it }, Modifier.fillMaxWidth(), placeholder = "Name of this entry")
+                    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LeafButton("Rename", { apply(OutlineEdit.rename(outline, chosen ?: return@LeafButton, typed.trim())) }, kind = ButtonKind.Secondary, enabled = idle && typed.trim().isNotEmpty() && typed.trim() != chosenItem.title)
+                        LeafButton("Point to this page", { apply(OutlineEdit.retarget(outline, chosen ?: return@LeafButton, state.currentPage)) }, kind = ButtonKind.Secondary, enabled = idle && chosenItem.pageIndex != state.currentPage)
+                    }
+                    Txt("Now: ${chosenItem.pageIndex?.let { "page ${it + 1}" } ?: "no page"}. \"Point to this page\" uses the page you are reading (page ${state.currentPage + 1} of $pageCount).", Leaf.type.caption, Leaf.colors.textMuted)
+                }
+            } else {
+                Txt(
+                    if (outline.isEmpty()) "There are no entries yet. Go to a page, then press Add this page."
+                    else "Click an entry to rename it, move it or delete it. Add this page puts a new entry after the chosen one. Undo reverses any change.",
+                    Leaf.type.caption, Leaf.colors.textMuted, Modifier.padding(LeafSpace.s3.dp),
+                )
+            }
+        }
+        if (outline.isEmpty()) {
+            if (!editing) Box(Modifier.padding(LeafSpace.s6.dp)) { Txt("This PDF has no contents list. Press Edit to make one.", Leaf.type.body, Leaf.colors.textMuted) }
+            return@Column
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(LeafSpace.s3.dp)) {
+            itemsIndexed(rows) { _, (path, depth, item) ->
+                val here = path.split('/').filter { it.isNotEmpty() }.map { it.toInt() }
+                val isChosen = editing && chosen == here
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(LeafRadius.sm.dp))
+                        .then(if (isChosen) Modifier.border(2.dp, Leaf.colors.accent, RoundedCornerShape(LeafRadius.sm.dp)) else Modifier)
+                        .focusVisible().clickable(enabled = editing || item.pageIndex != null) { if (editing) chosen = here; item.pageIndex?.let { state.goToPage(it) } }
+                        .padding(start = (LeafSpace.s3 + depth * LeafSpace.s6).dp, top = LeafSpace.s3.dp, bottom = LeafSpace.s3.dp, end = LeafSpace.s3.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+                ) {
+                    if (item.children.isNotEmpty()) {
+                        val open = expanded[path] != false
+                        Icon(
+                            if (open) LeafIcons.ExpandMore else LeafIcons.ChevronRight, if (open) "Collapse" else "Expand",
+                            Modifier.size(18.dp).clickable { expanded[path] = !open }, tint = Leaf.colors.textMuted,
+                        )
+                    } else Spacer(Modifier.size(18.dp))
+                    Txt(item.title.ifBlank { "(untitled)" }, Leaf.type.body, modifier = Modifier.weight(1f))
+                    item.pageIndex?.let { Txt("${it + 1}", Leaf.type.caption, Leaf.colors.textMuted) }
+                }
             }
         }
     }

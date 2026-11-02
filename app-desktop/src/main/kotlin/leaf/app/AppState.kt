@@ -1317,6 +1317,8 @@ class AppState(
             if (found.size == t.doc.view.pageCount) t.selection = emptySet()
         }
     }
+    /** Replaces the contents list (bookmarks) of the open file as one undoable step; the file on disk changes only when saved. */
+    fun setContents(items: List<leaf.pdf.OutlineItem>) { guarded("change the contents list", "Changing the contents list") { t -> t.doc.setOutline(items) } }
     fun duplicateSelection(s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("copy the pages", "Copying ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.duplicate(pageCountNow(), s)) }
     fun nudgeSelection(step: Int, s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("move the pages", "Moving pages", leaf.pdf.Arrange.nudge(pageCountNow(), s, step)) }
     /** Moves the selected pages so they sit just before page [before] (the page count puts them last). Used by dragging. */

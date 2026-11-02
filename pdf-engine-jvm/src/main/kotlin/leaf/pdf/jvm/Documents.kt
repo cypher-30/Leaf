@@ -281,6 +281,27 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         if (found.isNotEmpty()) edit { d -> PdfCrop.crop(d, found.map { it.first }, found.map { it.second }) }
         return found.size
     }
+    override fun setOutline(items: List<leaf.pdf.OutlineItem>) = edit { d ->
+        val n = d.numberOfPages
+        fun check(list: List<leaf.pdf.OutlineItem>) { for (i in list) { require(i.pageIndex == null || i.pageIndex!! in 0 until n) { "\"${i.title}\" points at page ${i.pageIndex!! + 1}, but this file has only $n page${if (n == 1) "" else "s"}." }; check(i.children) } }
+        check(items)
+        fun build(list: List<leaf.pdf.OutlineItem>, into: org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineNode) {
+            for (i in list) {
+                val node = org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem()
+                node.title = i.title
+                i.pageIndex?.let { p -> node.destination = org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageFitDestination().also { it.page = d.getPage(p) } }
+                build(i.children, node)
+                into.addLast(node)
+                if (i.children.isNotEmpty()) node.openNode()
+            }
+        }
+        if (items.isEmpty()) d.documentCatalog.documentOutline = null
+        else {
+            val root = org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline()
+            build(items, root); root.openNode()
+            d.documentCatalog.documentOutline = root
+        }
+    }
     override fun blankPages(onProgress: (Int, Int) -> Unit): List<Int> {
         val n = view.pageCount
         val blank = ArrayList<Int>()

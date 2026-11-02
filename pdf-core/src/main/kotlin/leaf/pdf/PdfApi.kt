@@ -321,6 +321,11 @@ interface PdfDocument : AutoCloseable {
     fun cropPages(margins: PageMargins, pages: List<Int>)
     /** Crops each of [pages] to its own printed area plus [paddingPt] of white on every side, in one undoable step; returns how many pages were cropped (a blank page is left alone). Blocks; call off the UI thread. */
     fun cropToContent(pages: List<Int>, paddingPt: Float): Int
+    /**
+     * Replaces the contents list (bookmarks) with [items] in one undoable step. Every item jumps to the top of its page ("fit page"); an item with no
+     * page is kept as a heading that goes nowhere. An empty list removes the contents list. Pages outside the file are refused with a plain sentence.
+     */
+    fun setOutline(items: List<OutlineItem>)
     /** The pages (zero-based, in order) that show nothing but paper: no printing, notes or drawing once tiny specks and scanner edge lines are ignored. Looks at the pages as drawn; blocks, so call off the UI thread. [onProgress] gets (pages checked, pages). */
     fun blankPages(onProgress: (Int, Int) -> Unit = { _, _ -> }): List<Int>
     /** Brings back everything outside the edges of [pages], in one undoable step; returns how many pages were cropped before. */
