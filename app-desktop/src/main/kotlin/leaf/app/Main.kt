@@ -156,6 +156,8 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
     remember { if (!splashDone) Thread { leaf.pdf.jvm.Pdf.warmUp() }.apply { isDaemon = true; name = "leaf-warmup" }.start() }
     val frameRef = remember { arrayOfNulls<Frame>(1) }
     val windowState = rememberWindowState(position = WindowPosition.Aligned(Alignment.Center), size = startSize())
+    val pickers = remember { WindowPickers { frameRef[0]!! } }
+    val keyHandler = remember { leafKeyHandler(state, pickers) }
     Window(
         onCloseRequest = {
             val quit = { state.endRecoverySession(); exitApplication() } // ending on purpose: the safety copies are not needed
@@ -165,7 +167,42 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         title = state.doc?.let { "${if (it.dirty) "* " else ""}${it.sourceName} - Leaf" } ?: "Leaf",
         icon = BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)),
         state = windowState,
-        onPreviewKeyEvent = { e ->
+        onPreviewKeyEvent = keyHandler,
+    ) {
+        frameRef[0] = window
+        // Full screen: the window fills the screen; leaving puts it back as it was (floating or maximised).
+        var placementBefore by remember { mutableStateOf(androidx.compose.ui.window.WindowPlacement.Floating) }
+        LaunchedEffect(state.fullscreen) {
+            val full = androidx.compose.ui.window.WindowPlacement.Fullscreen
+            if (state.fullscreen && windowState.placement != full) { placementBefore = windowState.placement; windowState.placement = full }
+            else if (!state.fullscreen && windowState.placement == full) windowState.placement = placementBefore
+        }
+        SideEffect { window.minimumSize = Dimension(MIN_WINDOW_W, MIN_WINDOW_H) }
+        LeafRoot(state, pickers, splashDone, onSplashDone = { splashDone = true })
+    }
+}
+
+/** Where files and folders are chosen and shown. The real app asks Windows; a test driver answers by itself so no dialog ever blocks it. */
+interface LeafPickers {
+    fun file(title: String, save: Boolean, suggested: String? = null, folder: File? = null): File?
+    fun files(title: String): List<File>
+    fun folder(title: String): File?
+    fun pictures(title: String): List<File>
+    /** Shows a file or folder in Windows. */
+    fun show(f: File)
+}
+
+/** The real pickers: Windows' own dialogs over [frame]. */
+class WindowPickers(private val frame: () -> Frame) : LeafPickers {
+    override fun file(title: String, save: Boolean, suggested: String?, folder: File?) = pickFile(frame(), title, save, suggested, folder)
+    override fun files(title: String) = pickFiles(frame(), title)
+    override fun folder(title: String) = pickFolder(frame(), title)
+    override fun pictures(title: String) = pickPictures(frame(), title)
+    override fun show(f: File) { java.awt.Desktop.getDesktop().open(f) }
+}
+
+/** The window's keyboard shortcuts as one function, so the real window and the test driver use exactly the same rules. */
+fun leafKeyHandler(state: AppState, pickers: LeafPickers): (androidx.compose.ui.input.key.KeyEvent) -> Boolean = { e ->
             if (e.type == KeyEventType.KeyDown && e.key == Key.F11 && state.doc != null && !state.paletteOpen) { state.toggleFullscreen(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.fullscreen && !state.paletteOpen && !state.noteEditing && !state.formEditing) { state.exitFullscreen(); true }
             else if (e.type == KeyEventType.KeyDown && (e.key == Key.PageDown || e.key == Key.PageUp) && !e.isCtrlPressed && !e.isAltPressed && state.readerVisible && !state.paletteOpen && !state.noteEditing && !state.formEditing && state.passwordPrompt == null) {
@@ -208,9 +245,9 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 Key.Comma -> { state.settingsOpen = !state.settingsOpen; true }
                 Key.W -> { state.closeActiveTab(); true }
                 Key.Tab -> { state.cycleTab(if (e.isShiftPressed) -1 else 1); true }
-                Key.O -> { pickFile(frameRef[0]!!, "Open a PDF", false)?.let { state.open(it) }; true }
+                Key.O -> { pickers.file("Open a PDF", false)?.let { state.open(it) }; true }
                 Key.S -> {
-                    if (e.isShiftPressed) { saveCopyDialog(frameRef[0]!!, state) } else state.save(); true
+                    if (e.isShiftPressed) { saveCopyDialog(pickers, state) } else state.save(); true
                 }
                 Key.Z -> { if (e.isShiftPressed) state.redo() else state.undo(); true }
                 Key.Y -> { state.redo(); true }
@@ -220,20 +257,15 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 Key.R -> { if (e.isShiftPressed && state.doc != null) { state.toggleReadingView(); true } else false }
                 else -> false
             }
-        },
-    ) {
-        frameRef[0] = window
-        // Full screen: the window fills the screen; leaving puts it back as it was (floating or maximised).
-        var placementBefore by remember { mutableStateOf(androidx.compose.ui.window.WindowPlacement.Floating) }
-        LaunchedEffect(state.fullscreen) {
-            val full = androidx.compose.ui.window.WindowPlacement.Fullscreen
-            if (state.fullscreen && windowState.placement != full) { placementBefore = windowState.placement; windowState.placement = full }
-            else if (!state.fullscreen && windowState.placement == full) windowState.placement = placementBefore
-        }
-        SideEffect { window.minimumSize = Dimension(MIN_WINDOW_W, MIN_WINDOW_H) }
-        // Take keyboard focus at start so shortcuts such as Ctrl+O work on the Home screen before anything is clicked.
-        val rootFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { rootFocus.requestFocus() }
+}
+
+/** Everything inside the window: tabs, Home or Reader, the full-page tools, the palette, dialogs. [dragDrop] is off for the offscreen test driver. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplashDone: () -> Unit, dragDrop: Boolean = true) {
+    // Take keyboard focus at start so shortcuts such as Ctrl+O work on the Home screen before anything is clicked.
+    val rootFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { rootFocus.requestFocus() }
         LeafTheme(state.themeChoice, state.reduceMotion) {
             var dropping by remember { mutableStateOf(false) }
             val dropTarget = remember {
@@ -258,84 +290,84 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 ),
             ) {
                 Column(Modifier.fillMaxSize()) {
-                    if (state.tabs.isNotEmpty()) TabStrip(state, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } })
+                    if (state.tabs.isNotEmpty()) TabStrip(state, onOpen = { pickers.file("Open a PDF", false)?.let { state.open(it) } })
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (state.doc == null) {
-                            Home(state) { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }
+                            Home(state) { pickers.file("Open a PDF", false)?.let { state.open(it) } }
                         } else {
                             // key: switching tabs starts the reader afresh, so nothing remembered by the previous tab (picture, scroll) leaks into this one.
                             androidx.compose.runtime.key(state.activeId) {
-                                Reader(state, onHome = { state.showHome() }, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
+                                Reader(state, onHome = { state.showHome() }, onOpen = { pickers.file("Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(pickers, state) })
                             }
                         }
                     }
                 }
-                if (!splashDone && state.doc == null) Splash(state.reduceMotion) { splashDone = true; state.noteSplashDone() }
+                if (!splashDone && state.doc == null) Splash(state.reduceMotion) { onSplashDone(); state.noteSplashDone() }
                 if (state.mergeOpen) MergeScreen(
                     state,
-                    onAddFiles = { state.addMergeFiles(pickFiles(window, "Add PDFs to merge")) },
+                    onAddFiles = { state.addMergeFiles(pickers.files("Add PDFs to merge")) },
                     onMerge = {
                         val first = state.mergeItems.firstOrNull()?.file
                         val name = first?.name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.plus(" (merged).pdf") ?: "Merged.pdf"
-                        pickFile(window, "Save the merged PDF as", true, name, first?.parentFile)?.let { state.merge(it) }
+                        pickers.file("Save the merged PDF as", true, name, first?.parentFile)?.let { state.merge(it) }
                     },
                 )
                 if (state.organiseOpen && state.doc != null) OrganiseScreen(
                     state,
-                    onInsertFile = { pickFile(window, "Choose the PDF to take pages from", false)?.let { state.insertFromFile(it) } },
+                    onInsertFile = { pickers.file("Choose the PDF to take pages from", false)?.let { state.insertFromFile(it) } },
                     onExtract = {
                         val name = (state.doc?.sourceName ?: "pages").removeSuffix(".pdf").removeSuffix(".PDF") + " (pages).pdf"
-                        pickFile(window, "Save the chosen pages as", true, name, state.active?.file?.parentFile)?.let { state.extractSelection(it) }
+                        pickers.file("Save the chosen pages as", true, name, state.active?.file?.parentFile)?.let { state.extractSelection(it) }
                     },
                 )
                 if (state.splitOpen) SplitScreen(
                     state,
-                    onChooseFile = { pickFile(window, "Choose the PDF to split", false)?.let { state.setSplitSource(it) } },
+                    onChooseFile = { pickers.file("Choose the PDF to split", false)?.let { state.setSplitSource(it) } },
                     onSplit = { state.split() },
-                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                    onShowFolder = { f -> runCatching { pickers.show(f) } },
                 )
                 if (state.printOpen) PrintScreen(state, onShowQueue = { runCatching { Runtime.getRuntime().exec(arrayOf("rundll32", "printui.dll,PrintUIEntry", "/o")) } })
                 if (state.batchOpen) BatchScreen(
                     state,
-                    onAddFiles = { state.addBatchFiles(pickFiles(window, "Choose the PDFs for the batch")) },
-                    onChooseFolder = { pickFolder(window, "Choose the folder for the results")?.let { state.batchFolder = it } },
-                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                    onAddFiles = { state.addBatchFiles(pickers.files("Choose the PDFs for the batch")) },
+                    onChooseFolder = { pickers.folder("Choose the folder for the results")?.let { state.batchFolder = it } },
+                    onShowFolder = { f -> runCatching { pickers.show(f) } },
                 )
                 if (state.protectOpen) ProtectScreen(
                     state,
-                    onChooseFile = { pickFile(window, "Choose the PDF", false)?.let { state.setProtectSource(it) } },
+                    onChooseFile = { pickers.file("Choose the PDF", false)?.let { state.setProtectSource(it) } },
                     onOpenResult = { f -> state.closeProtect(); state.open(f) },
-                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                    onShowFolder = { f -> runCatching { pickers.show(f) } },
                 )
                 if (state.convertOpen) ConvertScreen(
                     state,
-                    onChooseFile = { pickFile(window, if (state.convertMode == 2) "Choose the PDF whose words to save" else "Choose the PDF to turn into pictures", false)?.let { state.setConvertSource(it) } },
-                    onAddPictures = { state.addPictures(pickPictures(window, "Choose the pictures to put in a PDF")) },
+                    onChooseFile = { pickers.file(if (state.convertMode == 2) "Choose the PDF whose words to save" else "Choose the PDF to turn into pictures", false)?.let { state.setConvertSource(it) } },
+                    onAddPictures = { state.addPictures(pickers.pictures("Choose the pictures to put in a PDF")) },
                     onStartPictures = { state.pagesToPictures() },
                     onStartPdf = { state.picturesToPdf() },
                     onStartText = { state.pdfToText() },
                     onOpenPdf = { f -> state.closeConvert(); state.open(f) },
-                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                    onShowFolder = { f -> runCatching { pickers.show(f) } },
                 )
                 if (state.ocrOpen) OcrScreen(
                     state,
-                    onChooseFile = { pickFile(window, "Choose the scanned PDF", false)?.let { state.setOcrSource(it) } },
+                    onChooseFile = { pickers.file("Choose the scanned PDF", false)?.let { state.setOcrSource(it) } },
                     onStart = { state.ocr() },
                     onOpenResult = { f -> state.closeOcr(); state.open(f) },
-                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
-                    onLanguageFolder = { runCatching { java.awt.Desktop.getDesktop().open(state.ocrLanguageFolder()) } },
+                    onShowFolder = { f -> runCatching { pickers.show(f) } },
+                    onLanguageFolder = { runCatching { pickers.show(state.ocrLanguageFolder()) } },
                 )
                 if (state.compressOpen) CompressScreen(
                     state,
-                    onChooseFile = { pickFile(window, "Choose the PDF to make smaller", false)?.let { state.setCompressSource(it) } },
+                    onChooseFile = { pickers.file("Choose the PDF to make smaller", false)?.let { state.setCompressSource(it) } },
                     onCompress = { state.compress() },
                     onOpenResult = { f -> state.closeCompress(); state.open(f) },
-                    onShowFolder = { f -> runCatching { java.awt.Desktop.getDesktop().open(f) } },
+                    onShowFolder = { f -> runCatching { pickers.show(f) } },
                 )
-                if (state.settingsOpen) SettingsScreen(state, onShowFolder = { state.dataFolder?.let { f -> runCatching { f.mkdirs(); java.awt.Desktop.getDesktop().open(f) } } })
+                if (state.settingsOpen) SettingsScreen(state, onShowFolder = { state.dataFolder?.let { f -> runCatching { f.mkdirs(); pickers.show(f) } } })
                 if (state.paletteOpen) {
                     val commands = remember(state.doc, state.revision, state.busy, state.recentList, state.themeChoice, state.reduceMotion, state.paletteOpen, state.tabs.toList(), state.activeId) {
-                        paletteCommands(state, onOpen = { pickFile(window, "Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(window, state) })
+                        paletteCommands(state, onOpen = { pickers.file("Open a PDF", false)?.let { state.open(it) } }, onSaveCopy = { saveCopyDialog(pickers, state) })
                     }
                     CommandPalette(state, commands)
                 }
@@ -349,11 +381,10 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
                 }
             }
         }
-    }
 }
 
-private fun saveCopyDialog(parent: Frame, state: AppState) {
+private fun saveCopyDialog(pickers: LeafPickers, state: AppState) {
     val d = state.doc ?: return
     val suggested = d.sourceName.removeSuffix(".pdf") + " (copy).pdf"
-    pickFile(parent, "Save a copy", true, suggested)?.let { state.saveCopy(it) }
+    pickers.file("Save a copy", true, suggested)?.let { state.saveCopy(it) }
 }

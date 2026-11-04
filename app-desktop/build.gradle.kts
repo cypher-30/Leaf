@@ -203,3 +203,22 @@ tasks.register<JavaExec>("contentsShots") {
     classpath = sourceSets["main"].runtimeClasspath
     args(layout.projectDirectory.dir("../replica/clone-screens").asFile.absolutePath, rootProject.file("testdata").absolutePath)
 }
+
+// The test driver for AI agents (MCP over stdin/stdout). It cannot run through Gradle (Gradle's own output would corrupt the protocol),
+// so this task writes build/agent/run-agent.cmd, which starts it directly with a scratch LEAF_DATA_DIR. See tools/agent/README.md.
+tasks.register("writeAgentLauncher") {
+    group = "verification"
+    val classpath = sourceSets["main"].runtimeClasspath
+    val repo = rootDir
+    dependsOn("classes")
+    doLast {
+        val msJdk = File("C:/Program Files/Microsoft").listFiles { f -> f.name.startsWith("jdk-17") }?.firstOrNull()?.path
+        val javaHome = listOfNotNull(System.getenv("JAVA_HOME"), msJdk, System.getProperty("java.home")).first { File(it, "bin/java.exe").exists() }
+        val out = File(layout.buildDirectory.get().asFile, "agent").also { it.mkdirs() }
+        File(out, "run-agent.cmd").writeText(
+            "@echo off\r\nsetlocal\r\nset LEAF_DATA_DIR=%TEMP%\\leaf-agent-data\r\ncd /d \"${repo.absolutePath}\"\r\n" +
+                "\"$javaHome\\bin\\java.exe\" -Xmx1g -cp \"${classpath.files.joinToString(";") { it.absolutePath }}\" leaf.app.agent.AgentServerKt\r\n",
+        )
+        println("wrote ${File(out, "run-agent.cmd")}")
+    }
+}

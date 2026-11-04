@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "leaf-test": {
+      "command": "app-desktop/build/agent/run-agent.cmd",
+      "args": []
+    }
+  }
+}
