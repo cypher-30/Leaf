@@ -119,7 +119,7 @@ private fun PdfToPictures(state: AppState, onChooseFile: () -> Unit, onStart: ()
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
         val why = when {
             working -> "Leaf is saving the pages."
-            busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+            busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
             problem != null -> "Fix the pages above first."
             pages.isEmpty() -> "There are no pages to save."
             else -> null
@@ -212,7 +212,7 @@ private fun PdfToText(state: AppState, onChooseFile: () -> Unit, onStart: () -> 
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
         val why = when {
             working -> "Leaf is saving the words."
-            busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+            busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
             problem != null -> "Fix the pages above first."
             pages.isEmpty() -> "There are no pages to read."
             state.convertTextSurvey?.pagesWithText == 0 -> "This PDF has no words to save."
@@ -268,7 +268,7 @@ private fun PicturesToPdf(state: AppState, onAdd: () -> Unit, onStart: () -> Uni
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
         val why = when {
             working -> "Leaf is making the PDF."
-            busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+            busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
             else -> null
         }
         val n = state.convertPictures.size

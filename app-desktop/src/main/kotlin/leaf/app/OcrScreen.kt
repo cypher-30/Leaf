@@ -127,7 +127,7 @@ fun OcrScreen(state: AppState, onChooseFile: () -> Unit, onStart: () -> Unit, on
                             val target = state.ocrTarget()
                             val why = when {
                                 working -> "Leaf is reading the pages."
-                                busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                                busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                                 state.ocrChosen.isEmpty() -> "Tick at least one language."
                                 else -> null
                             }

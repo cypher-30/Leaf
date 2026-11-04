@@ -148,7 +148,7 @@ private fun CropPart(state: AppState, tab: DocTab, f: SizeForm, busy: Boolean, p
                 !pagesOk -> "Fix the page choice above first."
                 pages.isEmpty() -> "There are no pages to crop."
                 tooSmall != null -> tooSmall
-                busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                 else -> null
             }
             if (m != null && !m.isEmpty && first != null && tooSmall == null) {
@@ -165,7 +165,7 @@ private fun CropPart(state: AppState, tab: DocTab, f: SizeForm, busy: Boolean, p
                 f.padding() == null -> "Use a number such as 5."
                 !pagesOk -> "Fix the page choice above first."
                 pages.isEmpty() -> "There are no pages to trim."
-                busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                 else -> null
             }
             LeafButton("Trim empty edges", { state.cropToContent() }, kind = ButtonKind.Primary, icon = LeafIcons.Crop, enabled = why == null)
@@ -218,7 +218,7 @@ private fun ResizePart(state: AppState, tab: DocTab, f: SizeForm, busy: Boolean,
             spec == null -> "Type a width and a height between 10 and 5000 mm."
             !pagesOk -> "Fix the page choice above first."
             pages.isEmpty() -> "There are no pages to change."
-            busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+            busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
             else -> null
         }
         if (spec != null && first != null) {

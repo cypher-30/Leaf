@@ -187,7 +187,7 @@ fun MergeScreen(state: AppState, onAddFiles: () -> Unit, onMerge: () -> Unit, mo
                         val why = when {
                             items.size < 2 -> "Add at least two files to merge."
                             total == null -> "Fix the page ranges marked in red first."
-                            busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                            busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                             else -> null
                         }
                         Txt(

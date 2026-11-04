@@ -128,7 +128,7 @@ private fun Watermark(state: AppState, f: MarksForm, busy: Boolean, pagesOk: Boo
         Txt("Direction", Leaf.type.label); LeafSegmented(listOf("Slanted", "Straight across"), if (f.wmDiagonal) 0 else 1, { f.wmDiagonal = it == 0 })
         LeafCheckbox(f.wmBehind, { f.wmBehind = it }, "Put it behind the page's own words", enabled = !busy)
         Txt("Behind: the page's words and pictures cover it. Pages with a solid background colour can hide it completely.", Leaf.type.caption, c.textMuted)
-        val why = when { f.wmText.isBlank() -> "Type the words first."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."; else -> null }
+        val why = when { f.wmText.isBlank() -> "Type the words first."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."; else -> null }
         LeafButton("Add the watermark", { state.addWatermark() }, kind = ButtonKind.Primary, icon = LeafIcons.Stamp, enabled = why == null)
         why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
     }
@@ -148,7 +148,7 @@ private fun HeaderFooter(state: AppState, f: MarksForm, busy: Boolean, pagesOk: 
         Txt("Size", Leaf.type.label); LeafSegmented(listOf("Small", "Medium", "Large"), f.hfSize, { f.hfSize = it })
         Txt("Colour", Leaf.type.label); LeafSegmented(listOf("Dark", "Grey", "White"), f.textColour, { f.textColour = it })
         Txt("White is for pages with a dark band or background; on white paper it cannot be seen.", Leaf.type.caption, c.textMuted)
-        val why = when { f.hf.all { it.isBlank() } -> "Type words in at least one place."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."; else -> null }
+        val why = when { f.hf.all { it.isBlank() } -> "Type words in at least one place."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."; else -> null }
         LeafButton("Add header and footer", { state.addHeaderFooter() }, kind = ButtonKind.Primary, icon = LeafIcons.Stamp, enabled = why == null)
         why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
     }
@@ -168,7 +168,7 @@ private fun Numbers(state: AppState, f: MarksForm, busy: Boolean, pagesOk: Boole
         LeafTextInput(f.numStart, { f.numStart = it.filter { ch -> ch.isDigit() }.take(5) }, Modifier.width(120.dp), enabled = !busy)
         Txt("Size", Leaf.type.label); LeafSegmented(listOf("Small", "Medium", "Large"), f.numSize, { f.numSize = it })
         Txt("Colour", Leaf.type.label); LeafSegmented(listOf("Dark", "Grey", "White"), f.textColour, { f.textColour = it })
-        val why = when { f.numbers == null -> "Type the number to start at."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."; else -> null }
+        val why = when { f.numbers == null -> "Type the number to start at."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."; else -> null }
         LeafButton("Add page numbers", { state.addNumbers() }, kind = ButtonKind.Primary, icon = LeafIcons.Stamp, enabled = why == null)
         why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
     }

@@ -210,7 +210,7 @@ class AppState(
     fun open(file: File, wait: Boolean = false) {
         tabs.firstOrNull { sameFile(it.file, file) }?.let { show(it); return }
         if (busy != null) { // a click or drop during another job must say why nothing happened
-            message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false)
+            message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false)
             return
         }
         background("Opening ${file.name}", wait, onError = {
@@ -264,7 +264,7 @@ class AppState(
     fun closeTab(tab: DocTab, settled: Boolean = false) {
         if (tab.inkBuffer.isNotEmpty()) { flushInk(tab) { closeTab(tab, settled) }; return } // unwritten pen strokes are written first
         if (!settled && hasLiveText(tab)) { settleDraft(tab, keep = true) { javax.swing.SwingUtilities.invokeLater { closeTab(tab, settled = true) } }; return } // a live text preview ends before the file closes
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Close the tab in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Close the tab in a moment.", false); return }
         val go = {
             val i = tabs.indexOf(tab)
             if (i >= 0) {
@@ -303,7 +303,7 @@ class AppState(
             if (files.isNotEmpty()) message = Message("That is not a PDF", "${files[0].name} is not a PDF file, so it was not added.", false)
             return
         }
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val bad = ArrayList<String>()
         background("Reading the files", wait, onError = { message = Message("Could not add the files", it.message ?: "Unknown problem", true) }) {
             val found = ArrayList<MergeItem>()
@@ -392,7 +392,7 @@ class AppState(
     /** Chooses the PDF to split; its page count is read in the background. */
     fun setSplitSource(file: File, wait: Boolean = false) {
         if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be split.", false); return }
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot split it.", true)
         }) {
@@ -494,7 +494,7 @@ class AppState(
     /** Chooses the PDF to compress; the pictures in it are counted in the background. */
     fun setCompressSource(file: File, wait: Boolean = false) {
         if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be compressed.", false); return }
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot compress it.", true)
         }) { compressSource = CompressSource(file, tools.survey(file)); compressDone = null; message = null }
@@ -640,7 +640,7 @@ class AppState(
     /** Opens the safety copy with its unsaved changes back. When the original has changed or moved since, or is already open, it opens as a separate copy so nothing is overwritten. */
     fun restoreRecoverable(r: Recoverable, wait: Boolean = false) {
         val store = recoveryStore ?: return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Getting ${r.name} back", wait, onError = {
             message = Message("Could not get ${r.name} back", "The safety copy could not be opened. (${it.message ?: "no detail"})", true)
         }) {
@@ -729,7 +729,7 @@ class AppState(
         if (printerChosen == null) return "Choose a printer."
         if (printCopiesValue() == null) return "Choose between 1 and 99 copies."
         when (val p = printPages()) { is leaf.pdf.RangeResult.Problem -> return p.message; is leaf.pdf.RangeResult.Pages -> if (p.pages.isEmpty()) return "There are no pages to print." }
-        if (busy != null) return "Leaf is ${busy!!.replaceFirstChar { it.lowercase() }}."
+        if (busy != null) return "Leaf is ${(busy ?: "working").replaceFirstChar { it.lowercase() }}."
         return null
     }
 
@@ -902,7 +902,7 @@ class AppState(
     /** Chooses the PDF to protect or unprotect; whether it already has a password is read in the background. */
     fun setProtectSource(file: File, wait: Boolean = false) {
         if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be protected.", false); return }
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged, so Leaf cannot protect it.", true)
         }) { protectSource = ProtectSource(file, tools.protection(file)); protectDone = null; message = null; clearProtectSecrets() }
@@ -1009,7 +1009,7 @@ class AppState(
     /** Chooses the PDF whose pages become pictures. */
     fun setConvertSource(file: File, wait: Boolean = false) {
         if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so its pages cannot be turned into pictures.", false); return }
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot convert it.", true)
         }) { convertSource = ConvertSource(file, tools.pageCount(file)); convertRange = ""; picturesDone = null; textDone = null; convertTextSurvey = null; message = null }
@@ -1139,7 +1139,7 @@ class AppState(
 
     /** Makes a new PDF with one empty page of [paper], saves it in Documents and opens it. Pages can be added in Organise. */
     fun newBlankPdf(paper: leaf.pdf.BlankPaper = leaf.pdf.BlankPaper.A4, wait: Boolean = false, folder: File? = null) {
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val target = newFileTarget("New blank ${paper.label} PDF", folder)
         background("Making a new PDF", wait, onError = { message = Message("Could not make a new PDF", it.message ?: "Unknown problem", true) }) {
             tools.blankPdf(paper, 1, target)
@@ -1153,7 +1153,7 @@ class AppState(
 
     /** Makes a one-page A4 PDF from the picture on the clipboard, saves it in Documents and opens it. [picture] is for checks, which have no real clipboard. */
     fun pdfFromClipboard(wait: Boolean = false, folder: File? = null, picture: java.awt.Image? = null) {
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val image = picture ?: runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.imageFlavor) as? java.awt.Image }.getOrNull()
         if (image == null) { message = Message("There is no picture on the clipboard", "Copy a picture or take a screenshot first (for example Win + Shift + S), then try again.", false); return }
         val target = newFileTarget("Clipboard picture", folder)
@@ -1214,7 +1214,7 @@ class AppState(
     /** Chooses the PDF to scan; the pages that already have text are counted in the background. */
     fun setOcrSource(file: File, wait: Boolean = false) {
         if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be scanned.", false); return }
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot scan it.", true)
         }) { ocrSource = OcrSource(file, tools.ocrSurvey(file)); ocrDone = null; message = null }
@@ -1345,7 +1345,7 @@ class AppState(
         val t = active ?: return
         if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so its pages were not added.", false); return }
         if (sameFile(t.file, file)) { message = Message("That is this file", "Choose a different PDF to take pages from.", false); return }
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val at = (t.selection.maxOrNull() ?: (t.doc.view.pageCount - 1)) + 1
         background("Adding pages from ${file.name}", wait, onError = { message = Message("Could not add the pages", "${file.name} is damaged or protected by a password. (${it.message ?: "no detail"})", true) }) {
             val before = t.doc.revision
@@ -2236,7 +2236,7 @@ class AppState(
     /** Moves or resizes a placed picture to [rect] as one undoable edit; its new place is drawn at once, until the new page picture arrives. */
     fun movePicture(n: leaf.pdf.NoteInfo, rect: leaf.pdf.PageRect, png: ByteArray?) {
         val t = active ?: return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         t.pictureGhost = PictureGhost(n.id, n.page, rect, png, t.doc.revision + 1)
         guarded("move the picture", "Moving the picture", soft = true) { it.doc.moveNote(n.id, rect) }
     }
@@ -2420,7 +2420,7 @@ class AppState(
     fun placeChosen(page: Int, rect: leaf.pdf.PageRect) {
         val t = active ?: return
         val what = placing(t) ?: return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val note = leaf.pdf.Note.Picture(page, rect, what.png, what.label)
         t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
         t.signChosen = null; t.pictureChosen = null; t.stampChosen = null // put down, so the next click picks it up to move it
@@ -2502,7 +2502,7 @@ class AppState(
         val fields = t.formFields ?: return
         val f = fields.firstOrNull { it.name == edit.name } ?: run { t.formEdit = null; return }
         val clean = if (f.multiline) text.trimEnd() else text.trim()
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Click outside the box again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Click outside the box again in a moment.", false); return }
         val unchanged = clean == (f.values.firstOrNull() ?: "")
         if (!unchanged) {
             t.doc.formValueProblem(f.name, listOf(clean))?.let { message = Message("This text cannot go in the field", it, true); return }
@@ -2570,7 +2570,7 @@ class AppState(
     fun addMarkup(page: Int, kind: leaf.pdf.MarkupKind, rects: List<leaf.pdf.PageRect>) {
         val t = active ?: return
         if (rects.isEmpty()) return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val tool = NoteTool.entries.first { it.markup == kind }
         val note = leaf.pdf.Note.Markup(page, noteColourFor(t, tool), kind, rects)
         t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
@@ -2614,7 +2614,7 @@ class AppState(
     /** A line, arrow, rectangle or ellipse from [from] to [to] (page fractions), in the chosen colour and thickness. */
     fun addShape(page: Int, kind: leaf.pdf.ShapeKind, from: leaf.pdf.PagePoint, to: leaf.pdf.PagePoint) {
         val t = active ?: return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val filled = t.fillShape && (kind == leaf.pdf.ShapeKind.Rectangle || kind == leaf.pdf.ShapeKind.Ellipse)
         val note = leaf.pdf.Note.Shape(page, t.penColour, kind, from, to, t.penWidth, filled)
         t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
@@ -2641,7 +2641,7 @@ class AppState(
         if (t.textEdit !== edit) return
         val clean = text.trim()
         if (clean.isEmpty()) { t.textEdit = null; return }
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Click outside the box again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Click outside the box again in a moment.", false); return }
         t.doc.noteTextProblem(clean)?.let { message = Message("This text cannot go in a text box", it, true); return }
         t.textEdit = null
         val old = edit.note
@@ -2658,7 +2658,7 @@ class AppState(
         val e = t.commentEdit ?: return
         val clean = text.trim()
         if (clean.isEmpty()) return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         t.commentEdit = null
         val old = e.note
         if (old == null) {
@@ -2671,7 +2671,7 @@ class AppState(
     /** Moves or resizes a text box that is on the page to [rect] (page fractions) as one undoable edit. The box grows downwards if its words need more room. */
     fun moveTextBox(n: leaf.pdf.NoteInfo, rect: leaf.pdf.PageRect) {
         val t = active ?: return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         t.selectedNote = n.id
         guarded("move the text box", "Moving the text box", soft = true) { it.doc.moveNote(n.id, rect) }
     }
@@ -2679,7 +2679,7 @@ class AppState(
     /** Changes the size and/or colour of a text box that is on the page, as one undoable edit. */
     fun styleTextBox(n: leaf.pdf.NoteInfo, sizePt: Float?, colour: Int?) {
         val t = active ?: return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         t.selectedNote = n.id
         guarded("change the text box", "Changing the text box", soft = true) { it.doc.styleTextBox(n.id, sizePt, colour) }
     }
@@ -2687,7 +2687,7 @@ class AppState(
     /** Removes a note; Undo brings it back. */
     fun deleteNote(n: leaf.pdf.NoteInfo) {
         val t = active ?: return
-        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         t.commentEdit = null; t.selectedNote = null
         guarded("delete the note", "Deleting the note", soft = true) { it.doc.deleteNote(n.id) }
     }

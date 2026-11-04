@@ -57,6 +57,8 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
     private var buttonsDown = PointerButtons()
     private val handler = leafKeyHandler(state, pickers)
     /** The last key events the window rules saw (for diagnosing a key that seems to do nothing). */
+    /** Exceptions thrown inside the scene's own coroutines (a failed recomposition shows up here). */
+    val sceneErrors = java.util.concurrent.ConcurrentLinkedDeque<String>()
     val keysSeen = java.util.concurrent.ConcurrentLinkedDeque<String>()
 
     /** What the real window does with a key: Leaf's shortcut rules see it first, and only if they leave it alone does the focused control get it. */
@@ -65,10 +67,16 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
         if (!handler(e)) {
             // draw first so the layout is current, and once more if Compose still trips over a node that just went away
             for (attempt in 1..2) {
-                try { clockNs += 16_000_000L; scene!!.render(clockNs); scene!!.sendKeyEvent(e); break }
-                catch (ex: RuntimeException) { if (attempt == 2) throw ex; Thread.sleep(30); clockNs += 16_000_000L; runCatching { scene!!.render(clockNs) } }
+                try { clockNs += 16_000_000L; renderFrame(); scene!!.sendKeyEvent(e); break }
+                catch (ex: RuntimeException) { if (attempt == 2) throw ex; Thread.sleep(30); clockNs += 16_000_000L; runCatching { renderFrame() } }
             }
         }
+    }
+
+    /** Draws one frame. State written by Leaf's background threads is applied to the scene first (a real window does this on every frame). */
+    private fun renderFrame(): org.jetbrains.skia.Image {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        return scene!!.render(clockNs)
     }
 
     fun <T> ui(block: () -> T): T = try { exec.submit(Callable(block)).get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
@@ -77,7 +85,7 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
 
     private fun build() {
         scene?.close()
-        scene = ImageComposeScene(width, height, Density(density), coroutineContext = dispatcher) {
+        scene = ImageComposeScene(width, height, Density(density), coroutineContext = dispatcher + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> sceneErrors.add(e.toString().take(300)); System.err.println("scene coroutine failed: " + e); e.printStackTrace() }) {
             LeafTheme(state.themeChoice, state.reduceMotion) {
                 Box(Modifier.fillMaxSize()) { LeafRoot(state, pickers, splashDone = true, onSplashDone = {}, dragDrop = false) }
             }
@@ -88,13 +96,13 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
             val wi = f.get(scene)
             wi.javaClass.methods.first { it.name == "setWindowFocused" }.invoke(wi, true)
         }.onFailure { System.err.println("could not focus the scene window: $it") }
-        clockNs += 16_000_000L; scene!!.render(clockNs)
+        clockNs += 16_000_000L; renderFrame()
     }
 
     /** Starts the scene again at a new size or scale (the state, open files and tabs stay). */
     fun resize(w: Int, h: Int, d: Float) { width = w; height = h; density = d; ui { build() } }
 
-    private fun renderOne() { ui { clockNs += 16_000_000L; scene!!.render(clockNs) } }
+    private fun renderOne() { ui { clockNs += 16_000_000L; renderFrame() } }
 
     /** Draws frames for [ms] of real time, so animations, queued page renders and recomposition can land. */
     fun pump(ms: Int) { val end = System.nanoTime() + ms * 1_000_000L; do { renderOne(); Thread.sleep(16) } while (System.nanoTime() < end) }
@@ -109,7 +117,7 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
         return ok
     }
 
-    fun screenshot(): ByteArray = ui { clockNs += 16_000_000L; scene!!.render(clockNs).encodeToData(EncodedImageFormat.PNG)!!.bytes }
+    fun screenshot(): ByteArray = ui { clockNs += 16_000_000L; renderFrame().encodeToData(EncodedImageFormat.PNG)!!.bytes }
 
     // ---- pointer ----
     /** Keys held down during pointer events (set by the click, drag and scroll helpers). */
@@ -123,7 +131,7 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
             else -> buttonsDown
         }
         clockNs += 4_000_000L
-        for (attempt in 1..2) try { clockNs += 4_000_000L; scene!!.render(clockNs); break } catch (ex: RuntimeException) { if (attempt == 2) throw ex; Thread.sleep(30) }
+        for (attempt in 1..2) try { clockNs += 4_000_000L; renderFrame(); break } catch (ex: RuntimeException) { if (attempt == 2) throw ex; Thread.sleep(30) }
         if (type == PointerEventType.Press) clearFocusOutside(Offset(x, y))
         scene!!.sendPointerEvent(type, Offset(x, y), scrollDelta = scroll, timeMillis = clockNs / 1_000_000L, buttons = b, keyboardModifiers = androidx.compose.ui.input.pointer.PointerKeyboardModifiers(isCtrlPressed = heldCtrl, isShiftPressed = heldShift), button = button)
     }

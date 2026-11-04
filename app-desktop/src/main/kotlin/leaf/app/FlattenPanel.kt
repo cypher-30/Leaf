@@ -59,7 +59,7 @@ fun FlattenPanel(state: AppState, modifier: Modifier = Modifier) {
                     LeafButton("Make part of the page", { state.applyFlatten() }, kind = ButtonKind.Primary, icon = LeafIcons.Stamp, enabled = state.flattenCanRun(tab) && !busy)
                     Txt(
                         when {
-                            busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                            busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                             !state.flattenCanRun(tab) -> "Tick at least one kind that was found."
                             else -> "This changes the open file. Nothing is saved until you press Save or Save a copy, and you can undo it."
                         }, Leaf.type.caption, c.textMuted,

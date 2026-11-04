@@ -152,7 +152,7 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                             val why = when {
                                 plan?.pending == true -> "Leaf is still working out the files."
                                 plan?.problem != null -> "Fix the problem above first."
-                                busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                                busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                                 else -> null
                             }
                             Txt(

@@ -58,7 +58,7 @@ fun SanitisePanel(state: AppState, modifier: Modifier = Modifier) {
                     LeafButton("Remove what is ticked", { state.applySanitise() }, kind = ButtonKind.Primary, icon = LeafIcons.Redact, enabled = willRemove.isNotEmpty() && !busy)
                     Txt(
                         when {
-                            busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                            busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                             willRemove.isEmpty() -> "Tick at least one kind that was found."
                             else -> "This changes the open file. Nothing is saved until you press Save or Save a copy, and you can undo it."
                         }, Leaf.type.caption, c.textMuted,

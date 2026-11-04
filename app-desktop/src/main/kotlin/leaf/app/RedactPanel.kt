@@ -95,7 +95,7 @@ fun RedactPanel(state: AppState, modifier: Modifier = Modifier) {
                 working -> null
                 marks.isEmpty() -> "Mark at least one area first."
                 stale -> "Clear the boxes and mark again first."
-                busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                 else -> ""
             }
             if (!working) {

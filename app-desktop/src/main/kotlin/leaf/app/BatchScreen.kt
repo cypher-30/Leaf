@@ -136,7 +136,7 @@ fun BatchScreen(state: AppState, onAddFiles: () -> Unit, onChooseFolder: () -> U
                             val waiting = items.count { it.status == BatchStatus.Waiting }
                             val why = when {
                                 running -> "The batch is running."
-                                busy -> "Leaf is ${state.busy!!.replaceFirstChar { it.lowercase() }}."
+                                busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                                 else -> state.batchProblem()
                             }
                             val note = if (state.batchAction == BatchAction.ScanToText) " Reading scans can take a while." else ""

@@ -23,9 +23,10 @@ class ScriptedPickers(private val allowed: (File, Boolean) -> Boolean) : LeafPic
     val answers = ArrayDeque<List<File>>()
     val asked = ArrayList<String>()
     private fun next(title: String, save: Boolean): List<File> {
-        asked += title
-        val a = answers.removeFirstOrNull() ?: return emptyList()
-        return a.filter { allowed(it, save) }
+        val a = answers.removeFirstOrNull()
+        val kept = a?.filter { allowed(it, save) } ?: emptyList()
+        asked += "$title -> ${if (a == null) "no answer queued (cancelled)" else "${kept.size} of ${a.size} accepted"}"
+        return kept
     }
     override fun file(title: String, save: Boolean, suggested: String?, folder: File?) = next(title + (if (save) " [save]" else ""), save).firstOrNull()
     override fun files(title: String) = next(title, false)
@@ -108,8 +109,8 @@ class AgentServer(private val data: File, private val repo: File) {
             "panel" to t?.panel?.label, "panel_folded" to t?.panelHidden,
             "can_undo" to state.doc?.canUndo, "can_redo" to state.doc?.canRedo, "unsaved" to state.doc?.dirty, "revision" to state.revision,
             "theme" to state.themeChoice.name, "layout" to runCatching { state.pageLayout.name }.getOrNull(), "default_zoom" to state.defaultZoom, "reduce_motion" to state.reduceMotion, "reading_view" to state.readingView, "full_screen" to state.fullscreen,
-            "window" to "${host.width}x${host.height}@${host.density}", "scratch_folder" to work.path,
-            "keys_seen" to host.keysSeen.toList().takeLast(6), "pickers_asked" to pickers.asked.takeLast(8), "pickers_waiting_answers" to pickers.answers.size,
+            "merge_files" to state.mergeItems.map { it.file.name }, "window" to "${host.width}x${host.height}@${host.density}", "scratch_folder" to work.path,
+            "scene_errors" to host.sceneErrors.toList().takeLast(3), "keys_seen" to host.keysSeen.toList().takeLast(6), "pickers_asked" to pickers.asked.takeLast(8), "pickers_waiting_answers" to pickers.answers.size,
         )
     }
 
