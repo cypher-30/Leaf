@@ -96,6 +96,28 @@ fun SettingsScreen(state: AppState, onShowFolder: () -> Unit, modifier: Modifier
                         }
                         SettingRow("Language", "Leaf is in English for now. Other languages are not built yet.") { Txt("English", Leaf.type.label, c.textMuted) }
                     }
+                    Section("Open PDFs with Leaf") {
+                        androidx.compose.runtime.LaunchedEffect(Unit) { state.loadPdfAppStatus() }
+                        val status = state.pdfAppStatus
+                        Txt(
+                            when (status) {
+                                DefaultPdfStatus.Default -> "Windows opens PDF files with Leaf: double-click a PDF anywhere and it opens here."
+                                DefaultPdfStatus.Listed -> "Leaf is one of the programs Windows offers for PDFs, but another program opens them when you double-click. Press the button, then \"Set default\" on the Windows page."
+                                DefaultPdfStatus.ListedElsewhere -> "Windows has Leaf listed for a different copy of Leaf.exe (it was moved or rebuilt). Press the button to point it at this copy."
+                                DefaultPdfStatus.NotListed -> "Windows does not know about Leaf yet. Press the button to add it; Windows then needs one click from you to make it the default, because only you can make that choice."
+                                DefaultPdfStatus.CannotHere -> "This only works from the installed Leaf program (the Leaf shortcut), not while Leaf runs from its build tools."
+                                null -> "Checking what Windows does with PDF files..."
+                            },
+                            Leaf.type.body,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                            LeafButton("Make Leaf open PDFs", { state.makePdfApp() }, kind = ButtonKind.Primary, enabled = status != null && status != DefaultPdfStatus.CannotHere && status != DefaultPdfStatus.Default && state.busy == null)
+                            LeafButton("Open Windows' default apps", { state.openWindowsDefaultApps() }, kind = ButtonKind.Secondary, enabled = status != DefaultPdfStatus.CannotHere)
+                            LeafButton("Take Leaf off the list", { state.forgetPdfApp() }, kind = ButtonKind.Quiet, enabled = (status == DefaultPdfStatus.Default || status == DefaultPdfStatus.Listed || status == DefaultPdfStatus.ListedElsewhere) && state.busy == null)
+                        }
+                        state.pdfAppNote?.let { Txt(it, Leaf.type.label, c.accent) }
+                        Txt("This adds a few entries under your own Windows user (no administrator needed) and nothing else on the PC. \"Take Leaf off the list\" removes them again. Nothing is sent anywhere.", Leaf.type.caption, c.textMuted)
+                    }
                     Section("Keyboard shortcuts") {
                         Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
                             for ((what, keys) in SHORTCUTS) {

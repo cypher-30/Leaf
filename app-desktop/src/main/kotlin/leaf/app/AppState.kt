@@ -64,6 +64,7 @@ class AppState(
     private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null,
     private val printStore: PrintPresetStore? = null, private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools,
     private val recoveryStore: RecoveryStore? = null, private val stampStore: StampStore? = null,
+    private val pdfApp: DefaultPdfApp = DefaultPdfApp(),
 ) {
     /** Every open file, in the order of the tab strip. */
     val tabs = androidx.compose.runtime.mutableStateListOf<DocTab>()
@@ -2238,6 +2239,47 @@ class AppState(
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         t.pictureGhost = PictureGhost(n.id, n.page, rect, png, t.doc.revision + 1)
         guarded("move the picture", "Moving the picture", soft = true) { it.doc.moveNote(n.id, rect) }
+    }
+
+    // ---- Default PDF app (F083) ----
+    /** Whether Windows opens PDFs with Leaf; null until it has been read (Settings reads it when it opens and after each button). */
+    var pdfAppStatus by androidx.compose.runtime.mutableStateOf<DefaultPdfStatus?>(null)
+    /** A plain sentence about the last thing done or refused, or null. */
+    var pdfAppNote by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    suspend fun loadPdfAppStatus() {
+        try { pdfAppStatus = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { pdfApp.status() } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { pdfAppStatus = null }
+    }
+
+    /** Lists Leaf with Windows as a PDF program, then opens Windows' own page for the last click ("Set default"). */
+    fun makePdfApp(wait: Boolean = false, openPage: Boolean = true) {
+        pdfAppNote = null
+        background("Adding Leaf to the programs Windows offers for PDFs", wait, onError = { pdfAppNote = it.message ?: "That did not work." }) {
+            pdfApp.register()
+            pdfAppStatus = pdfApp.status()
+            pdfAppNote = if (pdfAppStatus == DefaultPdfStatus.Default) "Windows already opens PDFs with Leaf."
+                else "Leaf is now in the list. Windows needs one click from you to make it the default: on the page that opened, find Leaf and press \"Set default\"."
+            if (openPage && pdfAppStatus != DefaultPdfStatus.Default) {
+                try { pdfApp.openWindowsPage() } catch (e: Exception) { pdfAppNote += " Windows' page could not be opened from here: open Settings, then Apps, then Default apps." }
+            }
+        }
+    }
+
+    /** Opens Windows' default apps page without changing anything. */
+    fun openWindowsDefaultApps() {
+        pdfAppNote = null
+        try { pdfApp.openWindowsPage() } catch (e: Exception) { pdfAppNote = e.message }
+    }
+
+    /** Takes Leaf out of the list of PDF programs. Another program then becomes the default by itself, or Windows asks next time. */
+    fun forgetPdfApp(wait: Boolean = false) {
+        pdfAppNote = null
+        background("Taking Leaf out of the PDF programs list", wait, onError = { pdfAppNote = it.message ?: "That did not work." }) {
+            pdfApp.unregister()
+            pdfAppStatus = pdfApp.status()
+            pdfAppNote = "Leaf is no longer listed. Your PDF files and Leaf's settings were not touched."
+        }
     }
 
     // ---- Stamps (F015): ready-made ones are drawn on demand, the person's own are kept on this PC (tests keep them in memory) ----

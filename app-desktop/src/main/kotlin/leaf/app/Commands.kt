@@ -75,6 +75,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
     }
     out += PaletteCommand("settings", "Open settings", "Colours, motion, page size, shortcuts and privacy.", LeafIcons.Settings, "Settings", "Ctrl+,",
         listOf("preferences", "options", "configure", "language", "privacy", "shortcuts", "keyboard")) { state.settingsOpen = true }
+    out += PaletteCommand("defaultpdf", "Make Leaf open PDFs", "Add Leaf to the programs Windows offers for PDF files, then open Windows' page where you press Set default.", LeafIcons.Settings, "Settings", null,
+        listOf("default", "default app", "open with", "pdf app", "file association", "double-click", "associate", "set default"), idle, busyNote) { state.settingsOpen = true; state.makePdfApp() }
     out += PaletteCommand("motion", if (state.reduceMotion) "Allow animation" else "Reduce motion", if (state.reduceMotion) "Turn animation back on." else "Turn off animation, such as the start-up logo.", LeafIcons.Settings, "Settings", null,
         listOf("animation", "animations", "accessibility", "still", "calm", "splash")) { state.reduceMotion = !state.reduceMotion }
     if (state.recentList.isNotEmpty()) {
