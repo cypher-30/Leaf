@@ -102,7 +102,10 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
     /** Starts the scene again at a new size or scale (the state, open files and tabs stay). */
     fun resize(w: Int, h: Int, d: Float) { width = w; height = h; density = d; ui { build() } }
 
-    private fun renderOne() { ui { clockNs += 16_000_000L; renderFrame() } }
+    /** One frame. Compose sometimes throws "LayoutNode not found" for a frame while a screen is being swapped; that frame is skipped and the next one is drawn. */
+    private fun renderOne() {
+        for (attempt in 1..3) try { ui { clockNs += 16_000_000L; renderFrame() }; return } catch (e: RuntimeException) { sceneErrors.add("frame skipped: ${e.message?.take(120)}"); Thread.sleep(20) }
+    }
 
     /** Draws frames for [ms] of real time, so animations, queued page renders and recomposition can land. */
     fun pump(ms: Int) { val end = System.nanoTime() + ms * 1_000_000L; do { renderOne(); Thread.sleep(16) } while (System.nanoTime() < end) }

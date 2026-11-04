@@ -1,0 +1,2 @@
+id,severity,feature,title,steps,expected,actual,screenshot,status,found
+"B001","S2","F062","Scan to text fails in the test driver with 'Invalid memory access'","Open leaf-test-3-scan.pdf in the driver, run the Scan to text tool with defaults, press Make a searchable copy","A searchable copy is written (the engine OcrTest passes)","Message 'Could not scan: java.lang.Error: Invalid memory access'. Not yet known whether the real exe does the same; needs a check in the real app or a stack trace.","","open","2026-11-04"
