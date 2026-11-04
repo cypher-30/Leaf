@@ -213,7 +213,7 @@ tasks.register("writeAgentLauncher") {
     dependsOn("classes")
     doLast {
         val msJdk = File("C:/Program Files/Microsoft").listFiles { f -> f.name.startsWith("jdk-17") }?.firstOrNull()?.path
-        val javaHome = listOfNotNull(System.getenv("JAVA_HOME"), msJdk, System.getProperty("java.home")).first { File(it, "bin/java.exe").exists() }
+        val javaHome = listOfNotNull(msJdk, System.getenv("JAVA_HOME"), System.getProperty("java.home")).first { File(it, "bin/java.exe").exists() }
         val out = File(layout.buildDirectory.get().asFile, "agent").also { it.mkdirs() }
         File(out, "run-agent.cmd").writeText(
             "@echo off\r\nsetlocal\r\nset LEAF_DATA_DIR=%TEMP%\\leaf-agent-data\r\ncd /d \"${repo.absolutePath}\"\r\n" +
