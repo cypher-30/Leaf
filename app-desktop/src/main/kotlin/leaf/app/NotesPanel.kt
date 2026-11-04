@@ -55,7 +55,7 @@ enum class NoteTool(val label: String, val key: Char, val icon: ImageVector, val
     Draw("Draw", 'D', LeafIcons.Draw, true, "Drag on the page to draw. Strokes are saved when you pause."),
     Shapes("Shapes", 'S', LeafIcons.Shapes, true, "Drag on the page to draw a shape."),
     TextBox("Text box", 'X', LeafIcons.TextBox, true, "Click or drag on the page, then type. Click outside the box when you are done."),
-    Stamp("Stamp", 'T', LeafIcons.Stamp, false, "Click the page to place a stamp."),
+    Stamp("Stamp", 'T', LeafIcons.Stamp, true, "Opens the Stamps panel."),
 }
 
 /** Which notes the list shows. */

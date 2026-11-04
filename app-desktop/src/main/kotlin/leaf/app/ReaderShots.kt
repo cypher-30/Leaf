@@ -174,6 +174,15 @@ fun main(args: Array<String>) {
             }
             kotlinx.coroutines.runBlocking { state.loadSize(t) }
         }
+        // LEAF_SHOT_STAMPS=empty|chosen|placed|own: open Stamps; chosen picks Approved with the date, placed puts it on the page through the real code path (picked, ready to move), own makes a stamp of one's own.
+        System.getenv("LEAF_SHOT_STAMPS")?.let { mode ->
+            val t = state.active!!
+            state.openStamps()
+            fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150) }
+            if (mode == "chosen") { t.stampDate = true; state.chooseStamp("b:0") }
+            if (mode == "placed") { t.stampDate = true; state.chooseStamp("b:0"); state.placeChosen(2, leaf.pdf.PageRect(0.55f, 0.05f, 0.9f, 0.14f)); settle(); kotlinx.coroutines.runBlocking { state.loadPictures(t) } }
+            if (mode == "own") { t.stampWords = "Checked by Sam"; t.stampInk = leaf.pdf.NoteColours.pens[3]; state.saveStamp(); t.stampWords = "Seen" }
+        }
         // LEAF_SHOT_LINKS=empty|picked|error|done: open Add or edit links; picked chooses the web link on page 3 (use the report; LEAF_SHOT_GOTO=3 to see it), error tries to make a link to a javascript: address, done makes a link through the real code path.
         System.getenv("LEAF_SHOT_LINKS")?.let { mode ->
             val t = state.active!!

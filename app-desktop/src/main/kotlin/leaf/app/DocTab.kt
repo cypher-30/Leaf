@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -189,6 +189,18 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var marksFound by mutableStateOf<leaf.pdf.PageMarkSurvey?>(null)
     /** A plain sentence about the last thing done ("Page numbers added to 11 pages..."), or null. */
     var marksNote by mutableStateOf<String?>(null)
+
+    // ---- Stamps (F015), one set per tab ----
+    var stampsOpen: Boolean
+        get() = panel == ToolPanel.Stamps
+        set(v) = panelFlag(ToolPanel.Stamps, v)
+    /** The stamp chosen to place: "b:<n>" for the n-th ready-made one, "s:<id>" for one of the person's own, or null. */
+    var stampChosen by mutableStateOf<String?>(null)
+    /** Put today's date under the words of the next stamp. */
+    var stampDate by mutableStateOf(false)
+    /** The words and colour typed for a stamp of one's own. */
+    var stampWords by mutableStateOf("")
+    var stampInk by mutableStateOf(leaf.pdf.NoteColours.pens[4])
 
     // ---- Add or edit links (F023), one set per tab ----
     var linksOpen: Boolean

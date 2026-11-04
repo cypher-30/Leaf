@@ -242,8 +242,8 @@ private fun LaunchedEffectOnce(k1: Any?, k2: Any?, block: () -> Unit) {
 @Composable
 fun SignLayer(state: AppState, index: Int) {
     val tab = state.active ?: return
-    if (!tab.signOpen && !tab.addPictureOpen) return
-    val chosen = remember(tab.signChosen, tab.pictureChosen, tab.signOpen) { state.placing(tab) } ?: return
+    if (!tab.signOpen && !tab.addPictureOpen && !tab.stampsOpen) return
+    val chosen = remember(tab.signChosen, tab.pictureChosen, tab.signOpen, tab.stampChosen, tab.stampDate, tab.stampsOpen) { state.placing(tab) } ?: return
     val png = chosen.png
     val aspect = remember(png) { SignatureImages.aspect(png) } ?: return
     val bmp = pictureOf(png)
@@ -309,7 +309,7 @@ private enum class Corner { TopLeft, TopRight, BottomLeft, BottomRight }
 @Composable
 fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
     val tab = state.active ?: return
-    if (!((tab.signOpen && tab.signChosen == null) || (tab.addPictureOpen && tab.pictureChosen == null))) return
+    if (!((tab.signOpen && tab.signChosen == null) || (tab.addPictureOpen && tab.pictureChosen == null) || (tab.stampsOpen && tab.stampChosen == null))) return
     val c = Leaf.colors
     val revision = state.revision
     val all = tab.pictures ?: return

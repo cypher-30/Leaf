@@ -63,7 +63,7 @@ enum class CropSide { Left, Top, Right, Bottom }
 class AppState(
     private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null,
     private val printStore: PrintPresetStore? = null, private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools,
-    private val recoveryStore: RecoveryStore? = null,
+    private val recoveryStore: RecoveryStore? = null, private val stampStore: StampStore? = null,
 ) {
     /** Every open file, in the order of the tab strip. */
     val tabs = androidx.compose.runtime.mutableStateListOf<DocTab>()
@@ -230,6 +230,7 @@ class AppState(
             if (flattenAfterOpen) { tab.flattenOpen = true; flattenAfterOpen = false }
             if (marksAfterOpen) { tab.marksOpen = true; marksAfterOpen = false }
             if (sizeAfterOpen) { tab.sizeOpen = true; sizeAfterOpen = false }
+            if (stampsAfterOpen) { tab.stampsOpen = true; stampsAfterOpen = false }
             if (linksAfterOpen) { tab.linksOpen = true; linksAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
@@ -531,7 +532,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1399,6 +1400,7 @@ class AppState(
             ToolPanel.Marks -> closeMarks()
             ToolPanel.Size -> closeSize()
             ToolPanel.Links -> closeLinks()
+            ToolPanel.Stamps -> closeStamps()
             null -> {}
         }
     }
@@ -1424,6 +1426,7 @@ class AppState(
             ToolPanel.Marks -> closeMarks()
             ToolPanel.Size -> closeSize()
             ToolPanel.Links -> closeLinks()
+            ToolPanel.Stamps -> if (t.stampChosen != null) t.stampChosen = null else if (t.pictureSelected != null) selectPicture(null) else closeStamps()
             null -> return false
         }
         return true
@@ -2237,6 +2240,47 @@ class AppState(
         guarded("move the picture", "Moving the picture", soft = true) { it.doc.moveNote(n.id, rect) }
     }
 
+    // ---- Stamps (F015): ready-made ones are drawn on demand, the person's own are kept on this PC (tests keep them in memory) ----
+    val stamps = androidx.compose.runtime.mutableStateListOf<SavedStamp>().also { l -> stampStore?.list()?.let { l.addAll(it) } }
+    val stampsOpen: Boolean get() = active?.stampsOpen ?: false
+    var stampsAfterOpen = false
+
+    /** Opens the Stamps panel for the shown file. Returns false when a file must be chosen first. */
+    fun openStamps(): Boolean {
+        val t = active ?: run { stampsAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Stamps)) return true
+        t.stampsOpen = true
+        return true
+    }
+    fun closeStamps() { val t = active; if (t != null) { t.stampsOpen = false; t.stampChosen = null; t.pictureSelected = null; t.pictureGhost = null }; stampsAfterOpen = false }
+    fun chooseStamp(id: String?) { val t = active ?: return; t.stampChosen = if (t.stampChosen == id) null else id; if (t.stampChosen != null) { t.pictureSelected = null; t.cropKeep = null } }
+
+    /** The picture of the chosen stamp now (so the date is today's), or null when nothing is chosen. */
+    fun stampPng(t: DocTab): ByteArray? {
+        val id = t.stampChosen ?: return null
+        return when {
+            id.startsWith("b:") -> StampImages.builtIn.getOrNull(id.drop(2).toIntOrNull() ?: -1)?.let { StampImages.make(it.words, it.rgb, t.stampDate) }
+            id.startsWith("s:") -> stamps.firstOrNull { it.id == id.drop(2) }?.let { StampImages.make(it.words, it.rgb, t.stampDate) }
+            else -> null
+        }
+    }
+
+    /** Keeps the typed words as a stamp of one's own and chooses it. False (with a message) when it could not be kept. */
+    fun saveStamp(): Boolean {
+        val t = active ?: return false
+        val words = t.stampWords.trim().replace(Regex("\\s+"), " ")
+        if (words.isEmpty()) return false
+        val s = try { stampStore?.add(words, t.stampInk) ?: SavedStamp("mem-" + System.nanoTime(), words, t.stampInk) }
+        catch (e: Exception) { message = Message("Could not keep the stamp", e.message ?: "Leaf could not write to its data folder.", true); return false }
+        stamps.add(s); t.stampChosen = "s:${s.id}"; t.stampWords = ""; t.pictureSelected = null
+        return true
+    }
+    fun deleteStamp(id: String) {
+        stampStore?.delete(id); stamps.removeAll { it.id == id }
+        tabs.forEach { if (it.stampChosen == "s:$id") it.stampChosen = null }
+    }
+
     // ---- Add picture (F020) ----
     val addPictureOpen: Boolean get() = active?.addPictureOpen ?: false
     var pictureAfterOpen = false
@@ -2323,6 +2367,7 @@ class AppState(
     class Placing(val key: String, val png: ByteArray, val label: String)
     fun placing(t: DocTab): Placing? = when {
         t.signOpen -> signatures.firstOrNull { it.id == t.signChosen }?.let { Placing(it.id, it.png(), "Signature") }
+        t.stampsOpen -> stampPng(t)?.let { Placing(t.stampChosen + (if (t.stampDate) "+date" else ""), it, "Stamp") }
         t.addPictureOpen -> t.pictureChosen?.let { Placing("picture-" + System.identityHashCode(it), it.png, "Picture") }
         else -> null
     }
@@ -2336,7 +2381,7 @@ class AppState(
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${busy!!.replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val note = leaf.pdf.Note.Picture(page, rect, what.png, what.label)
         t.pendingNotes.add(PendingNote(note, t.doc.revision + 1))
-        t.signChosen = null; t.pictureChosen = null // put down, so the next click picks it up to move it
+        t.signChosen = null; t.pictureChosen = null; t.stampChosen = null // put down, so the next click picks it up to move it
         guarded("place the ${what.label.lowercase()}", "Adding the ${what.label.lowercase()}", soft = true) {
             it.doc.addNotes(listOf(note))
             it.pictureSelected = it.doc.view.allNotes().lastOrNull { n -> n.kind == leaf.pdf.NoteKind.Picture }?.id
@@ -2460,6 +2505,7 @@ class AppState(
     fun chooseTool(tool: NoteTool?) {
         val t = active ?: return
         if (tool != null && !tool.built) return
+        if (tool == NoteTool.Stamp) { openStamps(); return } // stamps have their own panel
         flushInk(t)
         t.noteTool = if (tool == t.noteTool) null else tool
     }

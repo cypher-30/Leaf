@@ -40,7 +40,7 @@ class NotesUiTest {
         s.chooseTool(NoteTool.Highlight); assertEquals(NoteTool.Highlight, s.noteTool)
         s.chooseTool(NoteTool.Underline); assertEquals(NoteTool.Underline, s.noteTool)
         s.chooseTool(NoteTool.Underline); assertNull(s.noteTool)
-        s.chooseTool(NoteTool.Stamp); assertNull(s.noteTool, "the stamp is not built")
+        s.chooseTool(NoteTool.Stamp); assertNull(s.noteTool, "the stamp tool opens the Stamps panel instead of marking the page"); assertTrue(s.stampsOpen); s.openNotes()
         s.chooseTool(NoteTool.Highlight); s.closeNotes(); assertNull(s.noteTool, "closing the panel puts the tool down")
         done(s)
     }
