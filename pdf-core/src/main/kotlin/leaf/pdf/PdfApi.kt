@@ -13,6 +13,12 @@ class OutlineItem(val title: String, val pageIndex: Int?, val children: List<Out
  */
 class PageLink(val left: Float, val top: Float, val right: Float, val bottom: Float, val uri: String?, val destPage: Int?)
 
+/**
+ * A link that can be edited: [id] names it for [PdfDocument.changeLink] and friends (ids change after any edit, so read the list again),
+ * [rect] is its box on page [page] (zero-based) as displayed. Exactly one of [uri] and [destPage] is set, or neither when the link goes somewhere Leaf cannot show ([other]).
+ */
+class LinkSpot(val id: String, val page: Int, val rect: PageRect, val uri: String?, val destPage: Int?, val other: Boolean)
+
 /** A box on a page as fractions (0..1) of the page as displayed, origin top-left. */
 class PageRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
@@ -328,6 +334,14 @@ interface PdfDocument : AutoCloseable {
     fun setOutline(items: List<OutlineItem>)
     /** The pages (zero-based, in order) that show nothing but paper: no printing, notes or drawing once tiny specks and scanner edge lines are ignored. Looks at the pages as drawn; blocks, so call off the UI thread. [onProgress] gets (pages checked, pages). */
     fun blankPages(onProgress: (Int, Int) -> Unit = { _, _ -> }): List<Int>
+    /** Every clickable link box in the file that is a real link in the file (not a web address Leaf merely spotted in the text). Reads the file; blocks, so call off the UI thread. */
+    fun linkSpots(): List<LinkSpot>
+    /** Adds a link box on [page] (zero-based) to a web or email address ([uri]) or to another page ([destPage], zero-based), in one undoable step. Refuses, in plain words, an address Leaf will not link to and a page the file does not have. */
+    fun addLink(page: Int, rect: PageRect, uri: String?, destPage: Int?)
+    /** Points the link [id] somewhere else, in one undoable step. Same refusals as [addLink]. */
+    fun changeLink(id: String, uri: String?, destPage: Int?)
+    /** Takes the link [id] off its page, in one undoable step. The words or picture under it are not touched. */
+    fun deleteLink(id: String)
     /** Brings back everything outside the edges of [pages], in one undoable step; returns how many pages were cropped before. */
     fun resetCrop(pages: List<Int>): Int
     /** The pages (zero-based) whose edges are currently hidden. Reads the file; blocks, so call off the UI thread. */

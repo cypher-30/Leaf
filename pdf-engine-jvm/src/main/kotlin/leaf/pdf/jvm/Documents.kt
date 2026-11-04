@@ -273,6 +273,11 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return n
     }
 
+    override fun linkSpots(): List<leaf.pdf.LinkSpot> = Loader.loadPDF(output.file).use { LinkEdit.read(it) }
+    override fun addLink(page: Int, rect: leaf.pdf.PageRect, uri: String?, destPage: Int?) = edit { d -> LinkEdit.add(d, page, rect, uri, destPage) }
+    override fun changeLink(id: String, uri: String?, destPage: Int?) = edit { d -> LinkEdit.change(d, id, uri, destPage) }
+    override fun deleteLink(id: String) = edit { d -> LinkEdit.delete(d, id) }
+
     override fun cropPages(margins: leaf.pdf.PageMargins, pages: List<Int>) = edit { d -> PdfCrop.crop(d, pages, pages.map { margins }) }
     override fun cropToContent(pages: List<Int>, paddingPt: Float): Int {
         require(pages.isNotEmpty()) { "Choose at least one page." }
