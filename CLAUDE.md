@@ -6,7 +6,7 @@ The user's own Windows PDF editor (Kotlin + Compose Desktop) replacing PDFgear 2
 - Commit per change. **Push only when asked.** Subagents only when asked.
 - **No paywall of any kind**: no tiers, locked tools, trials, ads, upsell, accounts, telemetry. Fully offline. Free tools first; ask before anything paid, and before any AGPL/commercial library (MuPDF, Ghostscript, iText are not approved).
 - Clean room: never inspect the installed PDFgear or PDFsam folders (the user drives them). Never fabricate reviews, quotes or measurements. Assets licensed-only.
-- Scope is in `replica/features.csv` (81 selected rows; excluded F036, F055, F084-F087). Mark rows `partial`/`implemented` when built; only the test stage sets `verified`.
+- Scope is in `replica/features.csv` (81 selected rows; excluded F036, F055, F084-F087). Mark rows `partial`/`implemented` when built; only the test stage sets `verified` (37 are, from driver evidence only).
 - Tokens only in UI: no raw colours or sizes in components. Tokens come from `replica/design/claude-design-tokens.json`; regenerate with `python -I tools/update_tokens.py` then `python -I tools/gen_theme.py`; check contrast with `~/.claude/skills/replica-design/contrast.py`. Never edit `Tokens.kt` by hand.
 - Plain-language UI text: say what will happen, no jargon without a one-line explanation. Every state: loading, empty, filled, error, disabled, light and dark, reduce-motion.
 - Report honestly: say what was and was not checked (for example offscreen render vs real window), and keep known gaps in `replica/build-log.md`.
@@ -16,6 +16,11 @@ The user's own Windows PDF editor (Kotlin + Compose Desktop) replacing PDFgear 2
 - **Before packaging or launching, run `tasklist //FI "IMAGENAME eq Leaf.exe"`.** A running Leaf is the user's own session: ask them to close it; never stop Leaf by name (it did close their session once, 2026-10-20). Launch checks only when none is running, with a scratch `LEAF_DATA_DIR`, stopping only what you started.
 - Every time you ask the user to test, first run `:app-desktop:createDistributable` so the desktop shortcut `Leaf.lnk` (it points at `app-desktop\build\compose\binaries\main\app\Leaf\Leaf.exe`) opens the NEW build, then launch the exe once yourself to confirm a window appears. Tell the user to open Leaf from that shortcut.
 - The Leaf logo (`replica/design/assets/leaf-icon-32-48.svg`, rendered to `app-desktop/icons/leaf.ico` and `src/main/resources/leaf-icon.png`) is the app and window icon for now; Claude Design supplies the final one later.
+
+## Test driver (MCP), 2026-11-04
+- `leaf-test` MCP server (`.mcp.json`) drives Leaf offscreen with real pointer and key input; guide in `replica/test-driver.md`, short version `tools/agent/README.md`. Build the launcher with `:app-desktop:writeAgentLauncher`, run scenarios with `python -I tools/agent/scenarios/<name>.py`. Results go to `replica/test-results.csv` and `replica/bugs.csv`.
+- Every new feature gets a scenario in the same commit. File dialogs only through `LeafPickers` / `LocalPickers.current` (`PickerGuardTest`); never `busy!!` (`BusyReadTest`); the driver runs on the Microsoft JDK 17, not Android Studio's.
+- It does not replace the user's real-window testing: say so in every report.
 
 ## Layout
 - `pdf-core` interfaces only; `pdf-engine-jvm` is the only module allowed to import PDFBox/PDFium/Tess4J; `ui-core` theme + components + catalogue; `app-desktop` the app. Details in `HANDOFF.md` and `replica/architecture.md`.
