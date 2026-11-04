@@ -76,12 +76,12 @@ Scope (user decision, 2026-10-19): every must/should/could feature in `replica/f
 - Also in `spikes/testdata/` (git-ignored, regenerate with `spikes` `GenPdfs`): `text300.pdf` (300 text pages), `scan120.pdf` (409 MB, 120 scan pages), small edit-sample PDFs.
 Seen so far in Leaf (offscreen renders only): all three open and render; screenshots in `replica/clone-screens/test-*.png`. The user also opened the app and confirmed it works.
 
-## Bugs found and status (also in `replica/build-log.md`; `replica/bugs.csv` not created yet, create it when testing starts)
-| Bug | Sev | Status |
-| --- | --- | --- |
-| Page colours wrong (red/blue swapped): PDFium returns RGBA, slice assumed BGRA; hidden by black-and-white test pages | S2 | **Fixed** (`AppState.toImageBitmap` uses RGBA_8888). Always test coloured pages. |
-| Form fields (and their pre-filled values) are not drawn | S2 | **Fixed for drawing** (2026-10-20: form env + `nRenderPageToAddress`, see build-log). Fields are still not editable (F029 todo). |
-| Links in documents are not clickable; Contents tree only unit-tested, not exercised in the UI | S3 | **Links: fixed in code** (2026-10-20, tested in the engine, not yet clicked in the real window by me). Contents tree still open. |
+## Bugs found and status (`replica/bugs.csv` is now the list)
+- B001 invalid: OCR "Invalid memory access" only under Android Studio's runtime; fine on Microsoft JDK 17. B002 fixed: sans text could turn monospace (font alias collision). B003 fixed: `busy!!` race crashed Merge (guard `BusyReadTest`). B004 open S3: reader controls remain in the accessibility tree under full-page tools. Also fixed: Add picture and Sign opened real Windows dialogs (guard `PickerGuardTest`, `LocalPickers`).
+
+## Test driver and test pass (2026-11-04)
+- See `tools/agent/README.md`. Scenarios run: reader, notes, tools, organise, panels, edit, f023_links (about 130 numbered tests, all passing on the last run). 37 rows in `replica/features.csv` are now `verified` (driver evidence only). Still `partial`: F004 (split view not tested), F010 print, F018, F019/F020 (need the user's sample PDFs), F033 (placing a signature), F041, F042, F068 (only listing tested), F071, F075, F078, F079, F081, F082, F083, F057 and others not yet scripted.
+- `LiveTextPreviewTest.cancellingWhileThePreviewIsBeingMadeLeavesNothingBehind` failed once in a full run (timing, "after 140 ms") and passed on three reruns: treat as flaky.
 
 ## How to run
 - **Android Studio** (user's choice; "it's updated"): File > Open > `C:\Users\Alvin\DEV\Leaf` (the Gradle project is at the root). Run `:app-desktop:run` from the Gradle tool window, or `:pdf-engine-jvm:test` for tests. Needs JDK 17 (Microsoft 17.0.20.1 is installed).
