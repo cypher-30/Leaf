@@ -210,11 +210,9 @@ private fun PictureSignature(state: AppState) {
     var removeWhite by remember { mutableStateOf(true) }
     var file by remember { mutableStateOf<java.io.File?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val pickers = LocalPickers.current
     LeafButton("Choose a picture...", {
-        val d = java.awt.FileDialog(null as java.awt.Frame?, "Choose a picture of your signature", java.awt.FileDialog.LOAD)
-        d.setFilenameFilter { _, n -> n.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") } }
-        d.isVisible = true
-        d.file?.let { file = java.io.File(d.directory, it); problem = null }
+        pickers?.pictures("Choose a picture of your signature")?.firstOrNull()?.let { file = it; problem = null }
     }, kind = ButtonKind.Secondary, icon = LeafIcons.PictureAsPdf)
     Txt("A photo or scan of your signature on white paper works best (PNG or JPEG).", Leaf.type.caption, c.textMuted)
     LeafCheckbox(removeWhite, { removeWhite = it }, "Make the white background see-through")

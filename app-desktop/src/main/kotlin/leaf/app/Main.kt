@@ -192,6 +192,9 @@ interface LeafPickers {
     fun show(f: File)
 }
 
+/** The file pickers for panels that need one deep inside a screen (Add picture, Sign). The window and the test driver each provide their own. */
+val LocalPickers = androidx.compose.runtime.staticCompositionLocalOf<LeafPickers?> { null }
+
 /** The real pickers: Windows' own dialogs over [frame]. */
 class WindowPickers(private val frame: () -> Frame) : LeafPickers {
     override fun file(title: String, save: Boolean, suggested: String?, folder: File?) = pickFile(frame(), title, save, suggested, folder)
@@ -266,6 +269,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
     // Take keyboard focus at start so shortcuts such as Ctrl+O work on the Home screen before anything is clicked.
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { rootFocus.requestFocus() }
+        androidx.compose.runtime.CompositionLocalProvider(LocalPickers provides pickers) {
         LeafTheme(state.themeChoice, state.reduceMotion) {
             var dropping by remember { mutableStateOf(false) }
             val dropTarget = remember {
@@ -380,6 +384,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                     DiscardDialog(onKeep = { state.askDiscard = null }, onDiscard = { state.askDiscard = null; go() })
                 }
             }
+        }
         }
 }
 

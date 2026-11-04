@@ -35,11 +35,9 @@ fun AddPicturePanel(state: AppState, modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
             Txt("Put a picture from a file on a page: a logo, a photo, a stamp. Then move it, make it bigger or smaller, turn it or crop it. The file stays where it is; Leaf copies the picture into the PDF.", Leaf.type.caption, c.textMuted)
 
+            val pickers = LocalPickers.current
             LeafButton("Choose a picture...", {
-                val d = java.awt.FileDialog(null as java.awt.Frame?, "Choose a picture to add", java.awt.FileDialog.LOAD)
-                d.setFilenameFilter { _, n -> n.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".gif") || it.endsWith(".bmp") } }
-                d.isVisible = true
-                d.file?.let { state.chooseAddPicture(java.io.File(d.directory, it)) }
+                pickers?.pictures("Choose a picture to add")?.firstOrNull()?.let { state.chooseAddPicture(it) }
             }, kind = ButtonKind.Primary, icon = LeafIcons.Image, enabled = state.busy == null)
             tab.pictureNote?.let { LeafBanner("Leaf cannot use that file", it, BannerKind.Warning, Modifier.fillMaxWidth()) }
 
