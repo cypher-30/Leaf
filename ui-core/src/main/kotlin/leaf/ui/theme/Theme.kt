@@ -25,16 +25,16 @@ private fun load(res: String): ByteArray =
     Thread.currentThread().contextClassLoader.getResourceAsStream(res)!!.use { it.readBytes() }
 
 /** The Atkinson fonts are variable; one Skia typeface is cloned per weight so 400/500/600/700 really differ. */
-private class VariableFace(res: String) {
+private class VariableFace(res: String, private val name: String) {
     private val base = FontMgr.default.makeFromData(Data.makeFromBytes(load(res)))!!
     private val cache = HashMap<Int, FontFamily>()
     fun at(weight: Int): FontFamily = cache.getOrPut(weight) {
-        FontFamily(PlatformTypeface(base.makeClone(arrayOf(FontVariation("wght", weight.toFloat()))), "leaf-$weight"))
+        FontFamily(PlatformTypeface(base.makeClone(arrayOf(FontVariation("wght", weight.toFloat()))), "leaf-$name-$weight"))
     }
 }
 
-private val sansFace by lazy { VariableFace("fonts/AtkinsonHyperlegibleNext.ttf") }
-private val monoFace by lazy { VariableFace("fonts/AtkinsonHyperlegibleMono.ttf") }
+private val sansFace by lazy { VariableFace("fonts/AtkinsonHyperlegibleNext.ttf", "sans") }
+private val monoFace by lazy { VariableFace("fonts/AtkinsonHyperlegibleMono.ttf", "mono") }
 val DocumentFont: FontFamily = FontFamily.Serif // Georgia is a system font; used only for document previews
 
 private fun style(t: TypeSpec, f: VariableFace) = TextStyle(

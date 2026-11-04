@@ -91,6 +91,17 @@ class Leaf:
         r = self.call("screenshot", name=name)
         return r.replace("saved: ", "") if isinstance(r, str) else str(r)
 
+    def node(self, text, exact=False, nth=0):
+        t = text.lower(); n = 0
+        for x in self.tree(limit=500):
+            for v in (x["text"], x["description"]):
+                if v and ((v.lower() == t) if exact else (t in v.lower())):
+                    if n == nth:
+                        return x
+                    n += 1
+                    break
+        return None
+
     def has(self, text, exact=False):
         t = text.lower()
         for n in self.tree(limit=400):
@@ -108,6 +119,24 @@ class Leaf:
             self.failed.append((test, note))
         print(("PASS " if ok else "FAIL ") + test + "  " + note)
         return ok
+
+    def t(self, test, feature, note, fn, shot=None):
+        """Runs fn() (returns True/False, or (bool, extra text)); an exception counts as a failure with its message. Optional screenshot name as evidence."""
+        extra = ""
+        try:
+            r = fn()
+            if isinstance(r, tuple):
+                r, extra = r
+            ok = bool(r)
+        except Exception as e:
+            ok, extra = False, f"error: {e}"
+        ev = ""
+        try:
+            if shot:
+                ev = self.shot(shot)
+        except Exception:
+            pass
+        return self.check(test, feature, ok, note + (f" [{extra}]" if extra else ""), ev)
 
     def bug(self, severity, feature, title, steps, expected, actual, screenshot=""):
         return self.call("log_bug", severity=severity, feature=feature, title=title, steps=steps, expected=expected, actual=actual, screenshot=screenshot)

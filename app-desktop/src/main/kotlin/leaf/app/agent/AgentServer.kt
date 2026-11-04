@@ -107,7 +107,7 @@ class AgentServer(private val data: File, private val repo: File) {
             "file" to t?.file?.path, "page" to t?.currentPage?.plus(1), "pages" to state.doc?.view?.pageCount, "zoom" to t?.zoom,
             "panel" to t?.panel?.label, "panel_folded" to t?.panelHidden,
             "can_undo" to state.doc?.canUndo, "can_redo" to state.doc?.canRedo, "unsaved" to state.doc?.dirty, "revision" to state.revision,
-            "theme" to state.themeChoice.name, "reading_view" to state.readingView, "full_screen" to state.fullscreen,
+            "theme" to state.themeChoice.name, "layout" to runCatching { state.pageLayout.name }.getOrNull(), "default_zoom" to state.defaultZoom, "reduce_motion" to state.reduceMotion, "reading_view" to state.readingView, "full_screen" to state.fullscreen,
             "window" to "${host.width}x${host.height}@${host.density}", "scratch_folder" to work.path,
             "keys_seen" to host.keysSeen.toList().takeLast(6), "pickers_asked" to pickers.asked.takeLast(8), "pickers_waiting_answers" to pickers.answers.size,
         )
@@ -186,17 +186,17 @@ class AgentServer(private val data: File, private val repo: File) {
             val f = a.str("filter")
             host.nodes().filter { f == null || nodeMatches(it, f, false) }.take(a.int("limit") ?: 120).map { it.toMap() }
         },
-        Tool("click_text", "Click the control whose text or description matches (prefers clickable ones). nth picks among several matches (0 = first).", mapOf("text" to ("string" to "Words on or describing the control"), "exact" to ("boolean" to "Match the whole text, not part"), "nth" to ("integer" to "Which match, from 0"), "right" to ("boolean" to "Right-click")), listOf("text")) { a ->
-            val n = findNode(a); host.click(n.cx, n.cy, a.bool("right") ?: false); host.settle(extraMs = 300); mapOf("clicked" to n.toMap(), "state" to stateMap())
+        Tool("click_text", "Click the control whose text or description matches (prefers clickable ones). nth picks among several matches (0 = first).", mapOf("text" to ("string" to "Words on or describing the control"), "exact" to ("boolean" to "Match the whole text, not part"), "nth" to ("integer" to "Which match, from 0"), "right" to ("boolean" to "Right-click"), "ctrl" to ("boolean" to "Hold Ctrl"), "shift" to ("boolean" to "Hold Shift")), listOf("text")) { a ->
+            val n = findNode(a); host.click(n.cx, n.cy, a.bool("right") ?: false, 1, a.bool("ctrl") ?: false, a.bool("shift") ?: false); host.settle(extraMs = 300); mapOf("clicked" to n.toMap(), "state" to stateMap())
         },
-        Tool("click", "Click at window coordinates (pixels, from ui_tree or a screenshot).", mapOf("x" to ("number" to "x"), "y" to ("number" to "y"), "right" to ("boolean" to "Right-click"), "double" to ("boolean" to "Double-click")), listOf("x", "y")) { a ->
-            host.click(a.dbl("x")!!.toFloat(), a.dbl("y")!!.toFloat(), a.bool("right") ?: false, if (a.bool("double") == true) 2 else 1); host.settle(extraMs = 300); stateMap()
+        Tool("click", "Click at window coordinates (pixels, from ui_tree or a screenshot).", mapOf("x" to ("number" to "x"), "y" to ("number" to "y"), "right" to ("boolean" to "Right-click"), "double" to ("boolean" to "Double-click"), "ctrl" to ("boolean" to "Hold Ctrl"), "shift" to ("boolean" to "Hold Shift")), listOf("x", "y")) { a ->
+            host.click(a.dbl("x")!!.toFloat(), a.dbl("y")!!.toFloat(), a.bool("right") ?: false, if (a.bool("double") == true) 2 else 1, a.bool("ctrl") ?: false, a.bool("shift") ?: false); host.settle(extraMs = 300); stateMap()
         },
         Tool("drag", "Press at (x1,y1), move to (x2,y2) in steps, release. For drawing boxes, moving and resizing things, selecting words.", mapOf("x1" to ("number" to "start x"), "y1" to ("number" to "start y"), "x2" to ("number" to "end x"), "y2" to ("number" to "end y")), listOf("x1", "y1", "x2", "y2")) { a ->
             host.drag(a.dbl("x1")!!.toFloat(), a.dbl("y1")!!.toFloat(), a.dbl("x2")!!.toFloat(), a.dbl("y2")!!.toFloat()); host.settle(extraMs = 300); stateMap()
         },
-        Tool("scroll", "Scroll the mouse wheel at a point (positive dy scrolls down; with ctrl held use press_key instead).", mapOf("x" to ("number" to "x"), "y" to ("number" to "y"), "dy" to ("number" to "wheel clicks, e.g. 3 or -3")), listOf("x", "y", "dy")) { a ->
-            host.scroll(a.dbl("x")!!.toFloat(), a.dbl("y")!!.toFloat(), a.dbl("dy")!!.toFloat()); host.settle(extraMs = 300); stateMap()
+        Tool("scroll", "Scroll the mouse wheel at a point (positive dy scrolls down; with ctrl held use press_key instead).", mapOf("x" to ("number" to "x"), "y" to ("number" to "y"), "dy" to ("number" to "wheel clicks, e.g. 3 or -3"), "ctrl" to ("boolean" to "Hold Ctrl (zoom)")), listOf("x", "y", "dy")) { a ->
+            host.scroll(a.dbl("x")!!.toFloat(), a.dbl("y")!!.toFloat(), a.dbl("dy")!!.toFloat(), a.bool("ctrl") ?: false); host.settle(extraMs = 300); stateMap()
         },
         Tool("go_to_page", "Scroll the open document to a page (from 1), as the Pages list or Go to page would. A shortcut, not a UI test: use click on a thumbnail to test the list itself.", mapOf("page" to ("integer" to "Page number from 1")), listOf("page")) { a -> state.goToPage(a.int("page")!! - 1); host.settle(extraMs = 600); stateMap() },
         Tool("type_text", "Type text into whatever has the keyboard (click a text box first).", mapOf("text" to ("string" to "Text to type")), listOf("text")) { a -> host.type(a.str("text")!!); host.pump(200); stateMap() },

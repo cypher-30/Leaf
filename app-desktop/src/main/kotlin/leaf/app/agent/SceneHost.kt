@@ -62,7 +62,13 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
     /** What the real window does with a key: Leaf's shortcut rules see it first, and only if they leave it alone does the focused control get it. */
     private fun sendKey(e: androidx.compose.ui.input.key.KeyEvent) = ui {
         keysSeen.add("${e.type}:${e.key}:ctrl=${e.isCtrlPressed}")
-        if (!handler(e)) scene!!.sendKeyEvent(e)
+        if (!handler(e)) {
+            // draw first so the layout is current, and once more if Compose still trips over a node that just went away
+            for (attempt in 1..2) {
+                try { clockNs += 16_000_000L; scene!!.render(clockNs); scene!!.sendKeyEvent(e); break }
+                catch (ex: RuntimeException) { if (attempt == 2) throw ex; Thread.sleep(30); clockNs += 16_000_000L; runCatching { scene!!.render(clockNs) } }
+            }
+        }
     }
 
     fun <T> ui(block: () -> T): T = try { exec.submit(Callable(block)).get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
@@ -106,6 +112,10 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
     fun screenshot(): ByteArray = ui { clockNs += 16_000_000L; scene!!.render(clockNs).encodeToData(EncodedImageFormat.PNG)!!.bytes }
 
     // ---- pointer ----
+    /** Keys held down during pointer events (set by the click, drag and scroll helpers). */
+    private var heldCtrl = false
+    private var heldShift = false
+
     private fun pointer(type: PointerEventType, x: Float, y: Float, button: PointerButton? = null, scroll: Offset = Offset.Zero) = ui {
         val b = when (type) {
             PointerEventType.Press -> { buttonsDown = buttonsFor(button, true); buttonsDown }
@@ -113,8 +123,21 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
             else -> buttonsDown
         }
         clockNs += 4_000_000L
-        scene!!.sendPointerEvent(type, Offset(x, y), scrollDelta = scroll, timeMillis = clockNs / 1_000_000L, buttons = b, button = button)
+        for (attempt in 1..2) try { clockNs += 4_000_000L; scene!!.render(clockNs); break } catch (ex: RuntimeException) { if (attempt == 2) throw ex; Thread.sleep(30) }
+        if (type == PointerEventType.Press) clearFocusOutside(Offset(x, y))
+        scene!!.sendPointerEvent(type, Offset(x, y), scrollDelta = scroll, timeMillis = clockNs / 1_000_000L, buttons = b, keyboardModifiers = androidx.compose.ui.input.pointer.PointerKeyboardModifiers(isCtrlPressed = heldCtrl, isShiftPressed = heldShift), button = button)
     }
+
+    /** The real window takes focus away from a text box when the mouse is pressed outside it; a bare scene does not, so do the same here. */
+    private fun clearFocusOutside(at: Offset) {
+        runCatching {
+            val inner = ImageComposeScene::class.java.getDeclaredField("scene").also { it.isAccessible = true }.get(scene)
+            val fm = inner.javaClass.getMethod("getFocusManager").also { it.isAccessible = true }.invoke(inner)
+            val m = fm.javaClass.methods.first { it.name.startsWith("clearFocusIfOutsideOfActiveFocusTargetNode") }
+            m.isAccessible = true; m.invoke(fm, at.packedValue)
+        }.onFailure { if (!warnedFocus) { warnedFocus = true; System.err.println("could not clear focus on press: $it") } }
+    }
+    private var warnedFocus = false
 
     private fun buttonsFor(button: PointerButton?, down: Boolean) = when (button) {
         PointerButton.Secondary -> PointerButtons(isSecondaryPressed = down)
@@ -124,7 +147,12 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
 
     fun move(x: Float, y: Float) { pointer(PointerEventType.Move, x, y); renderOne() }
 
-    fun click(x: Float, y: Float, right: Boolean = false, count: Int = 1) {
+    fun click(x: Float, y: Float, right: Boolean = false, count: Int = 1, ctrl: Boolean = false, shift: Boolean = false) {
+        heldCtrl = ctrl; heldShift = shift
+        try { click0(x, y, right, count) } finally { heldCtrl = false; heldShift = false }
+    }
+
+    private fun click0(x: Float, y: Float, right: Boolean, count: Int) {
         val btn = if (right) PointerButton.Secondary else PointerButton.Primary
         pointer(PointerEventType.Enter, x, y); pointer(PointerEventType.Move, x, y); renderOne()
         repeat(count) { pointer(PointerEventType.Press, x, y, btn); renderOne(); pointer(PointerEventType.Release, x, y, btn); renderOne() }
@@ -138,7 +166,7 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
         pointer(PointerEventType.Release, x2, y2, PointerButton.Primary); renderOne(); pump(100)
     }
 
-    fun scroll(x: Float, y: Float, dy: Float) { pointer(PointerEventType.Move, x, y); pointer(PointerEventType.Scroll, x, y, scroll = Offset(0f, dy)); pump(120) }
+    fun scroll(x: Float, y: Float, dy: Float, ctrl: Boolean = false) { heldCtrl = ctrl; try { pointer(PointerEventType.Move, x, y); pointer(PointerEventType.Scroll, x, y, scroll = Offset(0f, dy)); pump(120) } finally { heldCtrl = false } }
 
     // ---- keys ----
     private val keySource = java.awt.Canvas()
