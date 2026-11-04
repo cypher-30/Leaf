@@ -230,6 +230,7 @@ class AppState(
             if (flattenAfterOpen) { tab.flattenOpen = true; flattenAfterOpen = false }
             if (marksAfterOpen) { tab.marksOpen = true; marksAfterOpen = false }
             if (sizeAfterOpen) { tab.sizeOpen = true; sizeAfterOpen = false }
+            if (linksAfterOpen) { tab.linksOpen = true; linksAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -530,7 +531,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1294,7 +1295,7 @@ class AppState(
             t.currentPage = t.currentPage.coerceAtMost(t.doc.view.pageCount - 1)
         }
     }
-    private fun pageCountNow() = doc?.view?.pageCount ?: 0
+    fun pageCountNow() = doc?.view?.pageCount ?: 0
     fun turnSelection(degrees: Int, s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("turn the pages", "Turning ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.rotate(pageCountNow(), s, degrees)) }
     fun deleteSelection(s: Set<Int> = selection) {
         if (s.isEmpty()) return
@@ -1397,6 +1398,7 @@ class AppState(
             ToolPanel.Flatten -> closeFlatten()
             ToolPanel.Marks -> closeMarks()
             ToolPanel.Size -> closeSize()
+            ToolPanel.Links -> closeLinks()
             null -> {}
         }
     }
@@ -1421,6 +1423,7 @@ class AppState(
             ToolPanel.Flatten -> closeFlatten()
             ToolPanel.Marks -> closeMarks()
             ToolPanel.Size -> closeSize()
+            ToolPanel.Links -> closeLinks()
             null -> return false
         }
         return true
@@ -1949,6 +1952,90 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Add or edit links (F023) ----
+    val linksOpen: Boolean get() = active?.linksOpen ?: false
+    /** True while link boxes are drawn on the pages and a click picks one (the panel is shown, not folded away); the pages' own links do not open then. */
+    val linksEditing: Boolean get() = active?.let { it.linksOpen && !it.panelHidden } ?: false
+    /** Set when the command is used with no file open: the panel opens as soon as the chosen file is open. */
+    var linksAfterOpen = false
+
+    /** Opens the Add or edit links panel for the shown file. Returns false when a file must be chosen first. */
+    fun openLinks(): Boolean {
+        val t = active ?: run { linksAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Links)) return true
+        t.linksOpen = true; t.linkNote = null; t.linkError = null; t.linkPicked = null
+        return true
+    }
+    fun closeLinks() { val t = active; if (t != null) { t.linksOpen = false; t.linkNote = null; t.linkError = null; t.linkPicked = null }; linksAfterOpen = false }
+
+    /** Reads the real link boxes (after every edit). */
+    suspend fun loadLinks(tab: DocTab) {
+        try { tab.linkSpots = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.linkSpots() } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { tab.linkSpots = null }
+    }
+
+    /** The place a link will go to, as typed: an address or a page number (1-based). Null with [DocTab.linkError] set when it is not usable yet. */
+    private fun linkTarget(t: DocTab): Pair<String?, Int?>? {
+        if (t.linkKind == 0) {
+            if (t.linkAddress.isBlank()) { t.linkError = "Type the web or email address first."; return null }
+            return t.linkAddress to null
+        }
+        val n = pageCountNow()
+        val p = t.linkPage.trim().toIntOrNull()
+        if (p == null || p !in 1..n) { t.linkError = if (t.linkPage.isBlank()) "Type the page number to jump to first." else "Type a page number from 1 to $n."; return null }
+        return null to (p - 1)
+    }
+
+    fun linkPageHere() { val t = active ?: return; t.linkKind = 1; t.linkPage = "${t.currentPage + 1}"; t.linkError = null }
+
+    /** A box dragged on [page] (fractions of the page as shown): makes a link there to the target in the panel. */
+    fun addLinkBox(page: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        val t = active ?: return
+        t.linkNote = null; t.linkError = null
+        val (uri, dest) = linkTarget(t) ?: return
+        guarded("add the link", "Adding the link", tab = t) {
+            try {
+                it.doc.addLink(page, leaf.pdf.PageRect(left.coerceIn(0f, 1f), top.coerceIn(0f, 1f), right.coerceIn(0f, 1f), bottom.coerceIn(0f, 1f)), uri, dest)
+                it.linkPicked = null
+                it.linkNote = "Link added on page ${page + 1}. Click it to change where it goes. Undo with Ctrl+Z."
+            } catch (e: IllegalArgumentException) { it.linkError = e.message }
+        }
+    }
+
+    fun pickLink(id: String?, goTo: Boolean = false) {
+        val t = active ?: return
+        t.linkPicked = if (t.linkPicked == id) null else id; t.linkError = null
+        val spot = t.linkSpots?.firstOrNull { it.id == id }
+        if (t.linkPicked != null && spot != null) {
+            // show where it goes in the form, so changing it is a small edit
+            if (spot.uri != null) { t.linkKind = 0; t.linkAddress = spot.uri!! } else if (spot.destPage != null) { t.linkKind = 1; t.linkPage = "${spot.destPage!! + 1}" }
+            if (goTo) goToPage(spot.page)
+        }
+    }
+
+    /** Points the chosen link at the target in the panel. */
+    fun changePickedLink() {
+        val t = active ?: return
+        val id = t.linkPicked ?: return
+        t.linkNote = null; t.linkError = null
+        val (uri, dest) = linkTarget(t) ?: return
+        guarded("change the link", "Changing the link", tab = t) {
+            try { it.doc.changeLink(id, uri, dest); it.linkPicked = null; it.linkNote = "Link changed. Undo with Ctrl+Z." }
+            catch (e: IllegalArgumentException) { it.linkError = e.message }
+        }
+    }
+
+    fun deletePickedLink() {
+        val t = active ?: return
+        val id = t.linkPicked ?: return
+        t.linkNote = null; t.linkError = null
+        guarded("take the link off", "Taking the link off", tab = t) {
+            try { it.doc.deleteLink(id); it.linkPicked = null; it.linkNote = "Link taken off. The words under it are untouched. Undo with Ctrl+Z." }
+            catch (e: IllegalArgumentException) { it.linkError = e.message }
+        }
     }
 
     // ---- Crop and resize pages (F039) ----

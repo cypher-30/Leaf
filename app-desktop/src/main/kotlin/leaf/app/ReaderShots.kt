@@ -174,6 +174,17 @@ fun main(args: Array<String>) {
             }
             kotlinx.coroutines.runBlocking { state.loadSize(t) }
         }
+        // LEAF_SHOT_LINKS=empty|picked|error|done: open Add or edit links; picked chooses the web link on page 3 (use the report; LEAF_SHOT_GOTO=3 to see it), error tries to make a link to a javascript: address, done makes a link through the real code path.
+        System.getenv("LEAF_SHOT_LINKS")?.let { mode ->
+            val t = state.active!!
+            state.openLinks()
+            fun load() = kotlinx.coroutines.runBlocking { state.loadLinks(t) }
+            fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150) }
+            load()
+            if (mode == "picked") t.linkSpots?.firstOrNull { it.page == 2 && it.uri != null }?.let { state.pickLink(it.id) }
+            if (mode == "error") { t.linkAddress = "javascript:alert(1)"; state.addLinkBox(2, 0.2f, 0.3f, 0.5f, 0.35f); settle() }
+            if (mode == "done") { t.linkAddress = "www.example.org/new"; state.addLinkBox(2, 0.2f, 0.3f, 0.5f, 0.35f); settle(); load() }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

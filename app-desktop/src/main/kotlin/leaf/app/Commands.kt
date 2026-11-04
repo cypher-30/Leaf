@@ -106,6 +106,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("watermark", "header", "footer", "page numbers", "number pages", "bates", "draft", "confidential", "stamp", "date on every page", "paginate"), idle, busyNote) { if (!state.openMarks()) onOpen() }
     out += PaletteCommand("cropresize", "Crop and resize pages", "Cut away the edges of pages, or change the paper size (A4, Letter and others). Cropping can be undone even after saving.", LeafIcons.Crop, "Tools", null,
         listOf("crop", "trim", "margins", "resize", "page size", "paper size", "a4", "letter", "a5", "a3", "legal", "cut", "white space", "scale", "shrink"), idle, busyNote) { if (!state.openSize()) onOpen() }
+    out += PaletteCommand("links", "Add or edit links", "Make words or a picture open a web address, an email or another page. Change where a link goes, or take one off.", LeafIcons.Link, "Tools", null,
+        listOf("link", "links", "hyperlink", "url", "web address", "email link", "jump to page", "clickable", "anchor", "edit link", "remove link"), idle, busyNote) { if (!state.openLinks()) onOpen() }
     out += PaletteCommand("pagenumbers", "Add page numbers", "Number the pages: choose where, how it reads and which pages.", LeafIcons.Stamp, "Tools", null,
         listOf("number", "numbers", "pages", "page number", "paginate", "numbering"), idle, busyNote) { if (!state.openMarks(2)) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,

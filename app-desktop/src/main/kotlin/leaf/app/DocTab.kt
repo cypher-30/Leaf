@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -189,6 +189,23 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var marksFound by mutableStateOf<leaf.pdf.PageMarkSurvey?>(null)
     /** A plain sentence about the last thing done ("Page numbers added to 11 pages..."), or null. */
     var marksNote by mutableStateOf<String?>(null)
+
+    // ---- Add or edit links (F023), one set per tab ----
+    var linksOpen: Boolean
+        get() = panel == ToolPanel.Links
+        set(v) = panelFlag(ToolPanel.Links, v)
+    /** The real link boxes of the file, read after each change; null until the first read finishes. */
+    var linkSpots by mutableStateOf<List<leaf.pdf.LinkSpot>?>(null)
+    /** Where a new or changed link goes: 0 a web or email address, 1 another page. */
+    var linkKind by mutableStateOf(0)
+    var linkAddress by mutableStateOf("")
+    /** The page typed for "another page" (1-based, as people count). */
+    var linkPage by mutableStateOf("")
+    /** The link chosen in the list or on the page (its id is only good until the next change), or null. */
+    var linkPicked by mutableStateOf<String?>(null)
+    /** A plain sentence about the last thing done, and the last thing refused. */
+    var linkNote by mutableStateOf<String?>(null)
+    var linkError by mutableStateOf<String?>(null)
 
     // ---- Crop and resize pages (F039), one set per tab ----
     /** The "Crop and resize pages" panel is shown beside the pages while true. */
