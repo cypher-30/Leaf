@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -201,6 +201,29 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** The words and colour typed for a stamp of one's own. */
     var stampWords by mutableStateOf("")
     var stampInk by mutableStateOf(leaf.pdf.NoteColours.pens[4])
+
+    // ---- Sign with a certificate (F034) and check signatures (F035), one set per tab ----
+    var certOpen: Boolean
+        get() = panel == ToolPanel.Certify
+        set(v) = panelFlag(ToolPanel.Certify, v)
+    var certPfx by mutableStateOf<java.io.File?>(null)
+    var certPassword by mutableStateOf("")
+    /** Who the chosen certificate belongs to, once the password was accepted. */
+    var certOwner by mutableStateOf<String?>(null)
+    var certReason by mutableStateOf("")
+    var certPlace by mutableStateOf("")
+    /** 0 = not shown on the page, 1 = a box on a page. */
+    var certWhere by mutableStateOf(0)
+    var certBox by mutableStateOf<leaf.pdf.PageRect?>(null)
+    var certBoxPage by mutableStateOf(0)
+    var certMakeName by mutableStateOf("")
+    var certMakePassword by mutableStateOf("")
+    var certChecks by mutableStateOf<List<leaf.pdf.SignatureCheck>?>(null)
+    var certCheckError by mutableStateOf<String?>(null)
+    var certNote by mutableStateOf<String?>(null)
+    var certError by mutableStateOf<String?>(null)
+    /** The signed copy, once written. */
+    var certDone by mutableStateOf<java.io.File?>(null)
 
     // ---- Build a form (F030), one set per tab ----
     var formBuildOpen: Boolean

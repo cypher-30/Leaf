@@ -32,8 +32,8 @@ compose.desktop {
             targetFormats(TargetFormat.Msi)
             packageName = "Leaf"
             packageVersion = "0.1.0"
-            // jdk.unsupported: sun.misc.Unsafe (native render buffer in PdfiumNative).
-            modules("jdk.unsupported")
+            // jdk.unsupported: sun.misc.Unsafe (native render buffer in PdfiumNative). jdk.crypto.ec and jdk.crypto.mscapi: certificate signatures and the Windows list of trusted issuers.
+            modules("jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.mscapi")
             windows { iconFile.set(project.file("icons/leaf.ico")) }
         }
     }

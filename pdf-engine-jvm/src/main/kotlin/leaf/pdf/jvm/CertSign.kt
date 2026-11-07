@@ -197,7 +197,7 @@ internal object PdfCertSign {
         fun bad(why: String) = SignatureCheck(signer.ifBlank { "Unknown signer" }, reason, loc, whenSigned, valid = false, coversWholeFile = false, laterBytes = 0, issuerKnown = false, problem = why)
         if (range.size != 4) return bad("This signature does not say which part of the file it covers, so it cannot be checked.")
         val end = range[2].toLong() + range[3]
-        if (range[0] != 0 || end > bytes.size || range[1] < 0 || range[2] < range[1]) return bad("This signature points outside the file, so the file has probably been damaged or changed.")
+        if (range[0] != 0 || end > bytes.size || range[1] < 0 || range[2] < range[1]) return bad("The file was saved again after it was signed (or it is damaged), so this signature no longer matches it.")
         val signed = try { s.getSignedContent(bytes.inputStream()) } catch (e: Exception) { return bad("The signed part of the file could not be read.") }
         val contents = s.getContents(bytes)
         if (contents.isEmpty()) return bad("This signature has no content.")

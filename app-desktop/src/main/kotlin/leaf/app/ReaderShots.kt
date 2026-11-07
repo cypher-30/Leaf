@@ -243,6 +243,19 @@ fun main(args: Array<String>) {
                 }
             }
         }
+        // LEAF_SHOT_CERTIFY=empty|signed|ready|wrongpw|made: open Sign with a certificate. empty uses the report (no signatures); signed uses testdata/leaf-test-6-signed.pdf (a signature to read); ready also chooses testdata/leaf-test-6-signer.pfx (password test1234) and a box on page 1; wrongpw gives a wrong password; made makes a certificate through the real code path.
+        System.getenv("LEAF_SHOT_CERTIFY")?.let { mode ->
+            val t = state.active!!
+            state.openCert()
+            val end = System.currentTimeMillis() + 15000
+            while (t.certChecks == null && t.certCheckError == null && System.currentTimeMillis() < end) Thread.sleep(50)
+            javax.swing.SwingUtilities.invokeAndWait { }
+            if (mode == "ready" || mode == "wrongpw") {
+                state.chooseCertFile(java.io.File("testdata/leaf-test-6-signer.pfx")); t.certPassword = if (mode == "ready") "test1234" else "wrong"; state.readCertOwner()
+                if (mode == "ready") { t.certWhere = 1; state.placeCertBox(0, 0.55f, 0.88f, 0.92f, 0.96f); t.certReason = "I approve this" }
+            }
+            if (mode == "made") { t.certMakeName = "Wanjiru Kamau"; t.certMakePassword = "secret1"; state.makeCert() }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

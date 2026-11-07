@@ -235,6 +235,7 @@ class AppState(
             if (linksAfterOpen) { tab.linksOpen = true; linksAfterOpen = false }
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
+            if (certAfterOpen) { tab.certOpen = true; certAfterOpen = false; checkCert(tab) }
             if (formBuildAfterOpen) { tab.formBuildOpen = true; formBuildAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
@@ -536,7 +537,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1413,6 +1414,7 @@ class AppState(
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> closeImages()
             ToolPanel.FormBuild -> closeFormBuild()
+            ToolPanel.Certify -> closeCert()
             null -> {}
         }
     }
@@ -1441,6 +1443,7 @@ class AppState(
             ToolPanel.Stamps -> if (t.stampChosen != null) t.stampChosen = null else if (t.pictureSelected != null) selectPicture(null) else closeStamps()
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> if (t.imagePicked != null) pickImage(null) else closeImages()
+            ToolPanel.Certify -> closeCert()
             ToolPanel.FormBuild -> if (t.buildKind != null) chooseBuildKind(null) else if (t.buildPicked != null) pickBuildField(null) else closeFormBuild()
             null -> return false
         }
@@ -1971,6 +1974,94 @@ class AppState(
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
     }
+
+    // ---- Sign with a certificate (F034) and check signatures (F035) ----
+    val certOpen: Boolean get() = active?.certOpen ?: false
+    /** True while a drag on a page chooses where the visible signature goes. */
+    val certPlacing: Boolean get() = active?.let { it.certOpen && it.certWhere == 1 && !it.panelHidden } ?: false
+    var certAfterOpen = false
+
+    fun openCert(): Boolean {
+        val t = active ?: run { certAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Certify)) return true
+        t.certOpen = true; t.certNote = null; t.certError = null; t.certDone = null
+        checkCert(t)
+        return true
+    }
+    fun closeCert() { val t = active; if (t != null) { t.certOpen = false; t.certNote = null; t.certError = null; t.certDone = null; t.certPassword = ""; t.certMakePassword = "" }; certAfterOpen = false }
+
+    /** Looks at the signatures in the file as it is now (changes not yet saved included). Off the UI thread. */
+    fun checkCert(t: DocTab) {
+        t.certChecks = null; t.certCheckError = null
+        Thread {
+            try {
+                val tmp = File.createTempFile("leaf-cert-check", ".pdf"); tmp.deleteOnExit()
+                try {
+                    t.doc.saveCopy(tmp)
+                    val found = tools.checkSignatures(tmp)
+                    javax.swing.SwingUtilities.invokeLater { t.certChecks = found }
+                } finally { tmp.delete() }
+            } catch (e: Exception) { javax.swing.SwingUtilities.invokeLater { t.certCheckError = e.message ?: "Leaf could not look at the signatures." } }
+        }.apply { isDaemon = true; name = "leaf-cert-check" }.start()
+    }
+
+    /** Chooses the certificate file; shows who it belongs to once the password is typed. */
+    fun chooseCertFile(f: File) { val t = active ?: return; t.certPfx = f; t.certOwner = null; t.certError = null; t.certNote = null; t.certDone = null; if (t.certPassword.isNotEmpty()) readCertOwner() }
+
+    fun readCertOwner() {
+        val t = active ?: return; val f = t.certPfx ?: return
+        t.certError = null
+        try { t.certOwner = tools.certificateOwner(f, t.certPassword) } catch (e: IllegalArgumentException) { t.certOwner = null; t.certError = e.message }
+    }
+
+    /** Makes a certificate that only Leaf vouches for, saves it in Leaf's own folder, and chooses it. */
+    fun makeCert() {
+        val t = active ?: return
+        t.certError = null; t.certNote = null
+        val name = t.certMakeName.trim(); val pw = t.certMakePassword
+        val folder = File(leaf.pdf.jvm.PdfBoxTools.dataDir, "certificates")
+        var f = File(folder, "${name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "certificate" }}.pfx"); var n = 2
+        while (f.exists()) f = File(folder, "${f.nameWithoutExtension.removeSuffix(" ${n - 1}")} $n.pfx").also { n++ }
+        try { tools.makeCertificate(name, pw, f) } catch (e: IllegalArgumentException) { t.certError = e.message; return }
+        t.certPfx = f; t.certPassword = pw; t.certMakePassword = ""; readCertOwner()
+        t.certNote = "Made a certificate for \"$name\" and chose it. It is kept in ${folder.path}. Other people's readers will not know who made it, so they will say the signer is unknown."
+    }
+
+    /** A box dragged on [page] for the visible signature (fractions of the page as shown). */
+    fun placeCertBox(page: Int, l: Float, t0: Float, r: Float, b: Float) {
+        val t = active ?: return
+        t.certBox = leaf.pdf.PageRect(l.coerceIn(0f, 1f), t0.coerceIn(0f, 1f), r.coerceIn(0f, 1f), b.coerceIn(0f, 1f)); t.certBoxPage = page; t.certError = null
+    }
+
+    fun certTarget(t: DocTab): File {
+        val src = t.file; val dir = src?.parentFile ?: File(System.getProperty("user.home"), "Documents")
+        val base = (src?.nameWithoutExtension ?: "Signed") + " (signed)"
+        var f = File(dir, "$base.pdf"); var n = 2
+        while (f.exists()) f = File(dir, "$base $n.pdf").also { n++ }
+        return f
+    }
+
+    /** Signs what is on screen (changes not yet saved included) into a new file next to the original, and opens it. */
+    fun signWithCert(wait: Boolean = false) {
+        val t = active ?: return; val pfx = t.certPfx ?: return
+        t.certError = null; t.certNote = null; t.certDone = null
+        if (t.certWhere == 1 && t.certBox == null) { t.certError = "Drag a box on the page where the signature should show, or choose \"Hidden\"."; return }
+        val target = certTarget(t); val pw = t.certPassword; val reason = t.certReason; val place = t.certPlace
+        val rect = if (t.certWhere == 1) t.certBox else null; val page = if (t.certWhere == 1) t.certBoxPage else 0
+        background("Signing ${t.file?.name ?: "the file"}", wait, onError = { t.certError = (it as? IllegalArgumentException)?.message ?: "Could not sign: ${it.message ?: "unknown problem"}" }) {
+            val tmp = File.createTempFile("leaf-cert-sign", ".pdf")
+            try {
+                t.doc.saveCopy(tmp)
+                tools.signFile(tmp, target, pfx, pw, page, rect, reason, place)
+            } finally { tmp.delete() }
+            t.certDone = target; t.certPassword = ""
+            javax.swing.SwingUtilities.invokeLater { }
+        }
+    }
+
+    /** Opens the signed copy in its own tab. */
+    fun openSigned() { val t = active ?: return; val f = t.certDone ?: return; open(f) }
 
     // ---- Build a form (F030) ----
     val formBuildOpen: Boolean get() = active?.formBuildOpen ?: false

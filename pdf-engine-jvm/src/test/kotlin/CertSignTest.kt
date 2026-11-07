@@ -74,10 +74,27 @@ class CertSignTest {
         assertTrue(checks.isEmpty() || !checks.single().valid || !checks.single().coversWholeFile, "a whole-file rewrite cannot keep the signature meaningful")
     }
 
+    @Test fun savingACopyOfASignedFileWithoutChangesKeepsTheSignatureValid() {
+        val src = flat(); val out = File(dir, "keep.pdf"); tools.signFile(src, out, pfx(), "secret1", 0, null, "", "")
+        val copy = File(dir, "keep-copy.pdf")
+        leaf.pdf.jvm.Pdf.open(out).use { it.saveCopy(copy) }
+        val c = tools.checkSignatures(copy)
+        assertTrue(c.size == 1 && c.single().valid && c.single().coversWholeFile, "an unchanged signed file saved as a copy keeps its signature: ${c.map { it.problem }}")
+    }
+
     @Test fun aWrongPasswordOrBoxOrSameFileIsRefusedInPlainWords() {
         val src = flat(); val c = pfx()
         assertTrue(assertFailsWith<IllegalArgumentException> { tools.signFile(src, File(dir, "x.pdf"), c, "nope", 0, null, "", "") }.message!!.contains("password"))
         assertTrue(assertFailsWith<IllegalArgumentException> { tools.signFile(src, src, c, "secret1", 0, null, "", "") }.message!!.contains("different file name"))
         assertTrue(assertFailsWith<IllegalArgumentException> { tools.signFile(src, File(dir, "y.pdf"), c, "secret1", 9, null, "", "") }.message!!.contains("does not exist"))
+    }
+
+    /** Writes testdata/leaf-test-6-signed.pdf (the report signed by "Leaf Test Signer", certificate password test1234, visible box on page 1) when LEAF_WRITE_SAMPLE_SIGNED names the file; the certificate goes beside it when LEAF_WRITE_SAMPLE_PFX names it. */
+    @Test fun writeTheSignedSampleWhenAsked() {
+        System.getenv("LEAF_WRITE_SAMPLE_SIGNED")?.let { out ->
+            val cert = File(System.getenv("LEAF_WRITE_SAMPLE_PFX") ?: File(dir, "sample.pfx").path); cert.delete(); File(out).delete()
+            tools.makeCertificate("Leaf Test Signer", "test1234", cert)
+            tools.signFile(File("../testdata/leaf-test-1-report.pdf"), File(out), cert, "test1234", 0, PageRect(0.55f, 0.88f, 0.92f, 0.96f), "Approved for the test", "Nairobi")
+        }
     }
 }
