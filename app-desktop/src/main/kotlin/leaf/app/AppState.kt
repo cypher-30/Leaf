@@ -237,6 +237,7 @@ class AppState(
             if (linksAfterOpen) { tab.linksOpen = true; linksAfterOpen = false }
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
+            if (combineAfterOpen) { tab.combineOpen = true; combineAfterOpen = false }
             if (certAfterOpen) { tab.certOpen = true; certAfterOpen = false; checkCert(tab) }
             if (formBuildAfterOpen) { tab.formBuildOpen = true; formBuildAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
@@ -540,7 +541,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1451,6 +1452,7 @@ class AppState(
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> closeImages()
             ToolPanel.FormBuild -> closeFormBuild()
+            ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             null -> {}
         }
@@ -1480,6 +1482,7 @@ class AppState(
             ToolPanel.Stamps -> if (t.stampChosen != null) t.stampChosen = null else if (t.pictureSelected != null) selectPicture(null) else closeStamps()
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> if (t.imagePicked != null) pickImage(null) else closeImages()
+            ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             ToolPanel.FormBuild -> if (t.buildKind != null) chooseBuildKind(null) else if (t.buildPicked != null) pickBuildField(null) else closeFormBuild()
             null -> return false
@@ -2012,6 +2015,43 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Combine pages (F043, F048) ----
+    val combineEditing: Boolean get() = active?.combineOpen ?: false
+    var combineAfterOpen = false
+    fun openCombine(part: Int? = null): Boolean {
+        val t = active ?: run { combineAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Combine)) return true
+        t.combineOpen = true; t.combineNote = null; t.combineError = null
+        if (part != null) t.combinePart = part
+        return true
+    }
+    fun closeCombine() { val t = active; if (t != null) { t.combineOpen = false; t.combineNote = null; t.combineError = null }; combineAfterOpen = false }
+    fun combineSpec(t: DocTab): leaf.pdf.SheetSpec { val l = COMBINE_LAYOUTS[t.combineLayout]; return leaf.pdf.SheetSpec(l.cols, l.rows, leaf.pdf.SheetPaper.entries[t.combinePaper], l.landscape, border = t.combineBorder) }
+    fun combineSheets() {
+        val t = active ?: return; t.combineNote = null; t.combineError = null
+        val spec = combineSpec(t); val before = t.doc.view.pageCount
+        guarded("put several pages on each sheet", "Putting pages on sheets", tab = t) {
+            try { it.doc.arrangeSheets(spec); it.combineNote = "$before pages are now ${it.doc.view.pageCount} sheets of ${spec.cols * spec.rows}. Links, bookmarks and form fields of these pages are not kept. Undo with Ctrl+Z." } catch (e: IllegalArgumentException) { it.combineError = e.message }
+        }
+    }
+    fun combineBooklet() {
+        val t = active ?: return; t.combineNote = null; t.combineError = null
+        val paper = leaf.pdf.SheetPaper.entries[t.combinePaper]; val before = t.doc.view.pageCount
+        guarded("make a booklet", "Making the booklet", tab = t) {
+            try { it.doc.makeBooklet(paper); it.combineNote = "$before pages are now a booklet of ${it.doc.view.pageCount} sides. Print on both sides, flipping on the short edge, then fold the pile in half. Links, bookmarks and form fields are not kept. Undo with Ctrl+Z." } catch (e: IllegalArgumentException) { it.combineError = e.message }
+        }
+    }
+    fun chooseOverlayFile(f: File) { val t = active ?: return; t.combineOver = f; t.combineError = null; t.combineNote = null }
+    fun combineOverlay() {
+        val t = active ?: return; val f = t.combineOver ?: return; t.combineNote = null; t.combineError = null
+        val pages = if (t.combineOnlyHere) listOf(t.currentPage) else (0 until t.doc.view.pageCount).toList()
+        val behind = t.combineBehind; val repeat = t.combineRepeat
+        guarded("put the other PDF on the pages", "Putting the other PDF on the pages", tab = t) {
+            try { it.doc.overlayPdf(f, behind, pages, repeat); it.combineNote = "Put \"${f.name}\" ${if (behind) "behind" else "on top of"} ${if (pages.size == 1) "page ${pages[0] + 1}" else "${pages.size} pages"}. Undo with Ctrl+Z." } catch (e: IllegalArgumentException) { it.combineError = e.message }
+        }
     }
 
     // ---- Sign with a certificate (F034) and check signatures (F035) ----

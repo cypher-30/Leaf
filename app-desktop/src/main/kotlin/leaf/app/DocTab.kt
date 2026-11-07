@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate"), Combine("Combine pages") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -204,6 +204,23 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     /** True when the file on disk carries a certificate signature: Save must not write over it (that would break the signature). Worked out off the UI thread after the file opens. */
     var signedFile by mutableStateOf(false)
+
+    // ---- Combine pages (F043 several per sheet and booklets, F048 overlay), one set per tab ----
+    var combineOpen: Boolean
+        get() = panel == ToolPanel.Combine
+        set(v) = panelFlag(ToolPanel.Combine, v)
+    /** 0 several pages per sheet, 1 booklet, 2 put another PDF over or under these pages. */
+    var combinePart by mutableStateOf(0)
+    /** Index into [COMBINE_LAYOUTS]. */
+    var combineLayout by mutableStateOf(0)
+    var combinePaper by mutableStateOf(0)
+    var combineBorder by mutableStateOf(true)
+    var combineOver by mutableStateOf<java.io.File?>(null)
+    var combineBehind by mutableStateOf(false)
+    var combineRepeat by mutableStateOf(true)
+    var combineOnlyHere by mutableStateOf(false)
+    var combineNote by mutableStateOf<String?>(null)
+    var combineError by mutableStateOf<String?>(null)
 
     // ---- Sign with a certificate (F034) and check signatures (F035), one set per tab ----
     var certOpen: Boolean

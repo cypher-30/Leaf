@@ -119,7 +119,7 @@ private fun ReaderPage(state: AppState, i: Int, w: Dp, h: Dp, widthPx: Int) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier = Modifier) {
-    val view = state.doc!!.view
+    val view = state.doc!!.view.also { state.revision }  // the read makes a changed page size or count (Combine pages, Crop and resize) show at once
     val density = LocalDensity.current
     val layout = state.pageLayout
     val cover = state.coverAlone
@@ -250,7 +250,7 @@ private fun PagedRows(state: AppState, env: LayoutEnv, r: Int) {
 
 @Composable
 fun ThumbnailPanel(state: AppState, modifier: Modifier = Modifier) {
-    val view = state.doc!!.view
+    val view = state.doc!!.view.also { state.revision }  // the read makes a changed page size or count (Combine pages, Crop and resize) show at once
     val density = LocalDensity.current
     val ls = rememberLazyListState()
     LazyColumn(
@@ -477,6 +477,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.Images -> ImagesPanel(state)
                     ToolPanel.FormBuild -> FormBuildPanel(state)
                     ToolPanel.Certify -> CertifyPanel(state)
+                    ToolPanel.Combine -> CombinePanel(state)
                     null -> {}
                 }
             }

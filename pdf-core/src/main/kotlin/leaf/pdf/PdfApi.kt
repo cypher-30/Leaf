@@ -253,6 +253,12 @@ enum class ColourChange(val label: String, val help: String) {
     Invert("Opposite colours", "Every colour turns to its opposite: white paper becomes black and black words become white. Handy for reading at night."),
 }
 
+/** The paper of a sheet that holds several pages. [Same] is the size of the first page. */
+enum class SheetPaper(val label: String) { A4("A4"), Letter("US Letter"), Same("Same size as page 1") }
+
+/** Several pages on each sheet: [cols] across and [rows] down, on [paper] (turned sideways when [landscape]). [marginPt] is the empty edge of the sheet, [gapPt] the space between pages, [border] a thin line round each page. */
+class SheetSpec(val cols: Int = 2, val rows: Int = 1, val paper: SheetPaper = SheetPaper.A4, val landscape: Boolean = true, val marginPt: Float = 14f, val gapPt: Float = 10f, val border: Boolean = true)
+
 /** How many marks Leaf added are on the pages, by kind (one per page it was put on). */
 class PageMarkSurvey(val counts: Map<PageMarkKind, Int>) {
     fun count(kind: PageMarkKind) = counts[kind] ?: 0
@@ -370,6 +376,12 @@ interface PdfDocument : AutoCloseable {
     fun addBatesNumbers(spec: BatesSpec, pages: List<Int>)
     /** Changes how every colour on each of [pages] shows. The pages keep their words and drawings; the change can be taken off with [removePageMarks]. */
     fun changeColours(change: ColourChange, pages: List<Int>)
+    /** Puts several pages on each sheet. All the document's pages are replaced by the sheets (one undo step); links, bookmarks and form fields of the combined pages are not kept. */
+    fun arrangeSheets(spec: SheetSpec)
+    /** Reorders the pages onto sheets for a folded booklet: two pages on each side of a sheet, blank pages filling up to a multiple of 4; one undo step. */
+    fun makeBooklet(paper: SheetPaper)
+    /** Puts the pages of [other] (a PDF file) on top of ([behind] false) or under the chosen [pages], first onto first; when [repeat] the pages of [other] start again once used up. */
+    fun overlayPdf(other: java.io.File, behind: Boolean, pages: List<Int>, repeat: Boolean)
     /** The marks Leaf added to the open version. Reads the file; blocks, so call off the UI thread. */
     fun pageMarks(): PageMarkSurvey
     /** Takes off every mark of the given kinds that Leaf added, in one undoable step; returns how many it took off. Marks made by other programs are not touched. */
