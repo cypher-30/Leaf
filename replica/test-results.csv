@@ -596,3 +596,6 @@ test,feature,result,note,evidence,date
 "T-F043-05","F043","pass","the booklet part counts the sides (11 pages pad to 12 pages on 3 sheets) and says how to print","","2026-11-07"
 "T-F043-06","F043","pass","11 pages become a booklet of 6 sides","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f043-booklet.png","2026-11-07"
 "T-F048-01","F048","pass","another PDF goes on top of the chosen page, one undoable step","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f048-overlay.png","2026-11-07"
+"T-F051-01","F051","pass","the new way explains itself and asks for words","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f051-open.png","2026-11-07"
+"T-F051-02","F051","pass","a pattern for chapter headings makes a preview of new files","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f051-plan.png","2026-11-07"
+"T-F051-03","F051","pass","words no page has are refused in plain words","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f051-none.png","2026-11-07"

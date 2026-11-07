@@ -133,6 +133,10 @@ object PdfBoxTools : PdfTools {
         }
     }
 
+    override fun pageTexts(source: File): List<String> = org.apache.pdfbox.Loader.loadPDF(source).use { d ->
+        val strip = org.apache.pdfbox.text.PDFTextStripper()
+        (1..d.numberOfPages).map { p -> strip.startPage = p; strip.endPage = p; strip.getText(d).trim() }
+    }
     override fun bookmarks(source: File): List<leaf.pdf.BookmarkEntry> = PdfSplitPlanning.bookmarks(source)
     override fun planSplitBySize(source: File, maxBytes: Long, cancelled: () -> Boolean): leaf.pdf.SizeSplitPlan = PdfSplitPlanning.bySize(source, maxBytes, cancelled)
 

@@ -380,6 +380,9 @@ class AppState(
     /** The bookmarks of the chosen file, read with it; null until then. */
     var splitBookmarks by mutableStateOf<List<leaf.pdf.BookmarkEntry>?>(null)
         private set
+    /** The words of each page of the chosen file, read when Split by words is chosen; null until then. */
+    var splitTexts by mutableStateOf<List<String>?>(null)
+    var splitText by mutableStateOf("")
     /** By size: the most one new file may be, in megabytes as typed. */
     var splitMegabytes by mutableStateOf("10")
     var splitSizeResult by mutableStateOf<SizePlanResult?>(null)
@@ -406,8 +409,15 @@ class AppState(
         }) {
             splitSource = SplitSource(file, tools.pageCount(file)); splitDone = null; message = null; splitSizeResult = null
             splitBookmarks = try { tools.bookmarks(file) } catch (_: Exception) { emptyList() }
-            splitLevel = 1
+            splitLevel = 1; splitTexts = null
         }
+    }
+
+    /** Reads the words of every page of the chosen file (once) so the pages that have the typed words can be found. */
+    fun loadSplitTexts(wait: Boolean = false) {
+        val s = splitSource ?: return
+        if (splitTexts != null || busy != null) return
+        background("Reading the words of ${s.file.name}", wait, onError = { splitTexts = emptyList(); message = Message("Could not read the words", it.message ?: "Unknown problem", true) }) { splitTexts = tools.pageTexts(s.file) }
     }
 
     private val splitInput: String get() = when (splitMode) {
@@ -430,6 +440,7 @@ class AppState(
                 else if (p.pieces.size > leaf.pdf.MAX_SPLIT_FILES) leaf.pdf.SplitPlan(emptyList(), "That would make ${p.pieces.size} files. Leaf makes up to ${leaf.pdf.MAX_SPLIT_FILES} at once; type a bigger size.")
                 else leaf.pdf.SplitPlan(p.pieces, null, notes = p.sizes.mapIndexed { i, b -> (if (i in p.tooBig) "over the limit, " else "") + leaf.pdf.sizeLabel(b) })
             }
+            leaf.pdf.SplitMode.ByText -> splitTexts?.let { leaf.pdf.planSplitByText(it, splitText) } ?: leaf.pdf.SplitPlan(emptyList(), "Leaf is reading the words...", pending = true)
             else -> leaf.pdf.planSplit(splitMode, splitInput, s.pageCount)
         }
     }

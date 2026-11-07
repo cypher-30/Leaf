@@ -41,6 +41,7 @@ private val MODES = listOf(
     SplitMode.EverySinglePage to "Every page",
     SplitMode.ByBookmark to "By bookmarks",
     SplitMode.BySize to "By file size",
+    SplitMode.ByText to "By words on the page",
 )
 
 private fun modeHelp(m: SplitMode) = when (m) {
@@ -50,6 +51,7 @@ private fun modeHelp(m: SplitMode) = when (m) {
     SplitMode.OddAndEven -> "Two files: one with pages 1, 3, 5 and so on, and one with pages 2, 4, 6 and so on. Useful for double-sided scans."
     SplitMode.EverySinglePage -> "One new file for every page."
     SplitMode.ByBookmark -> "A new file starts at each bookmark (the clickable list of chapters some PDFs have). Choose how deep in the list to cut, and optionally only the bookmarks with certain words in their title."
+    SplitMode.ByText -> "A new file starts on each page that has the words you type, such as Invoice or Chapter. Handy for a pile of scans or letters joined into one file."
     SplitMode.BySize -> "Each new file is no bigger than the size you choose, for example to send by email. Leaf measures the real files, so the sizes below are what you get."
 }
 
@@ -109,6 +111,7 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                                 SplitMode.AfterPages -> LeafTextInput(state.splitAfter, { state.splitAfter = it }, Modifier.width(260.dp), placeholder = "For example 3, 7")
                                 SplitMode.ByBookmark -> BookmarkChoices(state)
                                 SplitMode.BySize -> SizeChoices(state)
+                                SplitMode.ByText -> TextChoices(state)
                                 else -> {}
                             }
                             plan?.problem?.let { Txt(it, Leaf.type.caption, if (plan.pending) c.textMuted else c.danger) }
@@ -210,4 +213,14 @@ private fun SizeChoices(state: AppState) {
         listOf("5", "10", "20", "25").forEach { v -> LeafButton("$v MB", { state.splitMegabytes = v }, kind = ButtonKind.Quiet) }
     }
     Txt("Many email programs refuse files over 20 or 25 MB. Pages are never cut in half, and a picture that several pages share is saved again in every file that needs it, so the files can add up to more than the original.", Leaf.type.caption, c.textMuted)
+}
+
+/** By words: the words a page must have to start a new file. */
+@Composable
+private fun TextChoices(state: AppState) {
+    val c = Leaf.colors
+    androidx.compose.runtime.LaunchedEffect(state.splitSource?.file, state.splitMode, state.busy == null) { state.loadSplitTexts() }
+    Txt("Words that start a new file", Leaf.type.label)
+    LeafTextInput(state.splitText, { state.splitText = it }, Modifier.fillMaxWidth(), placeholder = "For example Invoice")
+    Txt("Capital letters do not matter. The pages before the first one that has the words make a file of their own, so no page is lost. A scanned page has no words to find until OCR has been run on it. For more control you can use a pattern: ^Invoice \\d+ means a line that starts with Invoice and a number.", Leaf.type.caption, c.textMuted)
 }

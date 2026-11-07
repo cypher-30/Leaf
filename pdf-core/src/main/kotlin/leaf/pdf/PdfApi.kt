@@ -693,6 +693,9 @@ interface PdfTools {
     /** Every bookmark of [source], in the order of the file, with how deep it sits and the page it goes to. Empty when the file has none. Blocks; call off the UI thread. */
     fun bookmarks(source: java.io.File): List<BookmarkEntry>
 
+    /** The words of every page of [source], one string per page (empty for a page with none), for splitting where words are found. Blocks; call off the UI thread. */
+    fun pageTexts(source: java.io.File): List<String>
+
     /**
      * Works out where to cut [source] so that each new file is no bigger than [maxBytes], by building the candidate files and measuring them (the size of a
      * file is not the sum of its pages: fonts and pictures shared by pages are saved again in every file). A page that is bigger than [maxBytes] on its own
@@ -837,7 +840,7 @@ class OcrResult(val pagesRead: Int, val pagesSkipped: Int, val words: Int, val w
 
 // ---- Split ----
 
-enum class SplitMode { EveryFewPages, PageRanges, EverySinglePage, OddAndEven, AfterPages, ByBookmark, BySize }
+enum class SplitMode { EveryFewPages, PageRanges, EverySinglePage, OddAndEven, AfterPages, ByBookmark, BySize, ByText }
 
 /** One bookmark: [level] 1 is the top of the list, 2 sits inside a level 1 bookmark and so on; [page] is zero-based, or null when it goes nowhere. */
 class BookmarkEntry(val level: Int, val title: String, val page: Int?)
@@ -887,7 +890,7 @@ fun planSplit(mode: SplitMode, input: String, pageCount: Int): SplitPlan {
             }
             out
         }
-        SplitMode.ByBookmark, SplitMode.BySize -> return bad("This way of splitting needs the file's bookmarks or sizes, which are read from the file.")
+        SplitMode.ByBookmark, SplitMode.BySize, SplitMode.ByText -> return bad("This way of splitting needs the file's bookmarks or sizes, which are read from the file.")
         SplitMode.AfterPages -> {
             if (input.isBlank()) return bad("Type the pages to split after, for example 3, 7. A new file starts on the page after each one.")
             val cuts = sortedSetOf<Int>()
@@ -938,6 +941,28 @@ fun planSplitByBookmarks(entries: List<BookmarkEntry>, level: Int, pattern: Stri
     if (pieces.size > MAX_SPLIT_FILES) return bad("That would make ${pieces.size} files. Leaf makes up to $MAX_SPLIT_FILES at once; choose a higher level or a narrower title.")
     if (pieces.size < 2) return bad("That would make only one file: the only bookmark that fits is on page 1. Choose another level or title.")
     return SplitPlan(pieces, null, titles)
+}
+
+/**
+ * Splits where words are found: a new file starts on each page whose words contain [pattern] (capital letters do not matter; a pattern such as
+ * "^Invoice \\d+" works too). [pageTexts] is the words of each page, in order. Pages before the first match make a file of their own, so no page is lost.
+ * A page with no words (a scan) never matches; [pagesWithoutWords] says how many there were so the screen can tell the person.
+ */
+fun planSplitByText(pageTexts: List<String>, pattern: String): SplitPlan {
+    fun bad(m: String) = SplitPlan(emptyList(), m)
+    if (pattern.isBlank()) return bad("Type the words a page starts with, for example Invoice. A new file begins on each page that has them.")
+    val regex = try { Regex(pattern.trim(), setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)) } catch (e: Exception) {
+        return bad("\"${pattern.trim()}\" is not a valid pattern. Type plain words such as Invoice, or fix the pattern.")
+    }
+    if (pageTexts.all { it.isBlank() }) return bad("This file has no words Leaf can search (it may be a scan). Run OCR on it first to make the words searchable.")
+    val starts = pageTexts.indices.filter { regex.containsMatchIn(pageTexts[it]) }
+    if (starts.isEmpty()) return bad("No page has \"${pattern.trim()}\" on it. Check the spelling, or try fewer words.")
+    val pieces = ArrayList<List<Int>>()
+    if (starts.first() > 0) pieces += (0 until starts.first()).toList()
+    starts.forEachIndexed { i, from -> pieces += (from until (starts.getOrNull(i + 1) ?: pageTexts.size)).toList() }
+    if (pieces.size > MAX_SPLIT_FILES) return bad("That would make ${pieces.size} files. Leaf makes up to $MAX_SPLIT_FILES at once; use words that fewer pages have.")
+    if (pieces.size < 2) return bad("That would make only one file: only page 1 has those words. Try other words.")
+    return SplitPlan(pieces, null)
 }
 
 /** "pages 1-3", "page 4", "pages 1-3, 5" for a list of zero-based pages. */
