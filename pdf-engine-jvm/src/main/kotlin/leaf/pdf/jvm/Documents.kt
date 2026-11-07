@@ -373,6 +373,10 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun addFormField(spec: leaf.pdf.FieldSpec) = edit { d -> PdfFormBuild.add(d, spec) }
     override fun changeFormField(name: String, change: leaf.pdf.FieldChange) = edit { d -> PdfFormBuild.change(d, name, change) }
     override fun moveFormField(name: String, spot: Int, rect: leaf.pdf.PageRect) = edit { d -> PdfFormBuild.move(d, name, spot, rect) }
+    override fun attachments(): List<leaf.pdf.AttachmentInfo> = Loader.loadPDF(output.file).use { PdfAttachments.list(it) }
+    override fun attachmentBytes(key: String): ByteArray = Loader.loadPDF(output.file).use { PdfAttachments.bytes(it, key) }
+    override fun addAttachment(name: String, data: ByteArray, description: String) = edit { d -> PdfAttachments.add(d, name, data, description) }
+    override fun removeAttachment(key: String) = edit { d -> PdfAttachments.remove(d, key) }
     override fun detectFormFields(): List<leaf.pdf.FieldSpec> = Loader.loadPDF(output.file).use { PdfFieldDetect.findAll(it) }
     override fun addFormFields(fields: List<leaf.pdf.FieldSpec>) = edit { d -> fields.forEach { PdfFormBuild.add(d, it) } }
     override fun deleteFormField(name: String) = edit { d -> PdfFormBuild.delete(d, name) }

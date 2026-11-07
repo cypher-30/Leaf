@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate"), Combine("Combine pages"), ReadBox("Read words in a box"), Compare("Compare with another PDF") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate"), Combine("Combine pages"), ReadBox("Read words in a box"), Compare("Compare with another PDF"), Attach("Attached files") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -204,6 +204,15 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     /** True when the file on disk carries a certificate signature: Save must not write over it (that would break the signature). Worked out off the UI thread after the file opens. */
     var signedFile by mutableStateOf(false)
+
+    // ---- Attached files (F016), one set per tab ----
+    var attachOpen: Boolean
+        get() = panel == ToolPanel.Attach
+        set(v) = panelFlag(ToolPanel.Attach, v)
+    var attachList by mutableStateOf<List<leaf.pdf.AttachmentInfo>?>(null)
+    var attachNote by mutableStateOf<String?>(null)
+    var attachError by mutableStateOf<String?>(null)
+    var attachLimited by mutableStateOf<Boolean?>(null)
 
     // ---- Compare with another PDF (F067), one set per tab ----
     var compareOpen: Boolean

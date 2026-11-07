@@ -116,6 +116,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("erase", "eraser", "delete text", "remove text", "rub out", "whiteout", "white out", "correction", "blank out", "cover", "hide text", "tipp-ex"), idle, busyNote) { if (!state.openErase()) onOpen() }
     out += PaletteCommand("images", "Pictures on the page", "See the pictures on a page. Save one as a file, swap it for another picture, take it off, or read the words in it.", LeafIcons.Image, "Tools", null,
         listOf("image", "images", "picture", "pictures", "photo", "extract image", "save image", "replace image", "swap picture", "remove image", "delete image", "ocr image", "text in picture"), idle, busyNote) { if (!state.openImages()) onOpen() }
+    out += PaletteCommand("attachments", "Attached files", "See the files carried inside this PDF, save them out, attach another file or take one out.", LeafIcons.Subject, "Tools", null,
+        listOf("attach file", "embedded files", "attachments", "paperclip", "add file to pdf", "extract attachment"), idle, busyNote) { if (!state.openAttach()) onOpen() }
     out += PaletteCommand("compare", "Compare with another PDF", "Choose a second PDF and see which pages and words are different. Neither file changes.", LeafIcons.Subject, "Tools", null,
         listOf("diff", "compare documents", "what changed", "differences", "compare versions", "spot the difference"), idle, busyNote) { if (!state.openCompare()) onOpen() }
     out += PaletteCommand("readbox", "Read words in a box", "Drag a box over words on a page and Leaf gives you the words to copy. Works on scans and pictures of text too (it reads the picture).", LeafIcons.Subject, "Tools", null,

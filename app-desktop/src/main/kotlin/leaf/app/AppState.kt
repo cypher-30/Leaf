@@ -238,6 +238,7 @@ class AppState(
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
             if (readBoxAfterOpen) { tab.readBoxOpen = true; readBoxAfterOpen = false; checkBoxLimit(tab) }
+            if (attachAfterOpen) { tab.attachOpen = true; attachAfterOpen = false; loadAttach(tab) }
             if (compareAfterOpen) { tab.compareOpen = true; compareAfterOpen = false }
             if (combineAfterOpen) { tab.combineOpen = true; combineAfterOpen = false }
             if (certAfterOpen) { tab.certOpen = true; certAfterOpen = false; checkCert(tab) }
@@ -554,7 +555,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1467,6 +1468,7 @@ class AppState(
             ToolPanel.FormBuild -> closeFormBuild()
             ToolPanel.ReadBox -> closeReadBox()
             ToolPanel.Compare -> closeCompare()
+            ToolPanel.Attach -> closeAttach()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             null -> {}
@@ -1499,6 +1501,7 @@ class AppState(
             ToolPanel.Images -> if (t.imagePicked != null) pickImage(null) else closeImages()
             ToolPanel.ReadBox -> if (t.boxWords != null) { t.boxWords = null; t.boxRect = null } else closeReadBox()
             ToolPanel.Compare -> closeCompare()
+            ToolPanel.Attach -> closeAttach()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             ToolPanel.FormBuild -> if (t.buildKind != null) chooseBuildKind(null) else if (t.buildPicked != null) pickBuildField(null) else closeFormBuild()
@@ -2032,6 +2035,51 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Attached files (F016) ----
+    val attachOpen: Boolean get() = active?.attachOpen ?: false
+    var attachAfterOpen = false
+    fun openAttach(): Boolean {
+        val t = active ?: run { attachAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Attach)) return true
+        t.attachOpen = true; t.attachNote = null; t.attachError = null
+        loadAttach(t)
+        return true
+    }
+    fun closeAttach() { val t = active; if (t != null) { t.attachOpen = false; t.attachNote = null; t.attachError = null; t.attachList = null }; attachAfterOpen = false }
+    private fun loadAttach(t: DocTab) {
+        t.attachLimited = null; t.attachList = null
+        val file = t.file
+        Thread {
+            val limited = t.doc.copyLimited || (file != null && runCatching { tools.copyLimited(file) }.getOrDefault(false))
+            val list = runCatching { t.doc.attachments() }
+            javax.swing.SwingUtilities.invokeLater { t.attachLimited = limited; t.attachList = list.getOrDefault(emptyList()); if (list.isFailure) t.attachError = "Leaf could not read the attached files of this PDF." }
+        }.also { it.isDaemon = true }.start()
+    }
+    private fun refreshAttach(t: DocTab) { t.attachList = runCatching { t.doc.attachments() }.getOrDefault(emptyList()) }
+    fun saveAttachment(a: leaf.pdf.AttachmentInfo, target: File, wait: Boolean = false) {
+        val t = active ?: return; t.attachNote = null; t.attachError = null
+        if (t.attachLimited == true || t.doc.copyLimited) { t.attachError = limitedSentence; return }
+        background("Saving the attached file", wait, onError = { t.attachError = it.message ?: "Leaf could not save the file." }) {
+            target.writeBytes(t.doc.attachmentBytes(a.key)); t.attachNote = "Saved \"${target.name}\". The PDF was not changed."
+        }
+    }
+    fun attachFile(f: File) {
+        val t = active ?: return; t.attachNote = null; t.attachError = null
+        if (f.length() > 200L * 1024 * 1024) { t.attachError = "That file is over 200 MB. Leaf keeps the whole PDF in memory while editing, so attach something smaller."; return }
+        guarded("attach the file", "Attaching the file", tab = t) {
+            try { it.doc.addAttachment(f.name, f.readBytes()); refreshAttach(it); it.attachNote = "\"${f.name}\" is now carried inside this PDF. Undo with Ctrl+Z takes it out." }
+            catch (e: IllegalArgumentException) { it.attachError = e.message } catch (e: java.io.IOException) { it.attachError = "Leaf could not read \"${f.name}\"." }
+        }
+    }
+    fun removeAttachment(a: leaf.pdf.AttachmentInfo) {
+        val t = active ?: return; t.attachNote = null; t.attachError = null
+        guarded("take the file out", "Taking the file out", tab = t) {
+            try { it.doc.removeAttachment(a.key); refreshAttach(it); it.attachNote = "\"${a.name}\" is no longer inside this PDF. Undo with Ctrl+Z puts it back." }
+            catch (e: IllegalArgumentException) { it.attachError = e.message }
+        }
     }
 
     // ---- Compare with another PDF (F067) ----

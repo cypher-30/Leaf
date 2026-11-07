@@ -613,3 +613,6 @@ test,feature,result,note,evidence,date
 "T-F067-01","F067","pass","palette opens Compare asking for the other PDF","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f067-open.png","2026-11-07"
 "T-F067-02","F067","pass","two different files list the pages that differ with their words, and nothing changes","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f067-diff.png","2026-11-07"
 "T-F067-03","F067","pass","the report against its merged copy gives a plain verdict","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f067-merged.png","2026-11-07"
+"T-F016-01","F016","pass","palette opens Attached files and says there are none","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f016-empty.png","2026-11-08"
+"T-F016-02","F016","pass","attaching lists the file and is one undo step","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f016-attached.png","2026-11-08"
+"T-F016-03","F016","pass","taking it out empties the list","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f016-removed.png","2026-11-08"

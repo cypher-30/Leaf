@@ -259,6 +259,11 @@ enum class SheetPaper(val label: String) { A4("A4"), Letter("US Letter"), Same("
 /** Several pages on each sheet: [cols] across and [rows] down, on [paper] (turned sideways when [landscape]). [marginPt] is the empty edge of the sheet, [gapPt] the space between pages, [border] a thin line round each page. */
 class SheetSpec(val cols: Int = 2, val rows: Int = 1, val paper: SheetPaper = SheetPaper.A4, val landscape: Boolean = true, val marginPt: Float = 14f, val gapPt: Float = 10f, val border: Boolean = true)
 
+// ---- Attachments (F016) ----
+
+/** A file carried inside a PDF. [key] names it for [PdfDocument.attachmentBytes] and [PdfDocument.removeAttachment]; [name] is what to show. */
+class AttachmentInfo(val key: String, val name: String, val sizeBytes: Int, val description: String)
+
 // ---- Compare two PDFs (F067) ----
 
 /** One place where the words differ: [removed] is what the first file has there and the second does not, [added] the other way round (either may be empty). */
@@ -531,6 +536,14 @@ interface PdfDocument : AutoCloseable {
     fun deleteFormField(name: String)
     /** Looks at every page for places that seem meant to be filled in (underscore runs, lines beside a label, empty squares) and returns suggestions that nothing has been added for yet; changes nothing. Slow for long files: call off the UI thread. */
     fun detectFormFields(): List<FieldSpec>
+    /** The files carried inside this PDF (the document's attachment list and file notes on pages). Reads the current version. */
+    fun attachments(): List<AttachmentInfo>
+    /** The contents of one attached file. */
+    fun attachmentBytes(key: String): ByteArray
+    /** Carries [data] inside the PDF under [name] (renamed "name (2)" if taken). One undo step. */
+    fun addAttachment(name: String, data: ByteArray, description: String = "")
+    /** Takes an attached file out of the PDF. One undo step. */
+    fun removeAttachment(key: String)
     /** Adds all of [fields] in one undo step. If one cannot be added (a clashing name, say) nothing is added and the plain reason is thrown. */
     fun addFormFields(fields: List<FieldSpec>)
     /** Sets the order the Tab key goes through the fields of [page] (zero-based) to [names]. One undoable step. */
