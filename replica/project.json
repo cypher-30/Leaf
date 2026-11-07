@@ -218,6 +218,11 @@
       "date": "2026-11-02",
       "by": "claude",
       "decision": "F046 mixing is a Merge option for exactly two files and turns per-file bookmarks off (they would point into the middle of the mix). F042 only chooses blank pages and never deletes by itself, because very faint writing can look blank. F057: new blank and clipboard PDFs are saved in the Documents folder under a name that is not taken, without a dialog, so the command is one step; scanner input is not built. F027: an edited contents list is rewritten with every entry set to 'fit page' on its page (old exact positions and styles are not kept); documented as a gap rather than preserved."
+    },
+    {
+      "date": "2026-11-07",
+      "by": "claude",
+      "decision": "Copy limit: Leaf honours 'Allow copying text' = off (user choice) and asks for the owner password before taking out words, pictures or saving an unlimited copy. F056 Office to PDF skipped for now (no LibreOffice). F034/F035: BouncyCastle 1.84 (MIT-style, already on the classpath through Tess4J) is named directly in pdf-engine-jvm; jpackage gets jdk.crypto.ec and jdk.crypto.mscapi; signatures are appended (original bytes kept) into a new '(signed)' file; NO time stamp because it needs the network (offline rule); revocation is never checked and the panel says so. F030: tick and radio pictures are drawn by Leaf; tab order is the order of the page's widgets, /Tabs left out. F057 scanner: Windows' own WIA scan window through PowerShell behind ScannerRunner; the pretend scanner is the default so tests and the driver never open a real window; only Main.kt gives the real one; one page per scan."
     }
   ]
 }

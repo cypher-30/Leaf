@@ -65,6 +65,8 @@ class AppState(
     private val printStore: PrintPresetStore? = null, private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools,
     private val recoveryStore: RecoveryStore? = null, private val stampStore: StampStore? = null,
     private val pdfApp: DefaultPdfApp = DefaultPdfApp(),
+    /** Asks Windows to scan a page. Pretend unless Main.kt gives the real one, so tests and the driver never open Windows' scan window. */
+    val scanner: ScannerRunner = PretendScanner(),
 ) {
     /** Every open file, in the order of the tab strip. */
     val tabs = androidx.compose.runtime.mutableStateListOf<DocTab>()
@@ -1133,6 +1135,40 @@ class AppState(
         }) {
             val n = tools.picturesToPdf(list, fit, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() })
             pdfFromPicturesDone = PdfMadeFromPictures(to, n); convertProgress = null; message = null
+        }
+    }
+
+    // ---- Scan paper (F057): pages go onto the Pictures to PDF list ----
+    var scanNote by mutableStateOf<String?>(null)
+        private set
+    var scanning by mutableStateOf(false)
+        private set
+    /** Where scanned pages are kept: a "Leaf scans" folder in Documents, so the PDF made from them lands there too. */
+    internal fun scanFolder(): File {
+        System.getenv("LEAF_SCAN_DIR")?.takeIf { it.isNotBlank() }?.let { return File(it) }  // checks keep scans out of Documents
+        val home = File(System.getProperty("user.home"))
+        return File(File(home, "Documents").takeIf { it.isDirectory } ?: home, "Leaf scans")
+    }
+    /** Opens Convert on Pictures to PDF, ready to scan. */
+    fun openScan() { openConvert(1); scanNote = null }
+    /** Asks Windows to scan one page (its own scan window opens) and adds it to the end of the list. */
+    fun scanPage(wait: Boolean = false, folder: File = scanFolder()) {
+        if (scanning || convertProgress != null) return
+        scanNote = null; message = null
+        val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss"))
+        var target = File(folder, "Scan $stamp.png"); var n = 2
+        while (target.exists()) target = File(folder, "Scan $stamp $n.png").also { n++ }
+        scanning = true
+        val t = target
+        background("Scanning a page", wait, onError = { scanning = false; message = Message("Could not scan", it.message ?: "Unknown problem", true) }) {
+            val r = scanner.scan(t)
+            scanning = false
+            when (r) {
+                is ScanResult.Saved -> { convertPictures += r.file; pdfFromPicturesDone = null; scanNote = "Scanned page ${convertPictures.size}. Put the next page on the scanner and press Scan another page, or make the PDF." }
+                ScanResult.Cancelled -> scanNote = "No page was scanned. The list is as it was."
+                ScanResult.NoScanner -> message = Message("Windows cannot find a scanner", "Check it is switched on and connected with its cable, then try again. Some older scanners only work with their own program: scan there, save the pages as pictures, and add them here with Choose pictures.", true)
+                is ScanResult.Failed -> message = Message("Could not scan", r.why, true)
+            }
         }
     }
 

@@ -264,6 +264,9 @@ private fun PicturesToPdf(state: AppState, onAdd: () -> Unit, onStart: () -> Uni
             }
         }
     }
+    state.scanNote?.let { LeafBanner("Scanned", it, BannerKind.Info, Modifier.fillMaxWidth()) }
+    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) { LeafButton(if (state.scanning) "Waiting for the scanner..." else if (state.convertPictures.isEmpty()) "Scan a page" else "Scan another page", { state.scanPage() }, kind = ButtonKind.Secondary, icon = LeafIcons.Image, enabled = !working && !busy && !state.scanning) }
+    if (state.convertPictures.isEmpty()) Txt("Scanning opens Windows' own scan window. Put the page on the scanner first. Leaf keeps each scan as a picture in the folder \"Leaf scans\" in Documents.", Leaf.type.caption, c.textMuted)
     Row { LeafButton(if (state.convertPictures.isEmpty()) "Choose pictures" else "Add more pictures", onAdd, kind = if (state.convertPictures.isEmpty()) ButtonKind.Primary else ButtonKind.Secondary, icon = LeafIcons.Add, enabled = !busy) }
     if (state.convertPictures.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
