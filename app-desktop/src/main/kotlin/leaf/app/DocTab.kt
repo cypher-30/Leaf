@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate"), Combine("Combine pages"), ReadBox("Read words in a box"), Compare("Compare with another PDF"), Attach("Attached files") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate"), Combine("Combine pages"), ReadBox("Read words in a box"), Compare("Compare with another PDF"), Attach("Attached files"), Summary("Notes summary") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -204,6 +204,15 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     /** True when the file on disk carries a certificate signature: Save must not write over it (that would break the signature). Worked out off the UI thread after the file opens. */
     var signedFile by mutableStateOf(false)
+
+    // ---- Notes summary (F017), one set per tab ----
+    var summaryOpen: Boolean
+        get() = panel == ToolPanel.Summary
+        set(v) = panelFlag(ToolPanel.Summary, v)
+    var summaryText by mutableStateOf<String?>(null)
+    var summaryCount by mutableStateOf(0)
+    var summaryNote by mutableStateOf<String?>(null)
+    var summaryError by mutableStateOf<String?>(null)
 
     // ---- Attached files (F016), one set per tab ----
     var attachOpen: Boolean

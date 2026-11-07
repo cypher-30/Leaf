@@ -77,6 +77,32 @@ enum class NoteKind { Highlight, Underline, Strike, Comment, Drawing, Line, Arro
  */
 class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: Int, val text: String, val bounds: PageRect, val sizePt: Float = 0f)
 
+/** The words used for a kind of note in a summary. */
+fun NoteKind.summaryLabel(): String = when (this) {
+    NoteKind.Highlight -> "Highlight"; NoteKind.Underline -> "Underline"; NoteKind.Strike -> "Struck out"; NoteKind.Comment -> "Comment"
+    NoteKind.Drawing -> "Drawing"; NoteKind.Line -> "Line"; NoteKind.Arrow -> "Arrow"; NoteKind.Rectangle -> "Rectangle"; NoteKind.Ellipse -> "Ellipse"
+    NoteKind.Text -> "Text"; NoteKind.Picture -> "Picture"; NoteKind.Other -> "Note"
+}
+
+/**
+ * A plain-text summary of [notes] for sharing: a heading, a count, then each page that has notes with one line per note (its kind and its words).
+ * Pictures and shapes with no words are counted but only named. Notes are listed in page order, and in reading order (top to bottom) within a page.
+ */
+fun summariseNotes(title: String, notes: List<NoteInfo>): String {
+    val sb = StringBuilder()
+    sb.append("Notes in ").append(title).append('\n')
+    if (notes.isEmpty()) return sb.append("\nThis PDF has no notes.\n").toString()
+    sb.append(notes.size).append(if (notes.size == 1) " note" else " notes").append(" on ").append(notes.map { it.page }.distinct().size).append(if (notes.map { it.page }.distinct().size == 1) " page" else " pages").append('\n')
+    for ((page, list) in notes.groupBy { it.page }.toSortedMap()) {
+        sb.append("\nPage ").append(page + 1).append('\n')
+        for (n in list.sortedBy { it.bounds.top }) {
+            val words = n.text.trim().replace(Regex("\\s+"), " ")
+            sb.append("- ").append(n.kind.summaryLabel()).append(if (words.isEmpty()) "" else ": $words").append('\n')
+        }
+    }
+    return sb.toString()
+}
+
 enum class FieldKind { Text, Check, Radio, Dropdown, List }
 
 /**

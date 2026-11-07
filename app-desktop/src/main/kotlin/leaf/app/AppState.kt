@@ -238,6 +238,7 @@ class AppState(
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
             if (readBoxAfterOpen) { tab.readBoxOpen = true; readBoxAfterOpen = false; checkBoxLimit(tab) }
+            if (summaryAfterOpen) { tab.summaryOpen = true; summaryAfterOpen = false; loadSummary(tab) }
             if (attachAfterOpen) { tab.attachOpen = true; attachAfterOpen = false; loadAttach(tab) }
             if (compareAfterOpen) { tab.compareOpen = true; compareAfterOpen = false }
             if (combineAfterOpen) { tab.combineOpen = true; combineAfterOpen = false }
@@ -555,7 +556,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1469,6 +1470,7 @@ class AppState(
             ToolPanel.ReadBox -> closeReadBox()
             ToolPanel.Compare -> closeCompare()
             ToolPanel.Attach -> closeAttach()
+            ToolPanel.Summary -> closeSummary()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             null -> {}
@@ -1502,6 +1504,7 @@ class AppState(
             ToolPanel.ReadBox -> if (t.boxWords != null) { t.boxWords = null; t.boxRect = null } else closeReadBox()
             ToolPanel.Compare -> closeCompare()
             ToolPanel.Attach -> closeAttach()
+            ToolPanel.Summary -> closeSummary()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             ToolPanel.FormBuild -> if (t.buildKind != null) chooseBuildKind(null) else if (t.buildPicked != null) pickBuildField(null) else closeFormBuild()
@@ -2035,6 +2038,42 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Notes summary (F017) ----
+    val summaryOpen: Boolean get() = active?.summaryOpen ?: false
+    var summaryAfterOpen = false
+    fun openSummary(): Boolean {
+        val t = active ?: run { summaryAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Summary)) return true
+        t.summaryOpen = true; t.summaryNote = null; t.summaryError = null
+        loadSummary(t)
+        return true
+    }
+    fun closeSummary() { val t = active; if (t != null) { t.summaryOpen = false; t.summaryNote = null; t.summaryError = null; t.summaryText = null }; summaryAfterOpen = false }
+    /** Reads every note and builds the summary text. Off the UI thread. */
+    fun loadSummary(t: DocTab, wait: Boolean = false) {
+        t.summaryText = null; t.summaryError = null
+        val title = t.file?.name ?: "this PDF"
+        Thread {
+            val r = runCatching { t.doc.view.allNotes() }
+            javax.swing.SwingUtilities.invokeLater {
+                r.onSuccess { t.summaryCount = it.size; t.summaryText = leaf.pdf.summariseNotes(title, it) }
+                r.onFailure { t.summaryError = "Leaf could not read the notes of this PDF." }
+            }
+        }.also { it.isDaemon = true; it.start(); if (wait) it.join() }
+        if (wait) javax.swing.SwingUtilities.invokeAndWait { }
+    }
+    fun copySummary() {
+        val t = active ?: return; val w = t.summaryText ?: return
+        try { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(w), null); t.summaryNote = "Copied. You can paste it into an email or a document." }
+        catch (_: Exception) { t.summaryError = "Windows would not let Leaf use the clipboard. Save it as a file instead." }
+    }
+    fun saveSummary(target: File) {
+        val t = active ?: return; val w = t.summaryText ?: return
+        try { target.writeText(w, Charsets.UTF_8); t.summaryNote = "Saved \"${target.name}\". The PDF was not changed." }
+        catch (e: java.io.IOException) { t.summaryError = "Leaf could not write \"${target.name}\". Choose a folder you can save to." }
     }
 
     // ---- Attached files (F016) ----

@@ -482,6 +482,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.ReadBox -> ReadBoxPanel(state)
                     ToolPanel.Compare -> ComparePanel(state)
                     ToolPanel.Attach -> AttachPanel(state)
+                    ToolPanel.Summary -> SummaryPanel(state)
                     null -> {}
                 }
             }
