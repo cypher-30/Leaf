@@ -485,6 +485,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.Attach -> AttachPanel(state)
                     ToolPanel.Summary -> SummaryPanel(state)
                     ToolPanel.Measure -> MeasurePanel(state)
+                    ToolPanel.Access -> AccessPanel(state)
                     null -> {}
                 }
             }

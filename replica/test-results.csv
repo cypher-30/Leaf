@@ -638,3 +638,6 @@ test,feature,result,note,evidence,date
 "T-F070-04","F070","pass","the saved workflow appears in the list with its steps","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f070-saved.png","2026-11-08"
 "T-F070-05","F070","pass","running it finishes the batch and nothing in the originals changes","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f070-done.png","2026-11-08"
 "T-F070-06","F070","pass","the results are named after the workflow, next to the originals: ['leaf-test-1-report (Quick look)', 'leaf-test-2-form (Quick look)']","","2026-11-08"
+"T-F072-01","F072","pass","palette opens the check, which lists its findings and says it is not a certificate","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f072-report.png","2026-11-08"
+"T-F072-02","F072","pass","the scan is told it has no real text and to use OCR","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f072-scan.png","2026-11-08"
+"T-F072-03","F072","pass","Set the language fixes it in one undoable step and the list refreshes","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f072-fixed.png","2026-11-08"

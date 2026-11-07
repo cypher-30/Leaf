@@ -373,6 +373,8 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun addFormField(spec: leaf.pdf.FieldSpec) = edit { d -> PdfFormBuild.add(d, spec) }
     override fun changeFormField(name: String, change: leaf.pdf.FieldChange) = edit { d -> PdfFormBuild.change(d, name, change) }
     override fun moveFormField(name: String, spot: Int, rect: leaf.pdf.PageRect) = edit { d -> PdfFormBuild.move(d, name, spot, rect) }
+    override fun checkAccessibility(): List<leaf.pdf.AccessCheck> = Loader.loadPDF(output.file).use { PdfAccess.check(it) }
+    override fun fixAccessibility(fix: leaf.pdf.AccessFix, value: String) = edit { d -> PdfAccess.fix(d, fix, value) }
     override fun attachments(): List<leaf.pdf.AttachmentInfo> = Loader.loadPDF(output.file).use { PdfAttachments.list(it) }
     override fun attachmentBytes(key: String): ByteArray = Loader.loadPDF(output.file).use { PdfAttachments.bytes(it, key) }
     override fun addAttachment(name: String, data: ByteArray, description: String) = edit { d -> PdfAttachments.add(d, name, data, description) }

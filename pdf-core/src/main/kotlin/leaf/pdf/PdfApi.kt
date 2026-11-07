@@ -300,6 +300,16 @@ enum class SheetPaper(val label: String) { A4("A4"), Letter("US Letter"), Same("
 /** Several pages on each sheet: [cols] across and [rows] down, on [paper] (turned sideways when [landscape]). [marginPt] is the empty edge of the sheet, [gapPt] the space between pages, [border] a thin line round each page. */
 class SheetSpec(val cols: Int = 2, val rows: Int = 1, val paper: SheetPaper = SheetPaper.A4, val landscape: Boolean = true, val marginPt: Float = 14f, val gapPt: Float = 10f, val border: Boolean = true)
 
+// ---- Accessibility check (F072) ----
+
+enum class AccessStatus { Pass, Warn, Fail }
+
+/** A change Leaf can make for you to improve accessibility. */
+enum class AccessFix { Language, TitleBar, TabOrder }
+
+/** One line of the accessibility report: [title] says what was looked at, [detail] says what was found in plain words, [fix] is a change Leaf can make, if any. */
+class AccessCheck(val id: String, val title: String, val status: AccessStatus, val detail: String, val fix: AccessFix? = null)
+
 // ---- Attachments (F016) ----
 
 /** A file carried inside a PDF. [key] names it for [PdfDocument.attachmentBytes] and [PdfDocument.removeAttachment]; [name] is what to show. */
@@ -579,6 +589,10 @@ interface PdfDocument : AutoCloseable {
     fun detectFormFields(): List<FieldSpec>
     /** The files carried inside this PDF (the document's attachment list and file notes on pages). Reads the current version. */
     fun attachments(): List<AttachmentInfo>
+    /** Looks at the current version of the file for the basics of accessibility and says what it finds. Changes nothing. Slow for long files: call off the UI thread. */
+    fun checkAccessibility(): List<AccessCheck>
+    /** Makes one accessibility improvement (one undo step). [value] is the language code for [AccessFix.Language] (like "en-GB"). A plain-words [IllegalArgumentException] if it cannot. */
+    fun fixAccessibility(fix: AccessFix, value: String = "")
     /** The contents of one attached file. */
     fun attachmentBytes(key: String): ByteArray
     /** Carries [data] inside the PDF under [name] (renamed "name (2)" if taken). One undo step. */

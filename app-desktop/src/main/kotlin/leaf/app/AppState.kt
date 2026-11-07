@@ -238,6 +238,7 @@ class AppState(
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
             if (readBoxAfterOpen) { tab.readBoxOpen = true; readBoxAfterOpen = false; checkBoxLimit(tab) }
+            if (accessAfterOpen) { tab.accessOpen = true; accessAfterOpen = false; loadAccess(tab) }
             if (measureAfterOpen) { tab.measureOpen = true; measureAfterOpen = false; checkMeasureLimit(tab) }
             if (summaryAfterOpen) { tab.summaryOpen = true; summaryAfterOpen = false; loadSummary(tab) }
             if (attachAfterOpen) { tab.attachOpen = true; attachAfterOpen = false; loadAttach(tab) }
@@ -557,7 +558,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !measureEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !accessOpen && !measureEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1497,6 +1498,7 @@ class AppState(
             ToolPanel.Attach -> closeAttach()
             ToolPanel.Summary -> closeSummary()
             ToolPanel.Measure -> closeMeasure()
+            ToolPanel.Access -> closeAccess()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             null -> {}
@@ -1531,6 +1533,7 @@ class AppState(
             ToolPanel.Compare -> closeCompare()
             ToolPanel.Attach -> closeAttach()
             ToolPanel.Summary -> closeSummary()
+            ToolPanel.Access -> closeAccess()
             ToolPanel.Measure -> if (t.measureDrag != null) { t.measureDrag = null; t.measureText = null; t.measureImage = null } else closeMeasure()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
@@ -2065,6 +2068,38 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Accessibility check (F072) ----
+    val accessOpen: Boolean get() = active?.accessOpen ?: false
+    var accessAfterOpen = false
+    fun openAccess(): Boolean {
+        val t = active ?: run { accessAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Access)) return true
+        t.accessOpen = true; t.accessNote = null; t.accessError = null
+        loadAccess(t)
+        return true
+    }
+    fun closeAccess() { val t = active; if (t != null) { t.accessOpen = false; t.accessNote = null; t.accessError = null; t.accessResults = null }; accessAfterOpen = false }
+    /** Runs the checks off the UI thread. */
+    fun loadAccess(t: DocTab, wait: Boolean = false) {
+        t.accessResults = null; t.accessError = null
+        val th = Thread {
+            val r = runCatching { t.doc.checkAccessibility() }
+            javax.swing.SwingUtilities.invokeLater {
+                r.onSuccess { t.accessResults = it }
+                r.onFailure { t.accessError = "Leaf could not check this file. It may be damaged." }
+            }
+        }.also { it.isDaemon = true; it.start() }
+        if (wait) { th.join(); javax.swing.SwingUtilities.invokeAndWait { } }
+    }
+    fun fixAccess(fix: leaf.pdf.AccessFix, value: String = "") {
+        val t = active ?: return; t.accessNote = null; t.accessError = null
+        guarded("improve accessibility", "Making the change", tab = t) {
+            try { it.doc.fixAccessibility(fix, value); it.accessNote = "Done. Undo with Ctrl+Z puts it back."; loadAccess(it) }
+            catch (e: IllegalArgumentException) { it.accessError = e.message }
+        }
     }
 
     // ---- Snapshot, magnifier and measure (F008) ----
