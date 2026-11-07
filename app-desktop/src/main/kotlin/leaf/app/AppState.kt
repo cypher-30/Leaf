@@ -806,6 +806,29 @@ class AppState(
     var batchOpen by mutableStateOf(false)
     val batchItems = androidx.compose.runtime.mutableStateListOf<BatchItem>()
     var batchAction by mutableStateOf(BatchAction.Compress)
+    // Saved workflows (F070): where they live, the saved list, the chosen one, and the one being made.
+    var workflowStore = WorkflowStore(java.io.File(leaf.pdf.jvm.PdfBoxTools.dataDir, "workflows"))
+    var workflows by mutableStateOf<List<Workflow>>(emptyList())
+    var workflowChosen by mutableStateOf<String?>(null)
+    var workflowName by mutableStateOf("")
+    val workflowSteps = androidx.compose.runtime.mutableStateListOf<WorkflowStep>()
+    var workflowError by mutableStateOf<String?>(null)
+    fun loadWorkflows() { workflows = workflowStore.list(); if (workflowChosen != null && workflows.none { it.name == workflowChosen }) workflowChosen = null }
+    fun chooseWorkflow(name: String?) { if (!batchRunning) { workflowChosen = name; workflowError = null } }
+    fun addWorkflowStep(a: BatchAction) { workflowError = null; workflowSteps += WorkflowStep(a, when (a) { BatchAction.Compress -> batchCompress.name; BatchAction.ScanToText -> ocrQuality.name; BatchAction.ToPictures -> batchFormat.name + "|" + batchDetail.name; else -> "" }) }
+    fun removeWorkflowStep(i: Int) { workflowError = null; if (i in workflowSteps.indices) workflowSteps.removeAt(i) }
+    fun saveWorkflow() {
+        val w = Workflow(workflowName.trim(), workflowSteps.toList())
+        try { workflowStore.save(w); loadWorkflows(); workflowChosen = w.name; workflowName = ""; workflowSteps.clear(); workflowError = null }
+        catch (e: IllegalArgumentException) { workflowError = e.message }
+    }
+    fun deleteWorkflow(name: String) { workflowStore.delete(name); loadWorkflows() }
+    /** Adds every PDF directly inside [folder] (not in its sub-folders) to the batch. */
+    fun addBatchFolder(folder: File) {
+        val pdfs = (folder.listFiles { f -> f.isFile && f.name.endsWith(".pdf", ignoreCase = true) } ?: emptyArray()).sortedBy { it.name.lowercase() }
+        if (pdfs.isEmpty()) { message = Message("No PDFs in that folder", "Leaf looks only at the files directly inside the folder, not in folders within it.", false); return }
+        addBatchFiles(pdfs)
+    }
     var batchFolder by mutableStateOf<File?>(null)
     var batchCompress by mutableStateOf(leaf.pdf.CompressPreset.Balanced)
     var batchPassword by mutableStateOf("")
@@ -820,7 +843,7 @@ class AppState(
     fun openBatch() {
         settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; printOpen = false; batchOpen = true
         if (ocrLanguages.isEmpty()) ocrLanguages = try { tools.ocrLanguages() } catch (_: Exception) { emptyList() }
-        message = null
+        message = null; loadWorkflows()
     }
     /** Closes the page (not while running). The list and results stay, so coming back shows them; the password is forgotten. */
     fun closeBatch() { if (batchRunning) return; batchOpen = false; printOpen = false; batchPassword = ""; batchPasswordRepeat = ""; batchShowPassword = false }
@@ -847,12 +870,13 @@ class AppState(
     fun batchSettings() = BatchSettings(
         action = batchAction, folder = batchFolder, compress = batchCompress,
         languages = ocrLanguages.map { it.code }.filter { it in ocrChosen }, quality = ocrQuality, skipPagesWithText = ocrSkipText,
-        password = batchPassword, format = batchFormat, detail = batchDetail,
+        password = batchPassword, format = batchFormat, detail = batchDetail, workflow = workflows.firstOrNull { it.name == workflowChosen },
     )
 
     /** Why the batch cannot start yet, in plain words, or null. */
     fun batchProblem(): String? {
         BatchRunner.problem(batchSettings(), batchItems.size)?.let { return it }
+        if ((batchAction == BatchAction.AddPassword || (batchAction == BatchAction.Workflow && workflows.firstOrNull { it.name == workflowChosen }?.steps?.any { it.action == BatchAction.AddPassword } == true)) && batchPassword != batchPasswordRepeat) return "The two passwords are not the same."
         if (batchAction == BatchAction.AddPassword && batchPassword != batchPasswordRepeat) return "The two passwords are not the same."
         return null
     }

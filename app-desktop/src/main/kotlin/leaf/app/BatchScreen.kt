@@ -47,7 +47,7 @@ fun batchSummary(items: List<BatchItem>): String {
 /** The Batch page: pick PDFs, pick one thing to do to all of them, run them one after another and see how each went. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BatchScreen(state: AppState, onAddFiles: () -> Unit, onChooseFolder: () -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier) {
+fun BatchScreen(state: AppState, onAddFiles: () -> Unit, onChooseFolder: () -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier, onAddFolder: () -> Unit = {}) {
     val c = Leaf.colors
     val running = state.batchRunning
     val busy = state.busy != null && !running
@@ -111,6 +111,7 @@ fun BatchScreen(state: AppState, onAddFiles: () -> Unit, onChooseFolder: () -> U
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
                         LeafButton(if (items.isEmpty()) "Add PDFs" else "Add more PDFs", onAddFiles, kind = if (items.isEmpty()) ButtonKind.Primary else ButtonKind.Secondary, icon = LeafIcons.Add, enabled = !running && !busy)
+                        LeafButton("Add a whole folder", onAddFolder, kind = ButtonKind.Secondary, icon = LeafIcons.FolderOpen, enabled = !running && !busy)
                         if (items.isNotEmpty()) LeafButton("Clear the list", { state.clearBatch() }, kind = ButtonKind.Quiet, enabled = !running)
                     }
                     if (state.batchUnsaved.isNotEmpty()) LeafBanner("Unsaved changes are not included", "${state.batchUnsaved.joinToString(", ")} ${if (state.batchUnsaved.size == 1) "has" else "have"} changes you have not saved. A batch uses the saved files, so save first if you want the changes included.", BannerKind.Warning, Modifier.fillMaxWidth())
@@ -177,11 +178,60 @@ private fun ActionOptions(state: AppState, running: Boolean) {
             if (state.batchAction == BatchAction.AddPassword) LeafTextInput(state.batchPasswordRepeat, { state.batchPasswordRepeat = it }, Modifier.width(320.dp), placeholder = "Type it again", masked = !state.batchShowPassword, enabled = !running)
             LeafCheckbox(state.batchShowPassword, { state.batchShowPassword = it }, "Show the password while I type")
         }
+        BatchAction.Workflow -> WorkflowOptions(state, running)
         BatchAction.ToPictures -> Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             Txt("What kind of picture?", Leaf.type.label)
             PictureFormat.entries.forEach { f -> OptionCard(f.label, f.help, state.batchFormat == f, if (f == PictureFormat.Png) "Recommended" else null) { if (!running) state.batchFormat = f } }
             Txt("How sharp?", Leaf.type.label)
             PictureDetail.entries.forEach { d -> OptionCard(d.label, d.help, state.batchDetail == d, if (d == PictureDetail.Normal) "Recommended" else null) { if (!running) state.batchDetail = d } }
         }
+    }
+}
+
+
+/** The "Run a saved workflow" choices: pick a saved chain, or build and save a new one from the steps above. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WorkflowOptions(state: AppState, running: Boolean) {
+    val c = Leaf.colors
+    val chosen = state.workflows.firstOrNull { it.name == state.workflowChosen }
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        Txt("Your saved workflows", Leaf.type.label)
+        if (state.workflows.isEmpty()) Txt("None yet. Make one below.", Leaf.type.body, c.textMuted)
+        state.workflows.forEach { w ->
+            OptionCard(w.name, w.steps.mapIndexed { i, s -> "${i + 1}. ${s.describe()}" }.joinToString("  "), state.workflowChosen == w.name, null) { if (!running) state.chooseWorkflow(w.name) }
+        }
+        if (chosen != null) Row { LeafButton("Delete \"${chosen.name}\"", { state.deleteWorkflow(chosen.name) }, kind = ButtonKind.Quiet, enabled = !running) }
+        if (chosen != null && chosen.steps.any { it.action == BatchAction.ScanToText }) {
+            Txt("Languages for the scan step", Leaf.type.label)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                state.ocrLanguages.forEach { l -> LeafCheckbox(l.code in state.ocrChosen, { state.toggleOcrLanguage(l.code) }, if (l.bundled) l.name else "${l.name} (added by you)", enabled = !running) }
+            }
+        }
+        if (chosen != null && chosen.steps.any { it.action == BatchAction.AddPassword || it.action == BatchAction.RemovePassword }) {
+            val adding = chosen.steps.any { it.action == BatchAction.AddPassword }
+            Txt(if (adding) "Password to give every file" else "The password of the files", Leaf.type.label)
+            Txt("Workflows never save passwords. Type it each time you run one.", Leaf.type.caption, c.textMuted)
+            LeafTextInput(state.batchPassword, { state.batchPassword = it }, Modifier.width(320.dp), placeholder = "Password", masked = !state.batchShowPassword, enabled = !running)
+            if (adding) LeafTextInput(state.batchPasswordRepeat, { state.batchPasswordRepeat = it }, Modifier.width(320.dp), placeholder = "Type it again", masked = !state.batchShowPassword, enabled = !running)
+            LeafCheckbox(state.batchShowPassword, { state.batchShowPassword = it }, "Show the password while I type")
+        }
+
+        Spacer(Modifier.height(LeafSpace.s2.dp))
+        Txt("Make a new workflow", Leaf.type.label)
+        Txt("Add steps in the order they should happen. Each file goes through all of them and you keep only the final result. The settings you have chosen above for each step are the ones saved.", Leaf.type.caption, c.textMuted)
+        state.workflowError?.let { LeafBanner("The workflow cannot be saved yet", it, BannerKind.Warning, Modifier.fillMaxWidth()) }
+        if (state.workflowSteps.isEmpty()) Txt("No steps yet.", Leaf.type.body, c.textMuted)
+        state.workflowSteps.forEachIndexed { i, st ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                Txt("${i + 1}. ${st.describe()}", Leaf.type.body, modifier = Modifier.weight(1f))
+                LeafIconButton(LeafIcons.Close, "Remove step ${i + 1}", { state.removeWorkflowStep(i) }, enabled = !running)
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+            BatchAction.entries.filter { it != BatchAction.Workflow }.forEach { a -> LeafButton("Add: ${a.label}", { state.addWorkflowStep(a) }, kind = ButtonKind.Secondary, enabled = !running) }
+        }
+        LeafTextInput(state.workflowName, { state.workflowName = it; state.workflowError = null }, Modifier.width(320.dp), placeholder = "Name, for example Monthly reports", enabled = !running)
+        Row { LeafButton("Save this workflow", { state.saveWorkflow() }, kind = ButtonKind.Primary, enabled = !running && state.workflowSteps.isNotEmpty()) }
     }
 }

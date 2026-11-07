@@ -21,6 +21,7 @@ enum class BatchAction(val label: String, val help: String, val suffix: String) 
     AddPassword("Add a password", "Protects each PDF with the same password to open it.", " (protected)"),
     RemovePassword("Remove a password", "Makes a copy of each protected PDF without its password. You must know the password.", " (unprotected)"),
     ToPictures("Turn pages into pictures", "Saves every page of each PDF as a picture, in a new folder per PDF.", " (pictures)"),
+    Workflow("Run a saved workflow", "Does several of the steps above, one after another, to each PDF. You can save the chain and use it again.", " (workflow)"),
 }
 
 enum class BatchStatus(val label: String) { Waiting("Waiting"), Working("Working"), Done("Done"), Skipped("Skipped"), Failed("Failed"), Stopped("Not done") }
@@ -48,6 +49,8 @@ class BatchSettings(
     val password: String = "",
     val format: PictureFormat = PictureFormat.Png,
     val detail: PictureDetail = PictureDetail.Normal,
+    /** The chain to run when [action] is [BatchAction.Workflow]. */
+    val workflow: Workflow? = null,
 )
 
 /** Runs a batch one file at a time. A file that fails does not stop the others. Nothing here touches the original files. */
@@ -64,6 +67,10 @@ object BatchRunner {
     /** Whether the settings are complete enough to start, in plain words, or null. */
     fun problem(settings: BatchSettings, count: Int): String? = when {
         count == 0 -> "Add at least one PDF first."
+        settings.action == BatchAction.Workflow && settings.workflow == null -> "Choose a workflow, or make one."
+        settings.action == BatchAction.Workflow && settings.workflow?.problem() != null -> settings.workflow.problem()
+        settings.action == BatchAction.Workflow && settings.workflow!!.steps.any { it.action == BatchAction.ScanToText } && settings.languages.isEmpty() -> "Tick at least one language."
+        settings.action == BatchAction.Workflow && settings.workflow!!.steps.any { it.action == BatchAction.AddPassword || it.action == BatchAction.RemovePassword } && settings.password.isEmpty() -> "Type the password first."
         settings.action == BatchAction.ScanToText && settings.languages.isEmpty() -> "Tick at least one language."
         (settings.action == BatchAction.AddPassword || settings.action == BatchAction.RemovePassword) && settings.password.isEmpty() -> "Type the password first."
         else -> null
@@ -100,6 +107,7 @@ object BatchRunner {
                     tools.removePassword(item.file, s.password, target)
                     item.status = BatchStatus.Done; item.output = target; item.note = "Password removed."
                 }
+                BatchAction.Workflow -> WorkflowRunner.runItem(tools, item, s.workflow!!, s, cancelled)
                 BatchAction.ToPictures -> {
                     val pages = (0 until tools.pageCount(item.file)).toList()
                     val folder = freeName(dir, stem(item.file) + s.action.suffix, "")

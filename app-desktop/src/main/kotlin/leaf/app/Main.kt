@@ -335,6 +335,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                     state,
                     onAddFiles = { state.addBatchFiles(pickers.files("Choose the PDFs for the batch")) },
                     onChooseFolder = { pickers.folder("Choose the folder for the results")?.let { state.batchFolder = it } },
+                    onAddFolder = { pickers.folder("Choose a folder: every PDF directly inside it is added")?.let { state.addBatchFolder(it) } },
                     onShowFolder = { f -> runCatching { pickers.show(f) } },
                 )
                 if (state.protectOpen) ProtectScreen(
