@@ -273,6 +273,15 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return n
     }
 
+    override fun eraseText(page: Int, rect: leaf.pdf.PageRect): String {
+        var said = ""
+        edit { d -> said = PdfErase.eraseText(d, page, rect) }
+        return said
+    }
+    override fun whiteout(page: Int, rect: leaf.pdf.PageRect, colour: Int?) {
+        val c = colour ?: PdfErase.paperColour(view, page, rect)
+        edit { d -> PdfErase.whiteout(d, page, rect, c) }
+    }
     override fun linkSpots(): List<leaf.pdf.LinkSpot> = Loader.loadPDF(output.file).use { LinkEdit.read(it) }
     override fun addLink(page: Int, rect: leaf.pdf.PageRect, uri: String?, destPage: Int?) = edit { d -> LinkEdit.add(d, page, rect, uri, destPage) }
     override fun changeLink(id: String, uri: String?, destPage: Int?) = edit { d -> LinkEdit.change(d, id, uri, destPage) }

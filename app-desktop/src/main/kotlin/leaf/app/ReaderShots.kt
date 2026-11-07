@@ -194,6 +194,16 @@ fun main(args: Array<String>) {
             if (mode == "error") { t.linkAddress = "javascript:alert(1)"; state.addLinkBox(2, 0.2f, 0.3f, 0.5f, 0.35f); settle() }
             if (mode == "done") { t.linkAddress = "www.example.org/new"; state.addLinkBox(2, 0.2f, 0.3f, 0.5f, 0.35f); settle(); load() }
         }
+        // LEAF_SHOT_ERASE=empty|erased|whiteout|refused: open Erase text or whiteout; erased takes out the words of one line of the report's page 1 through the real code path, whiteout covers a box, refused drags over empty paper (use the report).
+        System.getenv("LEAF_SHOT_ERASE")?.let { mode ->
+            val t = state.active!!
+            state.openErase(if (mode == "whiteout") 1 else 0)
+            fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150) }
+            val hit = t.doc.view.search(0, System.getenv("LEAF_SHOT_ERASE_WORD") ?: "Honey").matches.firstOrNull()?.rects?.firstOrNull()
+            if (mode == "erased" && hit != null) { state.eraseBox(0, hit.left - 0.003f, hit.top - 0.003f, hit.right + 0.003f, hit.bottom + 0.003f); settle() }
+            if (mode == "whiteout" && hit != null) { state.eraseBox(0, hit.left - 0.003f, hit.top - 0.003f, hit.right + 0.003f, hit.bottom + 0.003f); settle() }
+            if (mode == "refused") { state.eraseBox(0, 0.1f, 0.94f, 0.6f, 0.98f); settle() }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

@@ -112,6 +112,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("stamp", "stamps", "approved", "draft", "confidential", "paid", "received", "date stamp", "rubber stamp", "reviewed", "void", "final"), idle, busyNote) { if (!state.openStamps()) onOpen() }
     out += PaletteCommand("links", "Add or edit links", "Make words or a picture open a web address, an email or another page. Change where a link goes, or take one off.", LeafIcons.Link, "Tools", null,
         listOf("link", "links", "hyperlink", "url", "web address", "email link", "jump to page", "clickable", "anchor", "edit link", "remove link"), idle, busyNote) { if (!state.openLinks()) onOpen() }
+    out += PaletteCommand("erase", "Erase text or whiteout", "Take words out of a page, or cover part of a page with a plain box. Drag a box over what you want gone.", LeafIcons.Eraser, "Tools", null,
+        listOf("erase", "eraser", "delete text", "remove text", "rub out", "whiteout", "white out", "correction", "blank out", "cover", "hide text", "tipp-ex"), idle, busyNote) { if (!state.openErase()) onOpen() }
     out += PaletteCommand("pagenumbers", "Add page numbers", "Number the pages: choose where, how it reads and which pages.", LeafIcons.Stamp, "Tools", null,
         listOf("number", "numbers", "pages", "page number", "paginate", "numbering"), idle, busyNote) { if (!state.openMarks(2)) onOpen() }
     out += PaletteCommand("sign", "Sign a PDF", "Draw, type or choose a picture of your signature, then place it on the page.", LeafIcons.Signature, "Tools", null,

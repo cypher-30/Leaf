@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -201,6 +201,18 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** The words and colour typed for a stamp of one's own. */
     var stampWords by mutableStateOf("")
     var stampInk by mutableStateOf(leaf.pdf.NoteColours.pens[4])
+
+    // ---- Erase text and whiteout (F022), one set per tab ----
+    var eraseOpen: Boolean
+        get() = panel == ToolPanel.Erase
+        set(v) = panelFlag(ToolPanel.Erase, v)
+    /** 0 takes the words out of the page, 1 covers them with a box. */
+    var eraseMode by mutableStateOf(0)
+    /** Whiteout colour: false matches the paper under the box, true is plain white. */
+    var eraseWhite by mutableStateOf(false)
+    /** A plain sentence about the last thing done, and the last thing refused. */
+    var eraseNote by mutableStateOf<String?>(null)
+    var eraseError by mutableStateOf<String?>(null)
 
     // ---- Add or edit links (F023), one set per tab ----
     var linksOpen: Boolean

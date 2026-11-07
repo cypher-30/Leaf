@@ -338,6 +338,19 @@ interface PdfDocument : AutoCloseable {
     fun blankPages(onProgress: (Int, Int) -> Unit = { _, _ -> }): List<Int>
     /** Every clickable link box in the file that is a real link in the file (not a web address Leaf merely spotted in the text). Reads the file; blocks, so call off the UI thread. */
     fun linkSpots(): List<LinkSpot>
+
+    /**
+     * Cuts the letters whose middle is inside [rect] out of the page's own text on [page] (zero-based), keeping the rest of each line where it was.
+     * Returns the words that were taken out. Throws with a plain sentence, changing nothing, when there were none (text that is part of a picture,
+     * a form or a Type 3 font is not touched). One undoable step.
+     */
+    fun eraseText(page: Int, rect: PageRect): String
+
+    /**
+     * Paints a filled box over [rect] on [page]: [colour] (0xRRGGBB), or the paper colour under it when null. The words under it stay in the
+     * file and can still be found and copied; only Redact removes them. One undoable step.
+     */
+    fun whiteout(page: Int, rect: PageRect, colour: Int? = null)
     /** Adds a link box on [page] (zero-based) to a web or email address ([uri]) or to another page ([destPage], zero-based), in one undoable step. Refuses, in plain words, an address Leaf will not link to and a page the file does not have. */
     fun addLink(page: Int, rect: PageRect, uri: String?, destPage: Int?)
     /** Points the link [id] somewhere else, in one undoable step. Same refusals as [addLink]. */

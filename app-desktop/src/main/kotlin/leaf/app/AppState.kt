@@ -233,6 +233,7 @@ class AppState(
             if (sizeAfterOpen) { tab.sizeOpen = true; sizeAfterOpen = false }
             if (stampsAfterOpen) { tab.stampsOpen = true; stampsAfterOpen = false }
             if (linksAfterOpen) { tab.linksOpen = true; linksAfterOpen = false }
+            if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -533,7 +534,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1407,6 +1408,7 @@ class AppState(
             ToolPanel.Size -> closeSize()
             ToolPanel.Links -> closeLinks()
             ToolPanel.Stamps -> closeStamps()
+            ToolPanel.Erase -> closeErase()
             null -> {}
         }
     }
@@ -1433,6 +1435,7 @@ class AppState(
             ToolPanel.Size -> closeSize()
             ToolPanel.Links -> closeLinks()
             ToolPanel.Stamps -> if (t.stampChosen != null) t.stampChosen = null else if (t.pictureSelected != null) selectPicture(null) else closeStamps()
+            ToolPanel.Erase -> closeErase()
             null -> return false
         }
         return true
@@ -1961,6 +1964,44 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Erase text and whiteout (F022) ----
+    val eraseOpen: Boolean get() = active?.eraseOpen ?: false
+    /** True while a drag on a page erases or covers (the panel is shown, not folded away); the pages' own links do not open then. */
+    val eraseEditing: Boolean get() = active?.let { it.eraseOpen && !it.panelHidden } ?: false
+    /** Set when the command is used with no file open: the panel opens as soon as the chosen file is open. */
+    var eraseAfterOpen = false
+
+    /** Opens the Erase text or whiteout panel for the shown file. Returns false when a file must be chosen first. */
+    fun openErase(mode: Int? = null): Boolean {
+        val t = active ?: run { eraseAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Erase)) return true
+        t.eraseOpen = true; t.eraseNote = null; t.eraseError = null
+        if (mode != null) t.eraseMode = mode
+        return true
+    }
+    fun closeErase() { val t = active; if (t != null) { t.eraseOpen = false; t.eraseNote = null; t.eraseError = null }; eraseAfterOpen = false }
+
+    /** A box dragged on [page] (fractions of the page as shown): takes the words under it out, or covers it, by the panel's choice. */
+    fun eraseBox(page: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        val t = active ?: return
+        t.eraseNote = null; t.eraseError = null
+        val rect = leaf.pdf.PageRect(left.coerceIn(0f, 1f), top.coerceIn(0f, 1f), right.coerceIn(0f, 1f), bottom.coerceIn(0f, 1f))
+        val words = t.eraseMode == 0; val white = t.eraseWhite
+        guarded(if (words) "erase the words" else "cover the box", if (words) "Erasing the words" else "Covering the box", tab = t) {
+            try {
+                if (words) {
+                    val said = it.doc.eraseText(page, rect)
+                    val shown = if (said.length > 50) said.take(47) + "..." else said
+                    it.eraseNote = "Took out \"$shown\" on page ${page + 1}. Undo with Ctrl+Z."
+                } else {
+                    it.doc.whiteout(page, rect, if (white) 0xFFFFFF else null)
+                    it.eraseNote = "Covered a box on page ${page + 1}. The words under it are still in the file. Undo with Ctrl+Z."
+                }
+            } catch (e: IllegalArgumentException) { it.eraseError = e.message }
+        }
     }
 
     // ---- Add or edit links (F023) ----
