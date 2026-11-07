@@ -602,3 +602,7 @@ test,feature,result,note,evidence,date
 "T-F032-01","F032","pass","Save the answers writes an XFDF file and says so","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f032-saved.png","2026-11-07"
 "T-F032-02","F032","pass","Fill in from a file puts the answers in, unsaved and undoable","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f032-filled.png","2026-11-07"
 "T-F032-03","F032","pass","a wrong file is refused in plain words","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f032-bad.png","2026-11-07"
+"T-F031-01","F031","pass","Look for blanks finds the two lines and two squares and says they are only suggestions","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f031-found.png","2026-11-07"
+"T-F031-02","F031","pass","finding changes nothing in the file","","2026-11-07"
+"T-F031-03","F031","pass","Add all puts the four boxes in, one undoable step","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f031-added.png","2026-11-07"
+"T-F031-04","F031","pass","Fill in form lists the new fields by their labels","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f031-fill.png","2026-11-07"

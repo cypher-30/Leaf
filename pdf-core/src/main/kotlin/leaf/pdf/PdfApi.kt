@@ -482,6 +482,10 @@ interface PdfDocument : AutoCloseable {
     fun moveFormField(name: String, spot: Int, rect: PageRect)
     /** Takes field [name] out of the form, with every place it is drawn (a whole radio group). One undoable step. */
     fun deleteFormField(name: String)
+    /** Looks at every page for places that seem meant to be filled in (underscore runs, lines beside a label, empty squares) and returns suggestions that nothing has been added for yet; changes nothing. Slow for long files: call off the UI thread. */
+    fun detectFormFields(): List<FieldSpec>
+    /** Adds all of [fields] in one undo step. If one cannot be added (a clashing name, say) nothing is added and the plain reason is thrown. */
+    fun addFormFields(fields: List<FieldSpec>)
     /** Sets the order the Tab key goes through the fields of [page] (zero-based) to [names]. One undoable step. */
     fun setFormTabOrder(page: Int, names: List<String>)
     /** The names of the fields on [page] (zero-based) in Tab order, a radio group once. Reads the file; blocks, so call off the UI thread. */

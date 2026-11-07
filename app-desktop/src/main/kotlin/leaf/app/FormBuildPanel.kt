@@ -64,6 +64,20 @@ fun FormBuildPanel(state: AppState, modifier: Modifier = Modifier) {
             tab.buildNote?.let { LeafBanner("Done", it, BannerKind.Info, Modifier.fillMaxWidth()) }
             tab.buildError?.let { LeafBanner("That did not work", it, BannerKind.Warning, Modifier.fillMaxWidth()) }
 
+            Txt("Find blanks for me", Leaf.type.label)
+            val sug = tab.buildFound
+            if (sug == null) {
+                Txt("On a flat page with lines or squares to write on, Leaf can look for them and suggest boxes. You see each suggestion on the page before anything is added.", Leaf.type.caption, c.textMuted)
+                LeafButton(if (tab.buildFinding) "Looking..." else "Look for blanks", { state.findFormSpots() }, kind = ButtonKind.Secondary, icon = LeafIcons.Search, enabled = !busy && !tab.buildFinding)
+            } else if (sug.isNotEmpty()) {
+                val texts = sug.count { it.kind == FieldKind.Text }; val ticks = sug.count { it.kind == FieldKind.Check }
+                Txt("Found $texts text box${if (texts == 1) "" else "es"} and $ticks tick box${if (ticks == 1) "" else "es"}, shown with dashed outlines on the pages. Leaf can be wrong, so look at them first.", Leaf.type.body)
+                Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                    LeafButton("Add all ${sug.size}", { state.addFoundFields() }, kind = ButtonKind.Primary, icon = LeafIcons.Check, enabled = !busy)
+                    LeafButton("Not now", { state.clearFoundFields() }, kind = ButtonKind.Quiet)
+                }
+            }
+            Spacer(Modifier.height(LeafSpace.s2.dp))
             Txt("Add a box", Leaf.type.label)
             val kinds = FieldKind.entries
             for (row in kinds.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
@@ -211,6 +225,11 @@ fun FormBuildLayer(state: AppState, index: Int) {
         },
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            for (sp in tab.buildFound.orEmpty().filter { it.page == index }) {
+                val tl = Offset(sp.rect.left * size.width, sp.rect.top * size.height); val sz = Size((sp.rect.right - sp.rect.left) * size.width, (sp.rect.bottom - sp.rect.top) * size.height)
+                drawRect(c.warning.copy(alpha = 0.18f), tl, sz)
+                drawRect(c.warning, tl, sz, style = Stroke(2f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 6f))))
+            }
             for ((f, i, s) in mine) {
                 val isChosen = chosen == (f.name to i)
                 val tl = Offset(s.bounds.left * size.width, s.bounds.top * size.height); val sz = Size((s.bounds.right - s.bounds.left) * size.width, (s.bounds.bottom - s.bounds.top) * size.height)

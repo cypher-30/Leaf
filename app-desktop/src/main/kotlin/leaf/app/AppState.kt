@@ -2193,7 +2193,7 @@ class AppState(
         t.formBuildOpen = true; t.buildNote = null; t.buildError = null; t.buildPicked = null; t.buildKind = null
         return true
     }
-    fun closeFormBuild() { val t = active; if (t != null) { t.formBuildOpen = false; t.buildNote = null; t.buildError = null; t.buildPicked = null; t.buildKind = null }; formBuildAfterOpen = false }
+    fun closeFormBuild() { val t = active; if (t != null) { t.buildFound = null; t.buildFinding = false; t.formBuildOpen = false; t.buildNote = null; t.buildError = null; t.buildPicked = null; t.buildKind = null }; formBuildAfterOpen = false }
 
     /** The name a new field of [kind] gets unless the person types another: "Text 1", "Text 2" and so on, skipping names the file already has. */
     private fun suggestName(t: DocTab, kind: leaf.pdf.FieldKind): String {
@@ -2236,6 +2236,27 @@ class AppState(
             } catch (e: IllegalArgumentException) { it.buildError = e.message }
         }
     }
+
+    /** Looks at every page for blanks that seem meant to be filled in. Nothing is added until the person says so. */
+    fun findFormSpots(wait: Boolean = false) {
+        val t = active ?: return
+        if (t.buildFinding || busy != null) return
+        t.buildNote = null; t.buildError = null; t.buildFound = null; t.buildFinding = true
+        background("Looking for places to fill in", wait, onError = { t.buildFinding = false; t.buildError = it.message ?: "Leaf could not look at this file." }) {
+            val found = t.doc.detectFormFields()
+            t.buildFound = found; t.buildFinding = false
+            t.buildNote = if (found.isEmpty()) "Leaf found no blanks that look meant to be filled in. You can still drag boxes yourself." else null
+        }
+    }
+    fun addFoundFields() {
+        val t = active ?: return; val found = t.buildFound?.takeIf { it.isNotEmpty() } ?: return
+        t.buildNote = null; t.buildError = null
+        guarded("add the form fields", "Adding the form fields", tab = t) {
+            try { it.doc.addFormFields(found); it.buildNote = "Added ${found.size} box${if (found.size == 1) "" else "es"}. Check them on the page and fix any that are wrong. Undo with Ctrl+Z takes them all off."; it.buildFound = null }
+            catch (e: IllegalArgumentException) { it.buildError = e.message }
+        }
+    }
+    fun clearFoundFields() { active?.buildFound = null }
 
     /** Reads the fields (and the page's tab order) again after a change. Off the UI thread. */
     suspend fun loadBuild(tab: DocTab, page: Int) {

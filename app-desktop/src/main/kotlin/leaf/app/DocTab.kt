@@ -262,6 +262,9 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var buildDefault by mutableStateOf("")
     /** The field chosen on the page or in the list: its name and which of its places (a radio group has one per button). */
     var buildPicked by mutableStateOf<Pair<String, Int>?>(null)
+    /** Places Leaf thinks are meant to be filled in (F031), shown as dashed boxes until they are added or cleared; null before a search. */
+    var buildFound by mutableStateOf<List<leaf.pdf.FieldSpec>?>(null)
+    var buildFinding by mutableStateOf(false)
     var buildNote by mutableStateOf<String?>(null)
     var buildError by mutableStateOf<String?>(null)
     /** The fields of the page [buildOrderPage] in Tab order. */
