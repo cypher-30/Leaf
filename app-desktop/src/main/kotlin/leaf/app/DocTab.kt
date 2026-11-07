@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate"), Combine("Combine pages"), ReadBox("Read words in a box"), Compare("Compare with another PDF"), Attach("Attached files"), Summary("Notes summary") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form"), Certify("Sign with a certificate"), Combine("Combine pages"), ReadBox("Read words in a box"), Compare("Compare with another PDF"), Attach("Attached files"), Summary("Notes summary"), Measure("Snapshot and measure") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -204,6 +204,23 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     /** True when the file on disk carries a certificate signature: Save must not write over it (that would break the signature). Worked out off the UI thread after the file opens. */
     var signedFile by mutableStateOf(false)
+
+    // ---- Snapshot, magnifier and measure (F008), one set per tab ----
+    var measureOpen: Boolean
+        get() = panel == ToolPanel.Measure
+        set(v) = panelFlag(ToolPanel.Measure, v)
+    /** 0 Snapshot, 1 Magnify, 2 Distance, 3 Area. */
+    var measureMode by mutableStateOf(0)
+    var measureUnit by mutableStateOf(leaf.pdf.MeasureUnit.Millimetres)
+    var measureText by mutableStateOf<String?>(null)
+    var measureImage by mutableStateOf<java.awt.image.BufferedImage?>(null)
+    var measurePage by mutableStateOf(0)
+    /** The last drag as page fractions (x1, y1, x2, y2), kept so it stays drawn. */
+    var measureDrag by mutableStateOf<List<Float>?>(null)
+    var measureNote by mutableStateOf<String?>(null)
+    var measureError by mutableStateOf<String?>(null)
+    var measureBusy by mutableStateOf(false)
+    var measureLimited by mutableStateOf<Boolean?>(null)
 
     // ---- Notes summary (F017), one set per tab ----
     var summaryOpen: Boolean

@@ -238,6 +238,7 @@ class AppState(
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
             if (readBoxAfterOpen) { tab.readBoxOpen = true; readBoxAfterOpen = false; checkBoxLimit(tab) }
+            if (measureAfterOpen) { tab.measureOpen = true; measureAfterOpen = false; checkMeasureLimit(tab) }
             if (summaryAfterOpen) { tab.summaryOpen = true; summaryAfterOpen = false; loadSummary(tab) }
             if (attachAfterOpen) { tab.attachOpen = true; attachAfterOpen = false; loadAttach(tab) }
             if (compareAfterOpen) { tab.compareOpen = true; compareAfterOpen = false }
@@ -556,7 +557,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !measureEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1471,6 +1472,7 @@ class AppState(
             ToolPanel.Compare -> closeCompare()
             ToolPanel.Attach -> closeAttach()
             ToolPanel.Summary -> closeSummary()
+            ToolPanel.Measure -> closeMeasure()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             null -> {}
@@ -1505,6 +1507,7 @@ class AppState(
             ToolPanel.Compare -> closeCompare()
             ToolPanel.Attach -> closeAttach()
             ToolPanel.Summary -> closeSummary()
+            ToolPanel.Measure -> if (t.measureDrag != null) { t.measureDrag = null; t.measureText = null; t.measureImage = null } else closeMeasure()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             ToolPanel.FormBuild -> if (t.buildKind != null) chooseBuildKind(null) else if (t.buildPicked != null) pickBuildField(null) else closeFormBuild()
@@ -2038,6 +2041,83 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Snapshot, magnifier and measure (F008) ----
+    val measureOpen: Boolean get() = active?.measureOpen ?: false
+    /** True while a drag on a page measures or snaps (the panel is shown, not folded away). */
+    val measureEditing: Boolean get() = active?.let { it.measureOpen && !it.panelHidden } ?: false
+    var measureAfterOpen = false
+    fun openMeasure(mode: Int? = null): Boolean {
+        val t = active ?: run { measureAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Measure)) return true
+        t.measureOpen = true; clearMeasure(t); if (mode != null) t.measureMode = mode
+        checkMeasureLimit(t)
+        return true
+    }
+    fun closeMeasure() { val t = active; if (t != null) { t.measureOpen = false; clearMeasure(t) }; measureAfterOpen = false }
+    private fun clearMeasure(t: DocTab) { t.measureText = null; t.measureImage = null; t.measureDrag = null; t.measureNote = null; t.measureError = null }
+    fun chooseMeasureMode(m: Int) { val t = active ?: return; t.measureMode = m; clearMeasure(t) }
+    fun chooseMeasureUnit(u: leaf.pdf.MeasureUnit) { val t = active ?: return; t.measureUnit = u; t.measureDrag?.let { measureDrag(t.measurePage, it[0], it[1], it[2], it[3]) } }
+    private fun checkMeasureLimit(t: DocTab) {
+        t.measureLimited = null
+        val file = t.file
+        Thread {
+            val limited = t.doc.copyLimited || (file != null && runCatching { tools.copyLimited(file) }.getOrDefault(false))
+            javax.swing.SwingUtilities.invokeLater { t.measureLimited = limited }
+        }.also { it.isDaemon = true }.start()
+    }
+
+    /** A drag on [page] from (x1, y1) to (x2, y2), as fractions of the page as shown. What it does depends on the mode. */
+    fun measureDrag(page: Int, x1: Float, y1: Float, x2: Float, y2: Float, wait: Boolean = false) {
+        val t = active ?: return
+        t.measureNote = null; t.measureError = null; t.measurePage = page
+        val f = listOf(x1.coerceIn(0f, 1f), y1.coerceIn(0f, 1f), x2.coerceIn(0f, 1f), y2.coerceIn(0f, 1f)); t.measureDrag = f
+        val sz = t.doc.view.pageSize(page); val u = t.measureUnit
+        when (t.measureMode) {
+            2 -> { t.measureImage = null; t.measureText = "Distance: " + u.length(leaf.pdf.distancePoints(f[0], f[1], f[2], f[3], sz.widthPt, sz.heightPt)) }
+            3 -> {
+                val w = Math.abs(f[2] - f[0]) * sz.widthPt.toDouble(); val h = Math.abs(f[3] - f[1]) * sz.heightPt.toDouble()
+                t.measureImage = null; t.measureText = "Width " + u.length(w) + ", height " + u.length(h) + ", area " + u.area(w * h)
+            }
+            else -> {
+                if (t.measureMode == 0 && (t.measureLimited == true || t.doc.copyLimited)) { t.measureError = limitedSentence; return }
+                if (t.measureBusy) return
+                t.measureBusy = true; t.measureText = null
+                val magnify = t.measureMode == 1
+                background(if (magnify) "Magnifying" else "Taking the snapshot", wait, onError = { t.measureBusy = false; t.measureError = it.message ?: "Leaf could not draw that part of the page." }) {
+                    t.measureImage = cropPage(t.doc.view, page, Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]), if (magnify) 600 else 300)
+                    t.measureBusy = false
+                }
+            }
+        }
+    }
+    /** Draws the part of page [page] inside the box (page fractions) at [dpi]; never wider than 4000 px. */
+    private fun cropPage(view: leaf.pdf.PdfView, page: Int, l: Float, t: Float, r: Float, b: Float, dpi: Int): java.awt.image.BufferedImage {
+        val sz = view.pageSize(page)
+        val px = (sz.widthPt / 72f * dpi).toInt().coerceIn(600, 8000)
+        val bmp = view.render(page, px)
+        val x0 = (l * bmp.width).toInt().coerceIn(0, bmp.width - 1); val y0 = (t * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+        val w = ((r - l) * bmp.width).toInt().coerceIn(1, minOf(4000, bmp.width - x0)); val h = ((b - t) * bmp.height).toInt().coerceIn(1, minOf(4000, bmp.height - y0))
+        val img = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until h) for (x in 0 until w) { val o = ((y0 + y) * bmp.width + (x0 + x)) * 4; img.setRGB(x, y, ((bmp.bgra[o].toInt() and 255) shl 16) or ((bmp.bgra[o + 1].toInt() and 255) shl 8) or (bmp.bgra[o + 2].toInt() and 255)) }
+        return img
+    }
+    fun saveSnapshot(target: File) {
+        val t = active ?: return; val img = t.measureImage ?: return
+        try { if (!javax.imageio.ImageIO.write(img, "png", target)) throw java.io.IOException("no writer"); t.measureNote = "Saved \"${target.name}\". The PDF was not changed." }
+        catch (e: java.io.IOException) { t.measureError = "Leaf could not write \"${target.name}\". Choose a folder you can save to." }
+    }
+    fun copySnapshot() {
+        val t = active ?: return; val img = t.measureImage ?: return
+        val data = object : java.awt.datatransfer.Transferable {
+            override fun getTransferDataFlavors() = arrayOf(java.awt.datatransfer.DataFlavor.imageFlavor)
+            override fun isDataFlavorSupported(f: java.awt.datatransfer.DataFlavor) = f == java.awt.datatransfer.DataFlavor.imageFlavor
+            override fun getTransferData(f: java.awt.datatransfer.DataFlavor): Any = if (isDataFlavorSupported(f)) img else throw java.awt.datatransfer.UnsupportedFlavorException(f)
+        }
+        try { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(data, null); t.measureNote = "Copied the picture. You can paste it into a document or an email." }
+        catch (_: Exception) { t.measureError = "Windows would not let Leaf use the clipboard. Save the picture as a file instead." }
     }
 
     // ---- Notes summary (F017) ----

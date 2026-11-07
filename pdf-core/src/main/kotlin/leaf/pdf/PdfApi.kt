@@ -103,6 +103,21 @@ fun summariseNotes(title: String, notes: List<NoteInfo>): String {
     return sb.toString()
 }
 
+/** A unit for measuring on a page (F008). [pointsPer] is how many PDF points make one of it (a point is 1/72 inch). */
+enum class MeasureUnit(val label: String, val short: String, val pointsPer: Double) {
+    Millimetres("Millimetres", "mm", 72.0 / 25.4), Centimetres("Centimetres", "cm", 72.0 / 2.54), Inches("Inches", "in", 72.0), Points("Points", "pt", 1.0);
+
+    /** [points] written in this unit, with sensible decimals ("12.5 mm"). */
+    fun length(points: Double): String = number(points / pointsPer) + " " + short
+    /** [squarePoints] written as an area in this unit ("6.4 cm2"). */
+    fun area(squarePoints: Double): String = number(squarePoints / (pointsPer * pointsPer)) + " " + short + "\u00B2"
+    private fun number(v: Double): String = if (v >= 100) "%.0f".format(v) else if (v >= 10) "%.1f".format(v) else "%.2f".format(v)
+}
+
+/** The straight-line distance in points between two places given as page fractions on a page [widthPt] by [heightPt] as shown. */
+fun distancePoints(x1: Float, y1: Float, x2: Float, y2: Float, widthPt: Float, heightPt: Float): Double =
+    Math.hypot(((x2 - x1) * widthPt).toDouble(), ((y2 - y1) * heightPt).toDouble())
+
 enum class FieldKind { Text, Check, Radio, Dropdown, List }
 
 /**
