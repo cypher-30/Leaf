@@ -38,6 +38,8 @@ object PdfBoxTools : PdfTools {
 
     override fun copyLimited(file: File, ownerPassword: String): Boolean = PdfProtect.copyLimited(file, ownerPassword)
 
+    override fun readPictureText(picture: ByteArray, languages: List<String>): String = PdfOcr.readPicture(picture, dataDir, languages)
+
     override fun pdfToPictures(source: File, pages: List<Int>, format: leaf.pdf.PictureFormat, detail: leaf.pdf.PictureDetail, folder: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.PicturesResult =
         PdfPictures.toPictures(source, pages, format, detail, folder, onProgress, cancelled)
 

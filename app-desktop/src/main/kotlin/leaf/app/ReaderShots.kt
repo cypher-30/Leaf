@@ -204,6 +204,24 @@ fun main(args: Array<String>) {
             if (mode == "whiteout" && hit != null) { state.eraseBox(0, hit.left - 0.003f, hit.top - 0.003f, hit.right + 0.003f, hit.bottom + 0.003f); settle() }
             if (mode == "refused") { state.eraseBox(0, 0.1f, 0.94f, 0.6f, 0.98f); settle() }
         }
+        // LEAF_SHOT_IMAGES=empty|picked|words|swapped|limited: open Pictures on the page; LEAF_SHOT_PAGE (1-based, default 3) is the page whose first picture is looked at (use the report with LEAF_SHOT_GOTO=3, or the scan with page 1 for words); picked chooses it, words also reads the words in it, swapped swaps it for a generated green square, limited shows the banner for a file with copying switched off.
+        System.getenv("LEAF_SHOT_IMAGES")?.let { mode ->
+            val t = state.active!!
+            state.openImages()
+            fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150) }
+            val page = (System.getenv("LEAF_SHOT_PAGE")?.toIntOrNull() ?: 3) - 1
+            t.currentPage = page
+            kotlinx.coroutines.runBlocking { state.loadImages(t, page) }
+            val first = t.imageSpots[page]?.firstOrNull()
+            if (mode != "empty" && first != null) state.pickImage(page, first.id)
+            if (mode == "words") { state.readImageWords(); settle(); Thread.sleep(300); while (t.imageReading) Thread.sleep(50) }
+            if (mode == "swapped" && first != null) {
+                val png = java.io.ByteArrayOutputStream().also { o -> javax.imageio.ImageIO.write(java.awt.image.BufferedImage(120, 120, java.awt.image.BufferedImage.TYPE_INT_ARGB).also { b -> b.createGraphics().apply { color = java.awt.Color(0x2E7D4F); fillRect(0, 0, 120, 120); dispose() } }, "png", o) }.toByteArray()
+                val f = java.io.File.createTempFile("leaf-shot-swap", ".png").also { it.deleteOnExit(); it.writeBytes(png) }
+                state.swapImage(f); settle(); kotlinx.coroutines.runBlocking { state.loadImages(t, page) }
+            }
+            if (mode == "limited") { var n = 0; while (t.imageLimited == null && n++ < 100) Thread.sleep(50) } // open testdata/leaf-test-5-limited.pdf; the check runs for real
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

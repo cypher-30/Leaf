@@ -76,13 +76,14 @@ fun PageImage(
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         if (links) SearchHighlightLayer(state, index)
-        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.addPictureOpen && !state.stampsOpen && !state.redactOpen && !state.editTextOpen && !state.linksEditing && !state.eraseEditing) PageLinkLayer(state, index)
+        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.addPictureOpen && !state.stampsOpen && !state.redactOpen && !state.editTextOpen && !state.linksEditing && !state.eraseEditing && !state.imagesEditing) PageLinkLayer(state, index)
         if (links) NoteLayer(state, index, fresh)
         if (links) FormLayer(state, index, fresh)
         if (links) SignLayer(state, index)
         if (links) RedactLayer(state, index)
         if (links) LinkEditLayer(state, index)
         if (links) EraseLayer(state, index)
+        if (links) ImagesLayer(state, index)
         if (links) CropPreviewLayer(state, index)
         if (links) TextEditLayer(state, index)
         if (links) PictureEditLayer(state, index, fresh)
@@ -471,6 +472,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.Links -> LinksPanel(state)
                     ToolPanel.Stamps -> StampsPanel(state)
                     ToolPanel.Erase -> ErasePanel(state)
+                    ToolPanel.Images -> ImagesPanel(state)
                     null -> {}
                 }
             }

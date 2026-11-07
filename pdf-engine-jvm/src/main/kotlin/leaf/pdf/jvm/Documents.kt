@@ -278,6 +278,10 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         edit { d -> said = PdfErase.eraseText(d, page, rect) }
         return said
     }
+    override fun pageImages(page: Int): List<leaf.pdf.PageImage> = Loader.loadPDF(output.file).use { PdfImages.list(it, page) }
+    override fun extractImage(page: Int, id: String): leaf.pdf.ExtractedImage = Loader.loadPDF(output.file).use { PdfImages.extract(it, page, id) }
+    override fun replaceImage(page: Int, id: String, picture: ByteArray) = edit { d -> PdfImages.replace(d, page, id, picture) }
+    override fun deleteImage(page: Int, id: String) = edit { d -> PdfImages.delete(d, page, id) }
     override fun whiteout(page: Int, rect: leaf.pdf.PageRect, colour: Int?) {
         val c = colour ?: PdfErase.paperColour(view, page, rect)
         edit { d -> PdfErase.whiteout(d, page, rect, c) }

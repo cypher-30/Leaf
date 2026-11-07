@@ -234,6 +234,7 @@ class AppState(
             if (stampsAfterOpen) { tab.stampsOpen = true; stampsAfterOpen = false }
             if (linksAfterOpen) { tab.linksOpen = true; linksAfterOpen = false }
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
+            if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -534,7 +535,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1409,6 +1410,7 @@ class AppState(
             ToolPanel.Links -> closeLinks()
             ToolPanel.Stamps -> closeStamps()
             ToolPanel.Erase -> closeErase()
+            ToolPanel.Images -> closeImages()
             null -> {}
         }
     }
@@ -1436,6 +1438,7 @@ class AppState(
             ToolPanel.Links -> closeLinks()
             ToolPanel.Stamps -> if (t.stampChosen != null) t.stampChosen = null else if (t.pictureSelected != null) selectPicture(null) else closeStamps()
             ToolPanel.Erase -> closeErase()
+            ToolPanel.Images -> if (t.imagePicked != null) pickImage(null) else closeImages()
             null -> return false
         }
         return true
@@ -1588,7 +1591,7 @@ class AppState(
             val before = d.revision
             t.softFrom = if (soft) before else -1
             f(t)
-            if (d.revision != before) { t.cache.clear(); t.linkCache.clear() }
+            if (d.revision != before) { t.cache.clear(); t.linkCache.clear(); t.imageSpots.clear(); t.imagePicked = null; t.imageWords = null }
             message = null; t.refresh()
             if (d.revision != before) researchAfterEdit(t)
         }
@@ -1964,6 +1967,107 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Pictures on the page (F021) ----
+    val imagesOpen: Boolean get() = active?.imagesOpen ?: false
+    /** True while the pictures on the pages are outlined and a click chooses one (the panel is shown, not folded away). */
+    val imagesEditing: Boolean get() = active?.let { it.imagesOpen && !it.panelHidden } ?: false
+    var imagesAfterOpen = false
+
+    /** Opens the Pictures on the page panel for the shown file. Returns false when a file must be chosen first. */
+    fun openImages(): Boolean {
+        val t = active ?: run { imagesAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Images)) return true
+        t.imagesOpen = true; t.imageNote = null; t.imageError = null; t.imagePicked = null; t.imageWords = null; t.imageSpots.clear()
+        checkImageLimit(t)
+        return true
+    }
+    fun closeImages() { val t = active; if (t != null) { t.imagesOpen = false; t.imageNote = null; t.imageError = null; t.imagePicked = null; t.imageWords = null; t.imageSpots.clear() }; imagesAfterOpen = false }
+
+    /** Finds out (off the UI thread) whether the file's owner turned off copying, which also covers saving and reading its pictures. */
+    private fun checkImageLimit(t: DocTab) {
+        t.imageLimited = null
+        val file = t.file
+        Thread {
+            val limited = t.doc.copyLimited || (file != null && runCatching { tools.copyLimited(file) }.getOrDefault(false))
+            javax.swing.SwingUtilities.invokeLater { t.imageLimited = limited }
+        }.also { it.isDaemon = true }.start()
+    }
+
+    /** Reads the pictures page [page] draws (once, until the next change). Off the UI thread. */
+    suspend fun loadImages(tab: DocTab, page: Int) {
+        if (tab.imageSpots.containsKey(page)) return
+        try {
+            val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.pageImages(page) }
+            tab.imageSpots[page] = list
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { tab.imageSpots[page] = emptyList() }
+    }
+
+    fun pickImage(page: Int?, id: String? = null, goTo: Boolean = false) {
+        val t = active ?: return
+        val now = if (page != null && id != null) page to id else null
+        t.imagePicked = if (t.imagePicked == now) null else now
+        t.imageNote = null; t.imageError = null; t.imageWords = null
+        if (goTo && now != null) goToPage(now.first)
+    }
+
+    private val limitedSentence = "The person who made this file turned off copying, so its pictures cannot be saved or read. Open the file with its owner password to do that."
+
+    /** Saves the chosen picture as [file] (a JPEG stays the page's own JPEG, anything else becomes a PNG). */
+    fun saveImageAs(file: File) {
+        val t = active ?: return; val pick = t.imagePicked ?: return
+        t.imageNote = null; t.imageError = null
+        if (t.imageLimited == true) { t.imageError = limitedSentence; return }
+        background("Saving the picture", onError = { t.imageError = it.message ?: "Leaf could not save the picture." }) {
+            val out = t.doc.extractImage(pick.first, pick.second)
+            val target = if (file.extension.equals(out.extension, true)) file else File(file.parentFile, file.nameWithoutExtension + "." + out.extension)
+            target.writeBytes(out.bytes)
+            t.imageNote = "Saved the picture as \"${target.name}\". The PDF was not changed."
+        }
+    }
+
+    /** Swaps the chosen picture for the picture in [file] (fitted inside the same box). */
+    fun swapImage(file: File) {
+        val t = active ?: return; val pick = t.imagePicked ?: return
+        t.imageNote = null; t.imageError = null
+        // a JPEG goes in as it is (the engine keeps it a JPEG when its shape fits); other kinds are read and kept sharp as PNG
+        val raw = if (file.extension.lowercase() in setOf("jpg", "jpeg")) runCatching { file.readBytes() }.getOrNull() else null
+        val png = raw ?: PictureFiles.fromFile(file)
+        if (png == null) { t.imageError = "Leaf cannot use that file. Leaf reads PNG, JPG, BMP, GIF and TIFF pictures."; return }
+        guarded("swap the picture", "Swapping the picture", tab = t) {
+            try { it.doc.replaceImage(pick.first, pick.second, png); it.imageNote = "Swapped the picture on page ${pick.first + 1}. It sits inside the same box. Undo with Ctrl+Z." }
+            catch (e: IllegalArgumentException) { it.imageError = e.message }
+        }
+    }
+
+    fun takeOffImage() {
+        val t = active ?: return; val pick = t.imagePicked ?: return
+        t.imageNote = null; t.imageError = null
+        guarded("take the picture off", "Taking the picture off", tab = t) {
+            try { it.doc.deleteImage(pick.first, pick.second); it.imageNote = "Took the picture off page ${pick.first + 1}. Undo with Ctrl+Z." }
+            catch (e: IllegalArgumentException) { it.imageError = e.message }
+        }
+    }
+
+    /** Reads the words in the chosen picture (Tesseract, English), in the background. */
+    fun readImageWords() {
+        val t = active ?: return; val pick = t.imagePicked ?: return
+        t.imageNote = null; t.imageError = null; t.imageWords = null
+        if (t.imageLimited == true) { t.imageError = limitedSentence; return }
+        t.imageReading = true
+        background("Reading the words in the picture", onError = { t.imageReading = false; t.imageError = it.message ?: "Leaf could not read the picture." }) {
+            val pic = t.doc.extractImage(pick.first, pick.second)
+            val said = tools.readPictureText(pic.bytes, listOf("eng"))
+            t.imageWords = said; t.imageReading = false
+            if (said.isBlank()) t.imageNote = "Leaf found no words in this picture."
+        }
+    }
+
+    fun copyImageWords() {
+        val t = active ?: return; val w = t.imageWords?.takeIf { it.isNotBlank() } ?: return
+        try { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(w), null) } catch (_: Exception) { t.imageError = "Windows would not let Leaf use the clipboard just now. Try again." }
     }
 
     // ---- Erase text and whiteout (F022) ----

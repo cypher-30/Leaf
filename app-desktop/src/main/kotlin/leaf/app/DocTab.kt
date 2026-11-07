@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -201,6 +201,22 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** The words and colour typed for a stamp of one's own. */
     var stampWords by mutableStateOf("")
     var stampInk by mutableStateOf(leaf.pdf.NoteColours.pens[4])
+
+    // ---- Pictures on the page (F021), one set per tab ----
+    var imagesOpen: Boolean
+        get() = panel == ToolPanel.Images
+        set(v) = panelFlag(ToolPanel.Images, v)
+    /** The pictures each page draws, read as the page is shown; cleared after every change (their ids only last until then). */
+    val imageSpots = androidx.compose.runtime.mutableStateMapOf<Int, List<leaf.pdf.PageImage>>()
+    /** The picture chosen on the page: its page and id. */
+    var imagePicked by mutableStateOf<Pair<Int, String>?>(null)
+    var imageNote by mutableStateOf<String?>(null)
+    var imageError by mutableStateOf<String?>(null)
+    /** The words read in the chosen picture, and true while they are being read. */
+    var imageWords by mutableStateOf<String?>(null)
+    var imageReading by mutableStateOf(false)
+    /** True when the file's owner turned off copying: pictures cannot be saved or read for words without the owner password. Null until checked. */
+    var imageLimited by mutableStateOf<Boolean?>(null)
 
     // ---- Erase text and whiteout (F022), one set per tab ----
     var eraseOpen: Boolean

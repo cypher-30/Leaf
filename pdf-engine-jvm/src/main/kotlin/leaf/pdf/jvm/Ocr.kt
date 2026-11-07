@@ -79,6 +79,30 @@ internal object PdfOcr {
     private fun read(t: Tesseract, img: java.awt.image.BufferedImage): List<Word> =
         t.getWords(img, ITessAPI.TessPageIteratorLevel.RIL_WORD).filter { it.text.isNotBlank() && it.confidence >= MIN_CONFIDENCE }
 
+    /** The words in one picture file, line by line. */
+    fun readPicture(picture: ByteArray, dataDir: File, languages: List<String>): String {
+        require(languages.isNotEmpty()) { "Choose at least one language." }
+        val folder = OcrData.folder(dataDir)
+        val missing = languages.filter { !File(folder, "$it.traineddata").isFile }
+        require(missing.isEmpty()) { "Leaf has no language data for ${missing.joinToString()}." }
+        val img = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(picture)) ?: throw IllegalArgumentException(PdfImages.NOT_READABLE)
+        // Tesseract does better on a picture that is not tiny: small ones are enlarged to about 1200 pixels on the long side
+        val grow = if (maxOf(img.width, img.height) < 1200) 1200.0 / maxOf(img.width, img.height) else 1.0
+        val use = if (grow > 1.0) java.awt.image.BufferedImage((img.width * grow).toInt(), (img.height * grow).toInt(), java.awt.image.BufferedImage.TYPE_INT_RGB).also { o ->
+            o.createGraphics().apply { setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC); color = java.awt.Color.WHITE; fillRect(0, 0, o.width, o.height); drawImage(img, 0, 0, o.width, o.height, null); dispose() }
+        } else img
+        val t = tesseract(folder, languages, 300)
+        val words = read(t, use).filter { w -> w.text.any { it.isLetterOrDigit() } } // lone marks from specks and punch holes are not words
+        // lines: words are put in a line while their middle is within half a word's height of the line's first word
+        val lines = ArrayList<MutableList<Word>>(); var lineMid = -1.0; var lineHigh = 0.0
+        for (w in words.sortedBy { it.boundingBox.y }) {
+            val mid = w.boundingBox.y + w.boundingBox.height / 2.0
+            if (lines.isNotEmpty() && kotlin.math.abs(mid - lineMid) <= 0.5 * lineHigh) lines.last() += w
+            else { lines += mutableListOf(w); lineMid = mid; lineHigh = w.boundingBox.height.toDouble() }
+        }
+        return lines.joinToString("\n") { l -> l.sortedBy { it.boundingBox.x }.joinToString(" ") { it.text } }.trim()
+    }
+
     fun ocr(
         source: File, dataDir: File, languages: List<String>, quality: OcrQuality, skipPagesWithText: Boolean, target: File,
         onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, onlyPages: Set<Int>? = null,

@@ -220,6 +220,12 @@ class PageMarkSurvey(val counts: Map<PageMarkKind, Int>) {
 /** What "Make part of the page" would act on: [notes] that can be drawn into the page, [notesLeft] that cannot (no picture of their own, or they must stay upright), and [formFields] with their answers. */
 class FlattenSurvey(val notes: Int, val notesLeft: Int, val formFields: Int)
 
+/** A picture drawn on a page: where it sits ([rect], fractions of the shown page), its size in pixels and kind. [cannotEdit] is the plain reason it can only be saved, or null when it can also be swapped and taken off. */
+class PageImage(val id: String, val page: Int, val rect: PageRect, val pixelsWide: Int, val pixelsHigh: Int, val format: String, val cannotEdit: String?)
+
+/** A picture taken out of a PDF as the bytes of a file, with its file ending ("jpg" or "png"). */
+class ExtractedImage(val bytes: ByteArray, val extension: String)
+
 /** What [PdfDocument.flatten] did: notes and form fields drawn into the pages, and notes it left as they were. */
 class FlattenResult(val notes: Int, val notesLeft: Int, val formFields: Int)
 
@@ -345,6 +351,22 @@ interface PdfDocument : AutoCloseable {
      * a form or a Type 3 font is not touched). One undoable step.
      */
     fun eraseText(page: Int, rect: PageRect): String
+
+    /** The pictures page [page] (zero-based) draws, in drawing order. Reads the file; blocks, so call off the UI thread. Ids are good until the next change. */
+    fun pageImages(page: Int): List<PageImage>
+
+    /** The picture [id] of [page] as a file: the original JPEG when the page holds one, otherwise a PNG. Reads the file; blocks. */
+    fun extractImage(page: Int, id: String): ExtractedImage
+
+    /**
+     * Swaps picture [id] on [page] for [picture] (the bytes of a PNG, JPG, BMP, GIF or TIFF file), keeping its place and shape: the new picture is
+     * fitted inside the old box, not stretched. Only this page changes, even when other pages draw the same picture. One undoable step.
+     * Throws with a plain sentence for a picture that can only be saved (inside a form, or inline) or a file that is not a picture.
+     */
+    fun replaceImage(page: Int, id: String, picture: ByteArray)
+
+    /** Takes picture [id] off [page]. Other pages that draw the same picture keep it. One undoable step; same refusals as [replaceImage]. */
+    fun deleteImage(page: Int, id: String)
 
     /**
      * Paints a filled box over [rect] on [page]: [colour] (0xRRGGBB), or the paper colour under it when null. The words under it stay in the
@@ -547,6 +569,9 @@ interface PdfTools {
      * take the file's words or pictures out. False for an unprotected file, a file with no such limit, or one that needs a password to open at all.
      */
     fun copyLimited(file: java.io.File, ownerPassword: String = ""): Boolean
+
+    /** The words Tesseract reads in one picture ([picture] is the bytes of a picture file), in reading order, or "" when it finds none. Slow: call off the UI thread. */
+    fun readPictureText(picture: ByteArray, languages: List<String>): String
 
     /**
      * Saves the words of [pages] (zero-based) of [source] to the new file [target] (which must not exist) as [format]: headings, paragraphs, lists,
