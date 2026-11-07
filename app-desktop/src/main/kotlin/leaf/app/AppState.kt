@@ -242,6 +242,7 @@ class AppState(
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
+            Thread { val signed = runCatching { tools.checkSignatures(file).isNotEmpty() }.getOrDefault(false); if (signed) javax.swing.SwingUtilities.invokeLater { tab.signedFile = true } }.apply { isDaemon = true; name = "leaf-signed-check" }.start()
             saveThumbnailLater(file, d)
         }
     }
@@ -3127,7 +3128,11 @@ class AppState(
     }
     private fun undoStep() = guarded("undo", "Undoing") { it.doc.undo(); it.currentPage = it.currentPage.coerceAtMost(it.doc.view.pageCount - 1) }
     fun redo() = guarded("redo", "Redoing") { it.doc.redo(); it.currentPage = it.currentPage.coerceAtMost(it.doc.view.pageCount - 1) }
-    fun save() = guarded("save", "Saving") { it.doc.save() }
+    /** Saves over the file on disk, except a signed file: that would break its signature, so Leaf keeps the changes unsaved and points to Save a copy. */
+    fun save() {
+        if (active?.signedFile == true) { message = Message("This file is signed", "Saving over it would break its signature. Use Save a copy to keep your changes in a new file. The signed original stays as it is.", false); return }
+        guarded("save", "Saving") { it.doc.save() }
+    }
     fun saveCopy(f: File) = guarded("save a copy", "Saving a copy") { it.doc.saveCopy(f) }
     fun goToPage(i: Int) { scrollFraction = 0f; scrollRequest = i }
 

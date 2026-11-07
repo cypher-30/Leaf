@@ -56,7 +56,7 @@ with Leaf("F034/F035 certificates") as L:
     # Leaf changes a signed file (turn a page): the unsaved change is reflected in the check
     L.cmd("rotate"); L.call("wait", ms=1200)
     L.cmd("certify"); L.call("wait", ms=2500)
-    L.check("T-F035-03", "F035", not L.has("Nothing was added to the file after it was signed") or L.has("does not match") or L.has("changed"), "after Leaf changes a signed file the panel no longer calls it unchanged", L.shot("f035-changed"))
+    L.check("T-F035-03", "F035", L.has("saved again after it was signed") and not L.has("The signature is genuine"), "after Leaf changes a signed file the panel no longer calls it unchanged", L.shot("f035-changed"))
 
     # make a certificate for me
     names = editables(L)

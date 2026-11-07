@@ -202,6 +202,9 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var stampWords by mutableStateOf("")
     var stampInk by mutableStateOf(leaf.pdf.NoteColours.pens[4])
 
+    /** True when the file on disk carries a certificate signature: Save must not write over it (that would break the signature). Worked out off the UI thread after the file opens. */
+    var signedFile by mutableStateOf(false)
+
     // ---- Sign with a certificate (F034) and check signatures (F035), one set per tab ----
     var certOpen: Boolean
         get() = panel == ToolPanel.Certify

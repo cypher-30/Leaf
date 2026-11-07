@@ -71,5 +71,24 @@ class CertifyUiTest {
         assertEquals("Wanjiru Kamau", t.certOwner); assertTrue(t.certPfx!!.path.contains("certificates")); assertTrue(t.certNote!!.contains("will not know who made it"), t.certNote); close(s)
     }
 
+    @Test fun aSignedFileIsNeverSavedOver() {
+        val s = AppState(); val f = copy("leaf-test-6-signed.pdf", "keep-signed.pdf"); val before = f.readBytes()
+        s.open(f, wait = true); val t = s.active!!
+        val end = System.nanoTime() + 20_000_000_000L; while (!t.signedFile && System.nanoTime() < end) { Thread.sleep(20); javax.swing.SwingUtilities.invokeAndWait { } }
+        assertTrue(t.signedFile, "the tab knows the file is signed")
+        s.rotate(); idle(s); assertTrue(t.doc.dirty)
+        s.save(); idle(s)
+        assertTrue(before.contentEquals(f.readBytes()), "the signed file on disk is untouched")
+        assertTrue(s.message!!.title.contains("signed"), s.message?.title); assertTrue(t.doc.dirty, "the change is still unsaved, not lost")
+        val copyTo = File(dir, "changed copy.pdf"); s.saveCopy(copyTo); idle(s); assertTrue(copyTo.isFile && copyTo.length() > 0)
+        close(s)
+    }
+
+    @Test fun anUnsignedFileIsSavedAsBefore() {
+        val s = AppState(); val f = copy("leaf-test-1-report.pdf", "plain-save.pdf"); s.open(f, wait = true); val t = s.active!!
+        Thread.sleep(300); s.rotate(); idle(s); s.save(); idle(s)
+        assertFalse(t.doc.dirty, "saved"); assertNull(s.message); close(s)
+    }
+
     @Test fun escClosesThePanel() { val s = opened(); assertTrue(s.escapePanel()); assertFalse(s.certOpen); close(s) }
 }

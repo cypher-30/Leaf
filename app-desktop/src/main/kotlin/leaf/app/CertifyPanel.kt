@@ -61,7 +61,7 @@ fun CertifyPanel(state: AppState, modifier: Modifier = Modifier) {
                 else -> for (s in checks) SignatureCard(s)
             }
             if (!checks.isNullOrEmpty()) Txt("Leaf works offline, so it cannot find out whether a certificate was withdrawn since it was used.", Leaf.type.caption, c.textMuted)
-            if (!checks.isNullOrEmpty()) Txt("Changing a signed file with Leaf, then saving it, breaks its signatures. Leaf saves changes as a copy, so the signed original stays as it is.", Leaf.type.caption, c.textMuted)
+            if (!checks.isNullOrEmpty()) Txt("Leaf will not save over a signed file, because that would break its signatures. Your changes stay unsaved until you use Save a copy, which makes a new file and leaves the signed original as it is.", Leaf.type.caption, c.textMuted)
 
             Spacer(Modifier.height(LeafSpace.s2.dp))
             Txt("Sign this file", Leaf.type.label)

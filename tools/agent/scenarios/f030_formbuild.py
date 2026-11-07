@@ -60,10 +60,14 @@ with Leaf("F030 form builder") as L:
     # undo twice takes the rename and then the tick box away; redo not needed
     n_before = L.has("Boxes on page 1 (2)")
     L.key("ctrl+z"); idle(L); L.call("wait", ms=1000)
-    L.check("T-F030-09", "F030", L.has("Boxes on page 1 (2)") or L.has("Boxes on page 1 (1)"), "Ctrl+Z steps back one change at a time")
+    L.check("T-F030-09", "F030", L.has("Boxes on page 1 (2)") and L.has("Text 1") and not L.has("Full name"), "Ctrl+Z undoes the rename: the box is called Text 1 again and the tick box is still there", L.shot("f030-undone"))
 
     # try the form switches to the fill-in panel with the new field in it
     L.click("Try the form"); L.call("wait", ms=1200)
     L.check("T-F030-10", "F030", L.state()["panel"] == "Fill in form", "Try the form opens Fill in form", L.shot("f030-try"))
+    # fill the box that was just built: click it on the page, type, and look at what the file now holds
+    L.call("click", x=500, y=780); L.call("wait", ms=600)
+    L.type("Wanjiru Kamau"); L.key("enter"); idle(L); L.call("wait", ms=1200)
+    L.check("T-F030-12", "F030", L.has("Text 1") and L.has("Wanjiru Kamau") and L.state()["can_undo"] is True, "the built box can be filled in: Fill in form lists Text 1 holding the words", L.shot("f030-filled"))
     L.key("escape")
     L.check("T-F030-11", "F030", L.state()["panel"] is None, "Esc closes the panel")
