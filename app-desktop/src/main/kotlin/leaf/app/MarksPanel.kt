@@ -26,7 +26,7 @@ import leaf.ui.theme.LeafSpace
 
 /** What is typed and chosen in the "Watermark, header and footer" panel; one per tab. Nothing here touches the file until a button is pressed. */
 class MarksForm {
-    /** 0 watermark, 1 header and footer, 2 page numbers, 3 Bates numbers. */
+    /** 0 watermark, 1 header and footer, 2 page numbers, 3 Bates numbers, 4 colours. */
     var part by mutableStateOf(0)
     /** 0 all pages, 1 odd pages, 2 even pages, 3 the pages typed in [rangeText]. */
     var rangeMode by mutableStateOf(0)
@@ -50,6 +50,7 @@ class MarksForm {
     var numStart by mutableStateOf("1")
     var numSize by mutableStateOf(1)
 
+    var colourChoice by mutableStateOf(0)
     var batesPrefix by mutableStateOf("")
     var batesSuffix by mutableStateOf("")
     var batesDigits by mutableStateOf("6")
@@ -100,12 +101,14 @@ fun MarksPanel(state: AppState, modifier: Modifier = Modifier) {
                 is leaf.pdf.RangeResult.Pages -> Txt("${pagesText(r.pages.size)} of ${tab.doc.view.pageCount}. " + if (form.rangeMode == 1) "Page 1, 3, 5 and so on." else if (form.rangeMode == 2) "Page 2, 4, 6 and so on." else "", Leaf.type.caption, c.textMuted)
             }
 
-            LeafSegmented(listOf("Watermark", "Header, footer", "Numbers", "Bates"), form.part, { form.part = it })
+            LeafSegmented(listOf("Watermark", "Header, footer", "Numbers"), if (form.part < 3) form.part else -1, { form.part = it })
+            LeafSegmented(listOf("Bates", "Colours"), if (form.part >= 3) form.part - 3 else -1, { form.part = it + 3 })
             when (form.part) {
                 0 -> Watermark(state, form, busy, pagesOk)
                 1 -> HeaderFooter(state, form, busy, pagesOk)
                 2 -> Numbers(state, form, busy, pagesOk)
-                else -> Bates(state, form, busy, pagesOk)
+                3 -> Bates(state, form, busy, pagesOk)
+                else -> Colours(state, form, busy, pagesOk)
             }
 
             val found = tab.marksFound
@@ -208,6 +211,18 @@ private fun Bates(state: AppState, f: MarksForm, busy: Boolean, pagesOk: Boolean
         if (spec != null) Txt("The first page will read: ${spec.label(0)}", Leaf.type.body)
         val why = when { spec == null -> "Type a digit count from 1 to 9 and a start number."; spec.digits !in 1..9 -> "Use between 1 and 9 digits."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."; else -> null }
         LeafButton("Add Bates numbers", { state.addBates() }, kind = ButtonKind.Primary, icon = LeafIcons.Stamp, enabled = why == null)
+        why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
+    }
+}
+
+@Composable
+private fun Colours(state: AppState, f: MarksForm, busy: Boolean, pagesOk: Boolean) {
+    val c = Leaf.colors
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        Txt("Change how the colours of the chosen pages look. The words and drawings stay as they are underneath, so nothing is lost: \"Take off\" below puts the colours back.", Leaf.type.caption, c.textMuted)
+        leaf.pdf.ColourChange.entries.forEachIndexed { i, ch -> LeafCheckbox(f.colourChoice == i, { if (it) f.colourChoice = i }, ch.label, enabled = !busy); Txt(ch.help, Leaf.type.caption, c.textMuted) }
+        val why = when { !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."; else -> null }
+        LeafButton("Change the colours", { state.changeColours() }, kind = ButtonKind.Primary, icon = LeafIcons.Stamp, enabled = why == null)
         why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
     }
 }

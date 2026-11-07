@@ -572,3 +572,6 @@ test,feature,result,note,evidence,date
 "T-F025-02","F025","pass","typing a prefix updates the preview label","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f025-prefix.png","2026-11-07"
 "T-F025-03","F025","pass","adding stamps every page, one undoable step","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f025-done.png","2026-11-07"
 "T-F025-04","F025","pass","Ctrl+Z takes them all off in one step","","2026-11-07"
+"T-F061-01","F061","pass","the Colours part explains both choices in plain words","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f061-open.png","2026-11-07"
+"T-F061-02","F061","pass","one press changes every page, one undoable step","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f061-invert.png","2026-11-07"
+"T-F061-03","F061","pass","greys only works too","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f061-grey.png","2026-11-07"

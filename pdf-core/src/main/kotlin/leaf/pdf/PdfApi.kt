@@ -209,7 +209,7 @@ fun mmToPoints(mm: Float): Float = mm * 72f / 25.4f
 /** Points to millimetres. */
 fun pointsToMm(pt: Float): Float = pt * 25.4f / 72f
 
-enum class PageMarkKind(val label: String) { Watermark("Watermark"), Header("Header"), Footer("Footer"), Numbers("Page numbers"), Bates("Bates numbers") }
+enum class PageMarkKind(val label: String) { Watermark("Watermark"), Header("Header"), Footer("Footer"), Numbers("Page numbers"), Bates("Bates numbers"), Colour("Colour change") }
 
 /** Where a page number goes. */
 enum class MarkPlace(val label: String, val top: Boolean) {
@@ -245,6 +245,12 @@ class NumberSpec(val place: MarkPlace = MarkPlace.BottomCentre, val style: Numbe
 class BatesSpec(val prefix: String = "", val digits: Int = 6, val startAt: Int = 1, val suffix: String = "", val place: MarkPlace = MarkPlace.BottomRight, val sizePt: Float = 10f, val colour: Int = 0x5F5B52, val marginPt: Float = 28f) {
     /** The text for the [n]th number (the first is [startAt]). */
     fun label(n: Int): String = prefix + (startAt + n).toString().padStart(digits, '0') + suffix
+}
+
+/** A change to every colour on a page: all greys, or every colour turned to its opposite (white paper becomes black). Words and drawings stay as they are underneath. */
+enum class ColourChange(val label: String, val help: String) {
+    Grey("Greys only", "Every colour becomes a shade of grey, as if printed on a black and white printer."),
+    Invert("Opposite colours", "Every colour turns to its opposite: white paper becomes black and black words become white. Handy for reading at night."),
 }
 
 /** How many marks Leaf added are on the pages, by kind (one per page it was put on). */
@@ -362,6 +368,8 @@ interface PdfDocument : AutoCloseable {
     fun addPageNumbers(spec: NumberSpec, pages: List<Int>)
     /** Stamps a Bates number on each of [pages]. Throws IllegalArgumentException with a plain sentence when the settings cannot work. */
     fun addBatesNumbers(spec: BatesSpec, pages: List<Int>)
+    /** Changes how every colour on each of [pages] shows. The pages keep their words and drawings; the change can be taken off with [removePageMarks]. */
+    fun changeColours(change: ColourChange, pages: List<Int>)
     /** The marks Leaf added to the open version. Reads the file; blocks, so call off the UI thread. */
     fun pageMarks(): PageMarkSurvey
     /** Takes off every mark of the given kinds that Leaf added, in one undoable step; returns how many it took off. Marks made by other programs are not touched. */

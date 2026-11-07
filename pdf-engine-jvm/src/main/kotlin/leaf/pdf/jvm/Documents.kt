@@ -262,6 +262,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     override fun addWatermark(spec: leaf.pdf.WatermarkSpec, pages: List<Int>) = edit { d -> PdfMarks.watermark(d, spec, pages) }
     override fun addHeaderFooter(spec: leaf.pdf.HeaderFooterSpec, pages: List<Int>) = edit { d -> PdfMarks.headerFooter(d, spec, pages, sourceName) }
+    override fun changeColours(change: leaf.pdf.ColourChange, pages: List<Int>) = edit { d -> PdfMarks.colour(d, change, pages) }
     override fun addBatesNumbers(spec: leaf.pdf.BatesSpec, pages: List<Int>) = edit { d -> PdfMarks.bates(d, spec, pages) }
     override fun addPageNumbers(spec: leaf.pdf.NumberSpec, pages: List<Int>) = edit { d -> PdfMarks.numbers(d, spec, pages) }
     override fun pageMarks(): leaf.pdf.PageMarkSurvey {

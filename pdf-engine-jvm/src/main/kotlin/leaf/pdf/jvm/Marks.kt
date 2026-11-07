@@ -180,6 +180,24 @@ internal object PdfMarks {
         }
     }
 
+    /** A full-page rectangle drawn last with a blend mode: Saturation with grey takes the colour out, Difference with white turns every colour to its opposite. */
+    fun colour(d: PDDocument, change: leaf.pdf.ColourChange, pages: List<Int>) {
+        val chosen = pagesOf(d, pages)
+        val gs = PDExtendedGraphicsState().apply {
+            setBlendMode(if (change == leaf.pdf.ColourChange.Grey) org.apache.pdfbox.pdmodel.graphics.blend.BlendMode.SATURATION else org.apache.pdfbox.pdmodel.graphics.blend.BlendMode.DIFFERENCE)
+        }
+        for (i in chosen) {
+            val page = d.getPage(i); val box = page.mediaBox
+            open(d, page, false).use { c ->
+                begin(c, PageMarkKind.Colour, "Watermark")
+                c.setGraphicsStateParameters(gs)
+                if (change == leaf.pdf.ColourChange.Grey) c.setNonStrokingColor(0.5f) else c.setNonStrokingColor(1f)
+                c.addRect(box.lowerLeftX - 1f, box.lowerLeftY - 1f, box.width + 2f, box.height + 2f); c.fill()
+                end(c)
+            }
+        }
+    }
+
     // ---- Finding and taking off ----
 
     /** The kind of Leaf mark that the marked-content block starting at [tokens][i] (a BDC) is, or null when it is not one of ours. */
