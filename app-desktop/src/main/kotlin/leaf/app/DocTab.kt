@@ -21,7 +21,7 @@ import java.io.File
 /** One live preview to show: the words for the line [id] on [page]; [token] says which keystroke they came from. */
 class DraftRequest(val page: Int, val id: String, val text: String, val token: Int)
 
-enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page") }
+enum class ToolPanel(val label: String) { Find("Find"), Notes("Add notes"), Form("Fill in form"), Sign("Sign"), Redact("Redact"), EditText("Edit text"), Picture("Add picture"), Details("Document details"), Sanitise("Remove hidden details"), Flatten("Make part of the page"), Marks("Watermark, header and footer"), Size("Crop and resize pages"), Links("Add or edit links"), Stamps("Stamps"), Erase("Erase text or whiteout"), Images("Pictures on the page"), FormBuild("Build a form") }
 
 /** A picture chosen from a file, ready to be placed: a PNG (scaled down if it was huge). */
 class ChosenPicture(val png: ByteArray)
@@ -201,6 +201,29 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** The words and colour typed for a stamp of one's own. */
     var stampWords by mutableStateOf("")
     var stampInk by mutableStateOf(leaf.pdf.NoteColours.pens[4])
+
+    // ---- Build a form (F030), one set per tab ----
+    var formBuildOpen: Boolean
+        get() = panel == ToolPanel.FormBuild
+        set(v) = panelFlag(ToolPanel.FormBuild, v)
+    /** The kind of field the next dragged box makes, or null. */
+    var buildKind by mutableStateOf<leaf.pdf.FieldKind?>(null)
+    var buildName by mutableStateOf("")
+    /** A radio button's own choice name. */
+    var buildChoice by mutableStateOf("")
+    /** The choices of a drop-down or list, one on each line. */
+    var buildOptions by mutableStateOf("")
+    var buildMultiline by mutableStateOf(false)
+    var buildMultiSelect by mutableStateOf(false)
+    var buildRequired by mutableStateOf(false)
+    var buildDefault by mutableStateOf("")
+    /** The field chosen on the page or in the list: its name and which of its places (a radio group has one per button). */
+    var buildPicked by mutableStateOf<Pair<String, Int>?>(null)
+    var buildNote by mutableStateOf<String?>(null)
+    var buildError by mutableStateOf<String?>(null)
+    /** The fields of the page [buildOrderPage] in Tab order. */
+    var buildOrder by mutableStateOf<List<String>>(emptyList())
+    var buildOrderPage by mutableStateOf(0)
 
     // ---- Pictures on the page (F021), one set per tab ----
     var imagesOpen: Boolean

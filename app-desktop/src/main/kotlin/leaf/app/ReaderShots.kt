@@ -222,6 +222,27 @@ fun main(args: Array<String>) {
             }
             if (mode == "limited") { var n = 0; while (t.imageLimited == null && n++ < 100) Thread.sleep(50) } // open testdata/leaf-test-5-limited.pdf; the check runs for real
         }
+        // LEAF_SHOT_FORMBUILD=empty|kind|placed|picked|error|radio: open Build a form (use the report, or the form file for existing boxes); kind has the Drop-down tool chosen, placed makes a text box and a tick box on page 1 through the real code path, picked also chooses the text box, error tries the same name twice, radio makes a set of three radio buttons.
+        System.getenv("LEAF_SHOT_FORMBUILD")?.let { mode ->
+            val t = state.active!!
+            state.openFormBuild()
+            fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150) }
+            fun load() = kotlinx.coroutines.runBlocking { state.loadBuild(t, 0) }
+            load()
+            if (mode == "kind") state.chooseBuildKind(leaf.pdf.FieldKind.Dropdown)
+            if (mode == "placed" || mode == "picked" || mode == "error") {
+                state.chooseBuildKind(leaf.pdf.FieldKind.Text); t.buildName = "Full name"; state.placeField(0, 0.2f, 0.62f, 0.7f, 0.66f); settle(); load()
+                state.chooseBuildKind(leaf.pdf.FieldKind.Check); t.buildName = "I agree"; state.placeField(0, 0.2f, 0.7f, 0.24f, 0.73f); settle(); load()
+                if (mode == "picked") state.pickBuildField("Full name")
+                if (mode == "error") { state.chooseBuildKind(leaf.pdf.FieldKind.Text); t.buildName = "Full name"; state.placeField(0, 0.2f, 0.78f, 0.7f, 0.82f); settle(); load() }
+            }
+            if (mode == "radio") {
+                for ((i, c) in listOf("Small", "Medium", "Large").withIndex()) {
+                    state.chooseBuildKind(leaf.pdf.FieldKind.Radio); t.buildName = "Size"; t.buildChoice = c
+                    state.placeField(0, 0.2f, 0.62f + i * 0.05f, 0.24f, 0.65f + i * 0.05f); settle(); load()
+                }
+            }
+        }
         // LEAF_SHOT_REDACT=empty|marked|done: open Redact; marked has an area and every match of a word marked; done also made the copy into a temp folder.
         System.getenv("LEAF_SHOT_REDACT")?.let { mode ->
             val t = state.active!!

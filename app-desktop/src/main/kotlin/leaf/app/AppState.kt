@@ -235,6 +235,7 @@ class AppState(
             if (linksAfterOpen) { tab.linksOpen = true; linksAfterOpen = false }
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
+            if (formBuildAfterOpen) { tab.formBuildOpen = true; formBuildAfterOpen = false }
             if (editAfterOpen) { tab.editTextOpen = true; tab.panelHidden = true; editAfterOpen = false }
             if (notesAfterOpen) { tab.notesOpen = true; notesAfterOpen = false } // the Add notes card on Home asked for a file first
             recent?.let { r -> r.record(file, d.view.pageCount); recentList = r.list() }
@@ -535,7 +536,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1411,6 +1412,7 @@ class AppState(
             ToolPanel.Stamps -> closeStamps()
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> closeImages()
+            ToolPanel.FormBuild -> closeFormBuild()
             null -> {}
         }
     }
@@ -1439,6 +1441,7 @@ class AppState(
             ToolPanel.Stamps -> if (t.stampChosen != null) t.stampChosen = null else if (t.pictureSelected != null) selectPicture(null) else closeStamps()
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> if (t.imagePicked != null) pickImage(null) else closeImages()
+            ToolPanel.FormBuild -> if (t.buildKind != null) chooseBuildKind(null) else if (t.buildPicked != null) pickBuildField(null) else closeFormBuild()
             null -> return false
         }
         return true
@@ -1967,6 +1970,139 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Build a form (F030) ----
+    val formBuildOpen: Boolean get() = active?.formBuildOpen ?: false
+    /** True while a drag on a page makes or moves a field (the panel is shown, not folded away). */
+    val formBuilding: Boolean get() = active?.let { it.formBuildOpen && !it.panelHidden } ?: false
+    var formBuildAfterOpen = false
+
+    /** Opens the Build a form panel for the shown file. Returns false when a file must be chosen first. */
+    fun openFormBuild(): Boolean {
+        val t = active ?: run { formBuildAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.FormBuild)) return true
+        t.formBuildOpen = true; t.buildNote = null; t.buildError = null; t.buildPicked = null; t.buildKind = null
+        return true
+    }
+    fun closeFormBuild() { val t = active; if (t != null) { t.formBuildOpen = false; t.buildNote = null; t.buildError = null; t.buildPicked = null; t.buildKind = null }; formBuildAfterOpen = false }
+
+    /** The name a new field of [kind] gets unless the person types another: "Text 1", "Text 2" and so on, skipping names the file already has. */
+    private fun suggestName(t: DocTab, kind: leaf.pdf.FieldKind): String {
+        val word = when (kind) { leaf.pdf.FieldKind.Text -> "Text"; leaf.pdf.FieldKind.Check -> "Tick box"; leaf.pdf.FieldKind.Radio -> "Choice"; leaf.pdf.FieldKind.Dropdown -> "Drop-down"; leaf.pdf.FieldKind.List -> "List" }
+        val taken = t.formFields.orEmpty().map { it.name }.toSet()
+        var n = 1
+        while ("$word $n" in taken) n++
+        return "$word $n"
+    }
+
+    /** Chooses what the next dragged box makes (null puts the tool down). */
+    fun chooseBuildKind(kind: leaf.pdf.FieldKind?) {
+        val t = active ?: return
+        t.buildKind = if (t.buildKind == kind) null else kind
+        t.buildPicked = null; t.buildNote = null; t.buildError = null
+        val k = t.buildKind
+        if (k != null) { t.buildName = suggestName(t, k); t.buildChoice = ""; t.buildOptions = if (k == leaf.pdf.FieldKind.Dropdown || k == leaf.pdf.FieldKind.List) "Option 1\nOption 2\nOption 3" else ""; t.buildMultiline = false; t.buildRequired = false; t.buildMultiSelect = false; t.buildDefault = "" }
+    }
+
+    private fun optionList(text: String) = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** A box dragged on [page] (fractions of the page as shown) with a field kind chosen: makes the field there. */
+    fun placeField(page: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        val t = active ?: return; val kind = t.buildKind ?: return
+        t.buildNote = null; t.buildError = null
+        val rect = leaf.pdf.PageRect(left.coerceIn(0f, 1f), top.coerceIn(0f, 1f), right.coerceIn(0f, 1f), bottom.coerceIn(0f, 1f))
+        val name = t.buildName.trim()
+        val spec = leaf.pdf.FieldSpec(
+            kind, name, page, rect,
+            options = when (kind) { leaf.pdf.FieldKind.Radio -> listOf(t.buildChoice.trim().ifEmpty { "Choice ${(t.formFields.orEmpty().firstOrNull { it.name == name }?.spots?.size ?: 0) + 1}" }); leaf.pdf.FieldKind.Dropdown, leaf.pdf.FieldKind.List -> optionList(t.buildOptions); else -> emptyList() },
+            multiline = t.buildMultiline, multiSelect = t.buildMultiSelect, required = t.buildRequired, defaultValue = t.buildDefault,
+        )
+        guarded("add the form field", "Adding the form field", tab = t) {
+            try {
+                it.doc.addFormField(spec)
+                it.buildNote = "Added \"$name\" on page ${page + 1}. Click it to change it. Undo with Ctrl+Z."
+                it.buildPicked = null
+                if (kind == leaf.pdf.FieldKind.Radio) it.buildChoice = ""
+                else it.buildName = ""  // the next one is named when the tool is chosen again; keeps a stale name from clashing
+            } catch (e: IllegalArgumentException) { it.buildError = e.message }
+        }
+    }
+
+    /** Reads the fields (and the page's tab order) again after a change. Off the UI thread. */
+    suspend fun loadBuild(tab: DocTab, page: Int) {
+        try {
+            val fields = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.formFields() }
+            val order = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.formTabOrder(page) }
+            tab.formFields = fields; tab.buildOrder = order; tab.buildOrderPage = page
+            if (tab.buildKind != null && tab.buildName.isEmpty()) tab.buildName = suggestName(tab, tab.buildKind!!)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    }
+
+    /** Chooses a field by clicking it on the page or in the list, and shows its settings. */
+    fun pickBuildField(name: String?, spot: Int = 0, goTo: Boolean = false) {
+        val t = active ?: return
+        t.buildNote = null; t.buildError = null
+        val f = name?.let { n -> t.formFields?.firstOrNull { it.name == n } }
+        if (f == null) { t.buildPicked = null; return }
+        t.buildKind = null
+        t.buildPicked = f.name to spot.coerceIn(0, f.spots.lastIndex)
+        t.buildName = f.name; t.buildRequired = f.required; t.buildMultiline = f.multiline; t.buildMultiSelect = f.multiSelect
+        t.buildOptions = if (f.kind == leaf.pdf.FieldKind.Dropdown || f.kind == leaf.pdf.FieldKind.List) f.options.joinToString("\n") else ""
+        t.buildDefault = if (f.kind == leaf.pdf.FieldKind.Check || f.kind == leaf.pdf.FieldKind.Radio) f.values.firstOrNull().orEmpty() else f.values.firstOrNull().orEmpty()
+        if (goTo) f.spots.getOrNull(spot)?.let { goToPage(it.page) }
+    }
+
+    /** Applies the settings typed in the panel to the chosen field. */
+    fun applyBuildChange() {
+        val t = active ?: return; val (name, _) = t.buildPicked ?: return
+        val f = t.formFields?.firstOrNull { it.name == name } ?: return
+        t.buildNote = null; t.buildError = null
+        val choice = f.kind == leaf.pdf.FieldKind.Dropdown || f.kind == leaf.pdf.FieldKind.List
+        val change = leaf.pdf.FieldChange(
+            newName = t.buildName.trim().takeIf { it != name }, required = t.buildRequired,
+            options = if (choice) optionList(t.buildOptions) else null,
+            multiline = if (f.kind == leaf.pdf.FieldKind.Text) t.buildMultiline else null,
+            multiSelect = if (f.kind == leaf.pdf.FieldKind.List) t.buildMultiSelect else null,
+            defaultValue = t.buildDefault,
+        )
+        guarded("change the form field", "Changing the form field", tab = t) {
+            try {
+                it.doc.changeFormField(name, change)
+                it.buildNote = "Changed \"${change.newName ?: name}\". Undo with Ctrl+Z."
+                it.buildPicked = (change.newName ?: name) to (it.buildPicked?.second ?: 0)
+            } catch (e: IllegalArgumentException) { it.buildError = e.message }
+        }
+    }
+
+    fun deleteBuildField() {
+        val t = active ?: return; val (name, _) = t.buildPicked ?: return
+        t.buildNote = null; t.buildError = null
+        guarded("take the form field off", "Taking the form field off", tab = t) {
+            try { it.doc.deleteFormField(name); it.buildNote = "Took \"$name\" out of the form. Undo with Ctrl+Z."; it.buildPicked = null }
+            catch (e: IllegalArgumentException) { it.buildError = e.message }
+        }
+    }
+
+    /** Moves or resizes the chosen field's box to [rect] (fractions of its page). */
+    fun moveBuildField(rect: leaf.pdf.PageRect) {
+        val t = active ?: return; val (name, spot) = t.buildPicked ?: return
+        t.buildNote = null; t.buildError = null
+        guarded("move the form field", "Moving the form field", tab = t) {
+            try { it.doc.moveFormField(name, spot, rect) } catch (e: IllegalArgumentException) { it.buildError = e.message }
+        }
+    }
+
+    /** Moves field [name] one place earlier ([delta] -1) or later (+1) in the Tab order of the page being read. */
+    fun moveBuildOrder(name: String, delta: Int) {
+        val t = active ?: return
+        val order = t.buildOrder.toMutableList(); val i = order.indexOf(name)
+        val j = i + delta
+        if (i < 0 || j !in order.indices) return
+        order.add(j, order.removeAt(i))
+        val page = t.buildOrderPage
+        guarded("change the tab order", "Changing the tab order", tab = t) { it.doc.setFormTabOrder(page, order) }
     }
 
     // ---- Pictures on the page (F021) ----

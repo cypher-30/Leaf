@@ -69,6 +69,23 @@ class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: In
 
 enum class FieldKind { Text, Check, Radio, Dropdown, List }
 
+/**
+ * A form field to make. [name] is what the field is called in the file (no full stops). For a radio button, [name] is the group and the first of
+ * [options] is this button's own choice (a later button with the same name joins the group). For a drop-down or list, [options] are the choices.
+ * [defaultValue] is what the field holds to begin with: text, a choice, or any non-empty text to start a tick box ticked.
+ */
+class FieldSpec(
+    val kind: FieldKind, val name: String, val page: Int, val rect: PageRect,
+    val options: List<String> = emptyList(), val multiline: Boolean = false, val multiSelect: Boolean = false,
+    val required: Boolean = false, val defaultValue: String = "",
+)
+
+/** What to change about an existing field: only the parts that are not null. An empty [defaultValue] clears the starting value. */
+class FieldChange(
+    val newName: String? = null, val required: Boolean? = null, val options: List<String>? = null,
+    val multiline: Boolean? = null, val multiSelect: Boolean? = null, val defaultValue: String? = null,
+)
+
 /** One place on a page where a form field is drawn. [choice] is the value this spot stands for in a check box or radio group, else null. */
 class FormSpot(val page: Int, val bounds: PageRect, val choice: String?)
 
@@ -405,6 +422,19 @@ interface PdfDocument : AutoCloseable {
     fun formValueProblem(name: String, values: List<String>): String?
     /** Fills in field [name] in one undoable step. An empty list clears it; a check box takes its on-value or nothing; a radio group takes one choice. */
     fun setFormValue(name: String, values: List<String>)
+
+    /** Makes a form field (see [FieldSpec]) in one undoable step. Refusals are plain sentences and change nothing. */
+    fun addFormField(spec: FieldSpec)
+    /** Changes field [name] (see [FieldChange]) in one undoable step. */
+    fun changeFormField(name: String, change: FieldChange)
+    /** Moves or resizes where field [name] is drawn; [spot] counts a radio group's buttons from 0. One undoable step. */
+    fun moveFormField(name: String, spot: Int, rect: PageRect)
+    /** Takes field [name] out of the form, with every place it is drawn (a whole radio group). One undoable step. */
+    fun deleteFormField(name: String)
+    /** Sets the order the Tab key goes through the fields of [page] (zero-based) to [names]. One undoable step. */
+    fun setFormTabOrder(page: Int, names: List<String>)
+    /** The names of the fields on [page] (zero-based) in Tab order, a radio group once. Reads the file; blocks, so call off the UI thread. */
+    fun formTabOrder(page: Int): List<String>
     /**
      * Changes run [runId] of page [index] to [newText] in one undoable step. When [PdfView.checkTextEdit] says [TextEditKind.Redraw] this
      * only happens if [redraw] is true (the user agreed); [TextEditKind.Impossible] is refused in plain words.

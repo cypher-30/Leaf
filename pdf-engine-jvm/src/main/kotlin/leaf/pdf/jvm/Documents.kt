@@ -365,6 +365,12 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         try { FormFiller.check(name, values); null } catch (e: IllegalArgumentException) { e.message }
 
     override fun setFormValue(name: String, values: List<String>) = edit { d -> FormFiller.set(d, name, values) }
+    override fun addFormField(spec: leaf.pdf.FieldSpec) = edit { d -> PdfFormBuild.add(d, spec) }
+    override fun changeFormField(name: String, change: leaf.pdf.FieldChange) = edit { d -> PdfFormBuild.change(d, name, change) }
+    override fun moveFormField(name: String, spot: Int, rect: leaf.pdf.PageRect) = edit { d -> PdfFormBuild.move(d, name, spot, rect) }
+    override fun deleteFormField(name: String) = edit { d -> PdfFormBuild.delete(d, name) }
+    override fun formTabOrder(page: Int): List<String> = Loader.loadPDF(output.file).use { PdfFormBuild.tabNames(it, page) }
+    override fun setFormTabOrder(page: Int, names: List<String>) = edit { d -> PdfFormBuild.tabOrder(d, page, names) }
 
     override fun editText(index: Int, runId: String, newText: String, redraw: Boolean) = edit { d -> TextRuns.edit(d, index, runId, newText, redraw) }
 
