@@ -37,6 +37,10 @@ object PdfBoxTools : PdfTools {
     override fun passwordWorks(file: File, password: String): Boolean = PdfProtect.works(file, password)
 
     override fun copyLimited(file: File, ownerPassword: String): Boolean = PdfProtect.copyLimited(file, ownerPassword)
+    override fun makeCertificate(name: String, password: String, out: File) = PdfCertSign.make(name, password, out)
+    override fun certificateOwner(pfx: File, password: String): String = PdfCertSign.owner(pfx, password)
+    override fun signFile(input: File, output: File, pfx: File, password: String, page: Int, rect: leaf.pdf.PageRect?, reason: String, location: String) = PdfCertSign.sign(input, output, pfx, password, page, rect, reason, location)
+    override fun checkSignatures(file: File): List<leaf.pdf.SignatureCheck> = PdfCertSign.check(file)
 
     override fun readPictureText(picture: ByteArray, languages: List<String>): String = PdfOcr.readPicture(picture, dataDir, languages)
 

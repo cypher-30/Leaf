@@ -22,6 +22,16 @@ class LinkSpot(val id: String, val page: Int, val rect: PageRect, val uri: Strin
 /** A box on a page as fractions (0..1) of the page as displayed, origin top-left. */
 class PageRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
+/**
+ * What Leaf found out about one signature in a file. [valid]: the signature matches the signed part and the certificate was in date. [coversWholeFile]:
+ * nothing was added after it. [laterBytes]: how many bytes follow the signed part. [issuerKnown]: Windows trusts who issued the certificate.
+ * [problem] is a plain sentence when something is wrong, else null. Revocation (a withdrawn certificate) is never checked: Leaf works offline.
+ */
+class SignatureCheck(
+    val signer: String, val reason: String, val location: String, val signedAt: String?,
+    val valid: Boolean, val coversWholeFile: Boolean, val laterBytes: Int, val issuerKnown: Boolean, val problem: String?,
+)
+
 /** One place where searched text occurs: a short [snippet] of the words around it (the match is [matchStart] until [matchEnd] in the snippet) and one box per line it covers. */
 class TextMatch(val snippet: String, val matchStart: Int, val matchEnd: Int, val rects: List<PageRect>)
 
@@ -599,6 +609,22 @@ interface PdfTools {
      * take the file's words or pictures out. False for an unprotected file, a file with no such limit, or one that needs a password to open at all.
      */
     fun copyLimited(file: java.io.File, ownerPassword: String = ""): Boolean
+
+    /** Makes a certificate for [name] that only Leaf vouches for and saves it as [out] (.pfx), protected by [password]. Throws IllegalArgumentException with a plain sentence for a bad name or password. */
+    fun makeCertificate(name: String, password: String, out: java.io.File)
+
+    /** The name a certificate file ([pfx]) belongs to. Throws IllegalArgumentException with a plain sentence when the file or password is wrong. */
+    fun certificateOwner(pfx: java.io.File, password: String): String
+
+    /**
+     * Writes a signed copy of [input] as [output] (a different file). The original bytes stay as they were and the signature follows them.
+     * [rect] (fractions of the page as shown) puts a visible box on [page] (zero-based); null signs invisibly. No time stamp: Leaf works offline.
+     * Throws IllegalArgumentException with a plain sentence when the certificate, password or box is wrong. Slow for big files: call off the UI thread.
+     */
+    fun signFile(input: java.io.File, output: java.io.File, pfx: java.io.File, password: String, page: Int, rect: PageRect?, reason: String, location: String)
+
+    /** The signatures in [file], oldest first, empty when there are none. Call off the UI thread. */
+    fun checkSignatures(file: java.io.File): List<SignatureCheck>
 
     /** The words Tesseract reads in one picture ([picture] is the bytes of a picture file), in reading order, or "" when it finds none. Slow: call off the UI thread. */
     fun readPictureText(picture: ByteArray, languages: List<String>): String

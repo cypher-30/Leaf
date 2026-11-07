@@ -1,0 +1,83 @@
+import leaf.pdf.PageRect
+import leaf.pdf.jvm.PdfBoxTools
+import org.apache.pdfbox.Loader
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.pdmodel.PDPage
+import org.apache.pdfbox.pdmodel.common.PDRectangle
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class CertSignTest {
+    private val tools = PdfBoxTools
+    private val dir = Files.createTempDirectory("leaf-cert").toFile().also { it.deleteOnExit() }
+    private fun flat(name: String = "plain.pdf"): File = File(dir, name).also { f -> PDDocument().use { d -> d.addPage(PDPage(PDRectangle.LETTER)); d.addPage(PDPage(PDRectangle.LETTER)); d.save(f) } }
+    private fun pfx(name: String = "Wanjiru Kamau", pw: String = "secret1"): File = File(dir, "$name.pfx").also { tools.makeCertificate(name, pw, it) }
+
+    @Test fun aCertificateCanBeMadeAndItsOwnerRead() {
+        val c = pfx()
+        assertEquals("Wanjiru Kamau", tools.certificateOwner(c, "secret1"))
+        assertTrue(assertFailsWith<IllegalArgumentException> { tools.certificateOwner(c, "wrong") }.message!!.contains("password is right"))
+        assertTrue(assertFailsWith<IllegalArgumentException> { tools.certificateOwner(flat(), "x") }.message!!.contains("could not open"))
+        assertFailsWith<IllegalArgumentException> { tools.makeCertificate("", "secret1", File(dir, "a.pfx")) }
+        assertFailsWith<IllegalArgumentException> { tools.makeCertificate("A,B", "secret1", File(dir, "a.pfx")) }
+        assertFailsWith<IllegalArgumentException> { tools.makeCertificate("Ann", "ab", File(dir, "a.pfx")) }
+    }
+
+    @Test fun anInvisibleSignatureChecksOutAndKeepsEveryOriginalByte() {
+        val src = flat(); val out = File(dir, "signed.pdf")
+        tools.signFile(src, out, pfx(), "secret1", 0, null, "I agree", "Nairobi")
+        val before = src.readBytes(); val after = out.readBytes()
+        assertTrue(after.size > before.size); assertTrue(before.indices.all { before[it] == after[it] }, "the original bytes are untouched, the signature follows them")
+        val c = tools.checkSignatures(out).single()
+        assertTrue(c.valid, c.problem); assertTrue(c.coversWholeFile); assertEquals("Wanjiru Kamau", c.signer); assertEquals("I agree", c.reason); assertEquals("Nairobi", c.location)
+        assertFalse(c.issuerKnown, "a certificate Leaf made is not known to Windows")
+        assertTrue(tools.checkSignatures(src).isEmpty())
+    }
+
+    @Test fun aVisibleSignatureHasABoxOnThePageAndStillChecksOut() {
+        val src = flat(); val out = File(dir, "visible.pdf")
+        tools.signFile(src, out, pfx(), "secret1", 1, PageRect(0.5f, 0.8f, 0.9f, 0.9f), "Approved", "")
+        val vc = tools.checkSignatures(out).single(); assertTrue(vc.valid, vc.problem)
+        Loader.loadPDF(out).use { d ->
+            val w = d.getPage(1).annotations.filterIsInstance<org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget>().single()
+            assertTrue(w.rectangle.width > 100f && w.rectangle.lowerLeftX > 300f, "${w.rectangle}")
+            assertEquals(0, d.getPage(0).annotations.size)
+        }
+        assertFailsWith<IllegalArgumentException> { tools.signFile(src, File(dir, "tiny.pdf"), pfx(), "secret1", 0, PageRect(0.5f, 0.5f, 0.51f, 0.51f), "", "") }
+    }
+
+    @Test fun changingASignedByteBreaksTheSignature() {
+        val src = flat(); val out = File(dir, "tamper.pdf"); tools.signFile(src, out, pfx(), "secret1", 0, null, "", "")
+        val b = out.readBytes(); b[20] = (b[20] + 1).toByte(); File(dir, "tamper2.pdf").writeBytes(b)
+        val c = tools.checkSignatures(File(dir, "tamper2.pdf")).single()
+        assertFalse(c.valid); assertTrue(c.problem != null)
+    }
+
+    @Test fun somethingAddedAfterwardsIsReportedAsChangedAfterSigning() {
+        val src = flat(); val out = File(dir, "later.pdf"); tools.signFile(src, out, pfx(), "secret1", 0, null, "", "")
+        val ext = File(dir, "later2.pdf"); out.copyTo(ext, overwrite = true)
+        Loader.loadPDF(ext).use { d -> d.getPage(0).cosObject.setString("Note", "added"); d.getPage(0).cosObject.isNeedToBeUpdated = true; File(dir, "later3.pdf").outputStream().use { d.saveIncremental(it) } }
+        val c = tools.checkSignatures(File(dir, "later3.pdf")).single()
+        assertTrue(c.valid, "the signed part is still genuine"); assertFalse(c.coversWholeFile); assertTrue(c.laterBytes > 0)
+    }
+
+    @Test fun aLeafRewriteOfASignedFileNoLongerCoversTheSignature() {
+        val src = flat(); val out = File(dir, "rewrite.pdf"); tools.signFile(src, out, pfx(), "secret1", 0, null, "", "")
+        val doc = leaf.pdf.jvm.Pdf.open(out)
+        doc.use { it.rotatePage(0, 90); File(dir, "rewritten.pdf").also { f -> it.saveCopy(f) } }
+        val checks = tools.checkSignatures(File(dir, "rewritten.pdf"))
+        assertTrue(checks.isEmpty() || !checks.single().valid || !checks.single().coversWholeFile, "a whole-file rewrite cannot keep the signature meaningful")
+    }
+
+    @Test fun aWrongPasswordOrBoxOrSameFileIsRefusedInPlainWords() {
+        val src = flat(); val c = pfx()
+        assertTrue(assertFailsWith<IllegalArgumentException> { tools.signFile(src, File(dir, "x.pdf"), c, "nope", 0, null, "", "") }.message!!.contains("password"))
+        assertTrue(assertFailsWith<IllegalArgumentException> { tools.signFile(src, src, c, "secret1", 0, null, "", "") }.message!!.contains("different file name"))
+        assertTrue(assertFailsWith<IllegalArgumentException> { tools.signFile(src, File(dir, "y.pdf"), c, "secret1", 9, null, "", "") }.message!!.contains("does not exist"))
+    }
+}
