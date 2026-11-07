@@ -176,15 +176,53 @@ class TextExportTest {
         } finally { d.deleteRecursively() }
     }
 
-    /** What happens to a file whose owner switched off copying text (Protect's "Allow copying text"): recorded here so a change is noticed. */
-    @Test fun aFileThatLimitsCopyingIsStillExportedToday() {
+    /** A file whose owner switched off "Allow copying text" is refused unless the owner password is given. */
+    @Test fun aFileThatLimitsCopyingNeedsTheOwnerPassword() {
         val d = dir()
         try {
             val plainFile = File(d, "p.pdf").also { sample(it) }
             val limited = File(d, "limited.pdf")
             PdfBoxTools.addPassword(plainFile, "", "owner-key-9", leaf.pdf.PdfPermissions(copyText = false), limited)
-            val r = runCatching { export(limited, TextFormat.Text) }
-            assertTrue(r.isSuccess, "PDFBox does not enforce the copy limit, and neither does Leaf's own copy; if this starts failing, decide on purpose what Leaf should do")
+            assertTrue(PdfBoxTools.copyLimited(limited))
+            assertFalse(PdfBoxTools.copyLimited(plainFile))
+            assertFalse(PdfBoxTools.copyLimited(limited, "owner-key-9"))
+            assertTrue(PdfBoxTools.copyLimited(limited, "wrong"))
+            val none = runCatching { export(limited, TextFormat.Text) }
+            assertTrue(none.isFailure && none.exceptionOrNull()!!.message!!.contains("owner password"), none.toString())
+            val out = File(d, "o.txt")
+            val bad = runCatching { PdfBoxTools.pdfToText(limited, listOf(0), TextFormat.Text, TextExportOptions(), out, { _, _ -> }, { false }, "wrong") }
+            assertEquals("That password is not right.", bad.exceptionOrNull()?.message); assertFalse(out.exists())
+            PdfBoxTools.pdfToText(limited, listOf(0), TextFormat.Text, TextExportOptions(), out, { _, _ -> }, { false }, "owner-key-9")
+            assertTrue(out.length() > 0)
+        } finally { d.deleteRecursively() }
+    }
+
+    /** Writes testdata/leaf-test-5-limited.pdf (the report with "Allow copying text" off, owner password owner-key-9) when LEAF_WRITE_SAMPLE_LIMITED names the file. */
+    @Test fun writeTheLimitedSampleWhenAsked() {
+        System.getenv("LEAF_WRITE_SAMPLE_LIMITED")?.let { out ->
+            File(out).delete()
+            PdfBoxTools.addPassword(testFile("leaf-test-1-report.pdf"), "", "owner-key-9", leaf.pdf.PdfPermissions(copyText = false), File(out))
+        }
+    }
+
+    /** Opening with the open password strips the file's limits from Leaf's working copy: Leaf must remember them and refuse Save a copy. */
+    @Test fun aLimitedFileOpenedWithItsOpenPasswordCannotBeSavedAsAnUnlimitedCopy() {
+        val d = dir()
+        try {
+            val plainFile = File(d, "p.pdf").also { sample(it) }
+            val both = File(d, "both.pdf")
+            PdfBoxTools.addPassword(plainFile, "open-me-1", "owner-key-9", leaf.pdf.PdfPermissions(copyText = false), both)
+            assertFalse(PdfBoxTools.copyLimited(both, ""), "needs a password to open at all")
+            assertTrue(PdfBoxTools.copyLimited(both, "open-me-1"))
+            leaf.pdf.jvm.Pdf.openProtected(both, "open-me-1").use { doc ->
+                assertTrue(doc.copyLimited)
+                val r = runCatching { doc.saveCopy(File(d, "copy.pdf")) }
+                assertTrue(r.isFailure && r.exceptionOrNull()!!.message!!.contains("owner password"), r.toString())
+                assertFalse(File(d, "copy.pdf").exists())
+            }
+            leaf.pdf.jvm.Pdf.openProtected(both, "owner-key-9").use { doc ->
+                assertFalse(doc.copyLimited); doc.saveCopy(File(d, "copy.pdf")); assertTrue(File(d, "copy.pdf").exists())
+            }
         } finally { d.deleteRecursively() }
     }
 

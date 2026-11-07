@@ -328,14 +328,19 @@ internal object PdfTextExport {
         return sb.toString()
     }
 
-    fun export(source: File, pages: List<Int>, format: TextFormat, options: TextExportOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): TextExportResult {
+    fun export(source: File, pages: List<Int>, format: TextFormat, options: TextExportOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, ownerPassword: String? = null): TextExportResult {
+        if (PdfProtect.copyLimited(source, "")) {
+            val typed = ownerPassword.orEmpty()
+            require(typed.isNotEmpty()) { PdfProtect.COPY_LIMITED }
+            require(PdfProtect.mayCopy(source, typed)) { PdfProtect.WRONG }
+        }
         require(!target.exists()) { "${target.name} already exists. Choose a different name." }
         require(pages.isNotEmpty()) { "Choose at least one page." }
         val tmp = File(target.path + ".leaf-tmp")
         try {
             val read = LinkedHashMap<Int, List<Line>>(); var title = source.nameWithoutExtension
             try {
-                Loader.loadPDF(RandomAccessReadBufferedFile(source)).use { d ->
+                Loader.loadPDF(RandomAccessReadBufferedFile(source), ownerPassword.orEmpty()).use { d ->
                     require(pages.all { it in 0 until d.numberOfPages }) { "One of the chosen pages is not in this document." }
                     d.documentInformation.title?.takeIf { it.isNotBlank() }?.let { title = it.trim() }
                     for ((n, p) in pages.sorted().distinct().withIndex()) {

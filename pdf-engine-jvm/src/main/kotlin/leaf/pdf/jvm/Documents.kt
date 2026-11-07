@@ -33,7 +33,7 @@ object Pdf {
      * Opens a password-protected [file]. Leaf works on an unprotected in-memory copy, so the document has no file: Save is refused and
      * Save a copy writes it without the password (the original is never changed). Throws "That password is not right." for a wrong password.
      */
-    fun openProtected(file: File, password: String): PdfDocument = open(file.name, PdfProtect.unlockedBytes(file, password))
+    fun openProtected(file: File, password: String): PdfDocument = open(file.name, PdfProtect.unlockedBytes(file, password), copyLimited = PdfProtect.copyLimited(file, password))
 
     /**
      * Opens the safety copy [recovered] of [original] (the file as it is on disk now) as that file with its unsaved changes back: the open
@@ -51,12 +51,12 @@ object Pdf {
     }
 
     /** Open from bytes (tests, recovery). The document has no file, so Save is refused and only Save a copy works. */
-    fun open(name: String, bytes: ByteArray): PdfDocument {
+    fun open(name: String, bytes: ByteArray, copyLimited: Boolean = false): PdfDocument {
         WorkDir.sweepStale()
         val work = WorkDir()
         try {
             val f = work.newFile().also { it.writeBytes(bytes) }
-            return LeafDocument(null, Snapshot(f, owned = true), name, work)
+            return LeafDocument(null, Snapshot(f, owned = true), name, work, copyLimited = copyLimited)
         } catch (t: Throwable) { work.delete(); throw t }
     }
 }
@@ -99,7 +99,7 @@ internal class WorkDir {
  * Known limits, to be improved: every edit rewrites the whole file (incremental saves would be faster for big scans), and
  * files over 2 GB cannot be mapped yet.
  */
-internal class LeafDocument(private val file: File?, initial: Snapshot, name: String?, private val work: WorkDir, savedVersion: Snapshot? = null) : PdfDocument {
+internal class LeafDocument(private val file: File?, initial: Snapshot, name: String?, private val work: WorkDir, savedVersion: Snapshot? = null, override val copyLimited: Boolean = false) : PdfDocument {
     override val sourceName: String = file?.name ?: name ?: "Untitled.pdf"
     private var current = initial
     private val undoStack = ArrayDeque<Snapshot>()
@@ -442,6 +442,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     }
 
     override fun saveCopy(target: File) {
+        require(!copyLimited) { "The person who made this file turned off copying, and a copy would lose that limit. Open the file again with its owner password to save a copy." }
         require(file == null || !sameFile(target, file)) { "Save a copy needs a different file" }
         writeAtomic(target, output.file)
     }

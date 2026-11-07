@@ -1012,7 +1012,7 @@ class AppState(
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot convert it.", true)
-        }) { convertSource = ConvertSource(file, tools.pageCount(file)); convertRange = ""; picturesDone = null; textDone = null; convertTextSurvey = null; message = null }
+        }) { convertSource = ConvertSource(file, tools.pageCount(file)); convertRange = ""; picturesDone = null; textDone = null; convertTextSurvey = null; convertCopyLimited = null; textOwnerPassword = ""; message = null }
     }
 
     /** The pages typed in the range box, or a plain-words problem. */
@@ -1057,10 +1057,15 @@ class AppState(
     /** How many pages of the chosen PDF have words of their own, read when the text mode is shown; null until then. */
     var convertTextSurvey by mutableStateOf<leaf.pdf.OcrSurvey?>(null)
         private set
+    /** True when the chosen PDF's owner turned off copying: the words are only saved after the owner password is typed in [textOwnerPassword]. Null until read. */
+    var convertCopyLimited by mutableStateOf<Boolean?>(null)
+        private set
+    var textOwnerPassword by mutableStateOf("")
 
     /** Reads how many pages of the chosen PDF have text (for the warning about scans). Off the UI thread; harmless to repeat. */
     suspend fun loadConvertTextSurvey() {
         val s = convertSource ?: return
+        if (convertCopyLimited == null) try { val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.copyLimited(s.file) }; if (convertSource === s) convertCopyLimited = l } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
         if (convertTextSurvey != null) return
         try { val sv = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.ocrSurvey(s.file) }; if (convertSource === s) convertTextSurvey = sv } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
@@ -1087,7 +1092,7 @@ class AppState(
             message = if (it is java.util.concurrent.CancellationException) Message("Stopped", "Nothing was saved and the original was not changed.", false)
                       else Message("Could not save the words", it.message ?: "Unknown problem", true)
         }) {
-            val r = tools.pdfToText(s.file, pages, format, options, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() })
+            val r = tools.pdfToText(s.file, pages, format, options, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() }, ownerPassword = textOwnerPassword.takeIf { it.isNotEmpty() })
             textDone = TextDone(to, format, r); convertProgress = null; message = null
         }
     }

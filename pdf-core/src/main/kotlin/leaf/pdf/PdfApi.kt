@@ -268,6 +268,8 @@ interface PdfView : AutoCloseable {
 interface PdfDocument : AutoCloseable {
     val view: PdfView
     val sourceName: String
+    /** True when the file this was opened from limits copying its words and pictures and it was opened without the owner password: Save a copy would drop that limit, so it is refused. */
+    val copyLimited: Boolean get() = false
     val canUndo: Boolean
     val canRedo: Boolean
     /** True when the document differs from what is on disk. */
@@ -528,13 +530,19 @@ interface PdfTools {
     fun passwordWorks(file: java.io.File, password: String): Boolean
 
     /**
+     * True when the owner of [file] switched off "Allow copying text" (Protect) and [ownerPassword] is not the owner password, so Leaf must not
+     * take the file's words or pictures out. False for an unprotected file, a file with no such limit, or one that needs a password to open at all.
+     */
+    fun copyLimited(file: java.io.File, ownerPassword: String = ""): Boolean
+
+    /**
      * Saves the words of [pages] (zero-based) of [source] to the new file [target] (which must not exist) as [format]: headings, paragraphs, lists,
      * bold and italic are rebuilt from the page layout, so tables and columns come out as plain lines. Never changes [source]; nothing is left behind
      * when it fails or is stopped. Pages without text are listed in the result; when none of the chosen pages has text it is refused in plain words.
      * [onProgress] gets (pages done, total).
      */
     fun pdfToText(source: java.io.File, pages: List<Int>, format: TextFormat, options: TextExportOptions, target: java.io.File,
-                  onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): TextExportResult
+                  onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }, ownerPassword: String? = null): TextExportResult
 
     /**
      * Makes one page per picture in [pictures] (in that order) in [target], which must not exist. Returns the page count. A picture that

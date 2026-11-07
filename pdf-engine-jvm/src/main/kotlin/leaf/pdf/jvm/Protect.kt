@@ -32,6 +32,18 @@ internal object PdfProtect {
         } } catch (_: InvalidPasswordException) { return Protection.NeedsPassword }
     }
 
+    const val COPY_LIMITED = "The person who made this file turned off copying its words and pictures. Type its owner password to continue."
+
+    /** See [leaf.pdf.PdfTools.copyLimited]. */
+    fun copyLimited(file: File, ownerPassword: String = ""): Boolean = try {
+        Loader.loadPDF(RandomAccessReadBufferedFile(file), ownerPassword).use { d ->
+            d.isEncrypted && !d.currentAccessPermission.isOwnerPermission && !d.currentAccessPermission.canExtractContent()
+        }
+    } catch (_: InvalidPasswordException) { ownerPassword.isNotEmpty() && copyLimited(file, "") } // a wrong owner password leaves the limit in place
+
+    /** True when [password] opens [file] with the owner's rights, or the file does not limit copying. */
+    fun mayCopy(file: File, password: String): Boolean = !copyLimited(file, password)
+
     fun works(file: File, password: String): Boolean = try { load(file, password).close(); true } catch (_: IllegalArgumentException) { false }
 
     /** Opens the file with its password and returns an unprotected copy of its bytes (used to read a protected file; the file itself is not changed). */

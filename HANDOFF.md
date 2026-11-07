@@ -148,7 +148,7 @@ les in tabs, two-page layouts on the 300-page and scan files, printing a large s
 7. Installer (WiX MSI) and `THIRD-PARTY-NOTICES`, then the Android phone app (only after Windows is fully working).
 
 ## Open questions for the user
-- **Copy limit:** a PDF whose owner switched off "Allow copying text" (Protect) is still exported by PDF to text, and Leaf's own text selection and copy do not enforce it either. Should Leaf honour the limit everywhere (refuse copy and export unless the owner password is given) or keep ignoring it? `TextExportTest.aFileThatLimitsCopyingIsStillExportedToday` records today's behaviour.
+- **Copy limit (answered 2026-11-07, built):** Leaf honours "Allow copying text" = off in PDF to text (owner password needed) and in Save a copy of a file opened with its open password. Other tools that copy a limited file (pictures, merge, split, batch) are a known gap: see build-log.
 - **Test report for the new batch:** none of the features since F019/F020 have been tried by the user (the 2026-10-28/29 seven and the four of 2026-11-02: Mix pages in Merge, Find blank pages in Organise, the three new palette commands, Edit on the Contents tab). The exe has NOT been rebuilt since; run `:app-desktop:createDistributable` and check `tasklist` first. Ask what they found, especially (older seven): the red shading and the paper-size change in Crop and resize, "By file size" on a real big PDF, and the PDF to text files from a Word or LibreOffice PDF (the text export heuristics were tuned on Leaf's own test files).
 
 ## Lessons from this stretch (so the next session does not repeat them)

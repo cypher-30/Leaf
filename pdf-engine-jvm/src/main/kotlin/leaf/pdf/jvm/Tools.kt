@@ -36,11 +36,13 @@ object PdfBoxTools : PdfTools {
 
     override fun passwordWorks(file: File, password: String): Boolean = PdfProtect.works(file, password)
 
+    override fun copyLimited(file: File, ownerPassword: String): Boolean = PdfProtect.copyLimited(file, ownerPassword)
+
     override fun pdfToPictures(source: File, pages: List<Int>, format: leaf.pdf.PictureFormat, detail: leaf.pdf.PictureDetail, folder: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.PicturesResult =
         PdfPictures.toPictures(source, pages, format, detail, folder, onProgress, cancelled)
 
-    override fun pdfToText(source: File, pages: List<Int>, format: leaf.pdf.TextFormat, options: leaf.pdf.TextExportOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.TextExportResult =
-        PdfTextExport.export(source, pages, format, options, target, onProgress, cancelled)
+    override fun pdfToText(source: File, pages: List<Int>, format: leaf.pdf.TextFormat, options: leaf.pdf.TextExportOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, ownerPassword: String?): leaf.pdf.TextExportResult =
+        PdfTextExport.export(source, pages, format, options, target, onProgress, cancelled, ownerPassword)
 
     override fun picturesToPdf(pictures: List<File>, fit: leaf.pdf.PageFit, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): Int =
         PdfPictures.fromPictures(pictures, fit, target, onProgress, cancelled)

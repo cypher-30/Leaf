@@ -183,6 +183,10 @@ private fun PdfToText(state: AppState, onChooseFile: () -> Unit, onStart: () -> 
         if (sv.pagesWithText == 0) LeafBanner("This PDF has no words to save", "Its pages are pictures, such as a scan. Use Scan to text first, then save the words of the copy it makes.", BannerKind.Warning, Modifier.fillMaxWidth())
         else if (sv.pagesWithText < sv.pages) LeafBanner("${sv.pages - sv.pagesWithText} of ${sv.pages} pages have no words", "Pages that are pictures, such as scans, give nothing to save. Use Scan to text first if you need them.", BannerKind.Warning, Modifier.fillMaxWidth())
     }
+    if (state.convertCopyLimited == true) {
+        LeafBanner("Copying is switched off for this file", "The person who made this file turned off copying its words. Type its owner password to save them anyway. The owner password is the one that changes what people may do with the file, not the one that opens it.", BannerKind.Warning, Modifier.fillMaxWidth())
+        LeafTextInput(state.textOwnerPassword, { state.textOwnerPassword = it }, Modifier.width(320.dp), placeholder = "Owner password", masked = true, enabled = !working)
+    }
     val range = state.convertPages()
     val problem = (range as? RangeResult.Problem)?.message
     val pages = (range as? RangeResult.Pages)?.pages.orEmpty()
@@ -216,6 +220,7 @@ private fun PdfToText(state: AppState, onChooseFile: () -> Unit, onStart: () -> 
             problem != null -> "Fix the pages above first."
             pages.isEmpty() -> "There are no pages to read."
             state.convertTextSurvey?.pagesWithText == 0 -> "This PDF has no words to save."
+            state.convertCopyLimited == true && state.textOwnerPassword.isEmpty() -> "Type the owner password above first."
             else -> null
         }
         Txt(
