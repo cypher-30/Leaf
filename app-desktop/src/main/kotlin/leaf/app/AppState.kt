@@ -67,6 +67,8 @@ class AppState(
     private val pdfApp: DefaultPdfApp = DefaultPdfApp(),
     /** Asks Windows to scan a page. Pretend unless Main.kt gives the real one, so tests and the driver never open Windows' scan window. */
     val scanner: ScannerRunner = PretendScanner(),
+    /** Reads text aloud. Pretend unless Main.kt gives the real one, so tests and the driver never make a sound. */
+    val speech: SpeechRunner = PretendSpeech(),
 ) {
     /** Every open file, in the order of the tab strip. */
     val tabs = androidx.compose.runtime.mutableStateListOf<DocTab>()
@@ -238,6 +240,7 @@ class AppState(
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
             if (readBoxAfterOpen) { tab.readBoxOpen = true; readBoxAfterOpen = false; checkBoxLimit(tab) }
+            if (speechAfterOpen) { tab.speechOpen = true; speechAfterOpen = false; loadVoices(tab) }
             if (accessAfterOpen) { tab.accessOpen = true; accessAfterOpen = false; loadAccess(tab) }
             if (measureAfterOpen) { tab.measureOpen = true; measureAfterOpen = false; checkMeasureLimit(tab) }
             if (summaryAfterOpen) { tab.summaryOpen = true; summaryAfterOpen = false; loadSummary(tab) }
@@ -279,6 +282,7 @@ class AppState(
         if (tab.inkBuffer.isNotEmpty()) { flushInk(tab) { closeTab(tab, settled) }; return } // unwritten pen strokes are written first
         if (!settled && hasLiveText(tab)) { settleDraft(tab, keep = true) { javax.swing.SwingUtilities.invokeLater { closeTab(tab, settled = true) } }; return } // a live text preview ends before the file closes
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Close the tab in a moment.", false); return }
+        stopSpeakingOf(tab)
         val go = {
             val i = tabs.indexOf(tab)
             if (i >= 0) {
@@ -558,7 +562,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !accessOpen && !measureEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !speechOpen && !accessOpen && !measureEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1499,6 +1503,7 @@ class AppState(
             ToolPanel.Summary -> closeSummary()
             ToolPanel.Measure -> closeMeasure()
             ToolPanel.Access -> closeAccess()
+            ToolPanel.Speech -> closeSpeech()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             null -> {}
@@ -1534,6 +1539,7 @@ class AppState(
             ToolPanel.Attach -> closeAttach()
             ToolPanel.Summary -> closeSummary()
             ToolPanel.Access -> closeAccess()
+            ToolPanel.Speech -> if (t.speechSpeaking) stopSpeaking() else closeSpeech()
             ToolPanel.Measure -> if (t.measureDrag != null) { t.measureDrag = null; t.measureText = null; t.measureImage = null } else closeMeasure()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
@@ -2068,6 +2074,64 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Read aloud (F007) ----
+    val speechOpen: Boolean get() = active?.speechOpen ?: false
+    var speechAfterOpen = false
+    fun openSpeech(): Boolean {
+        val t = active ?: run { speechAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Speech)) return true
+        t.speechOpen = true; t.speechNote = null; t.speechError = null
+        loadVoices(t)
+        return true
+    }
+    /** Stops any reading and puts the panel away. */
+    fun closeSpeech() { val t = active; if (t != null) { stopSpeakingOf(t); t.speechOpen = false; t.speechNote = null; t.speechError = null }; speechAfterOpen = false }
+    private fun loadVoices(t: DocTab) {
+        if (t.speechVoices != null) return
+        Thread {
+            val v = runCatching { speech.voices() }.getOrDefault(emptyList())
+            javax.swing.SwingUtilities.invokeLater { t.speechVoices = v; if (t.speechVoice == null || t.speechVoice !in v) t.speechVoice = v.firstOrNull() }
+        }.also { it.isDaemon = true }.start()
+    }
+    fun chooseVoice(name: String) { active?.speechVoice = name }
+    fun chooseSpeed(i: Int) { active?.speechSpeed = i }
+    fun stopSpeaking() { active?.let { stopSpeakingOf(it) } }
+    private fun stopSpeakingOf(t: DocTab) { val h = t.speechHandle; t.speechHandle = null; t.speechSpeaking = false; t.speechWhat = null; h?.stop() }
+
+    /** Reads page [from] (zero-based) aloud, and with [toEnd] the pages after it too, up to about 60,000 letters. Works out the words off the UI thread. */
+    fun readAloud(from: Int, toEnd: Boolean, wait: Boolean = false) {
+        val t = active ?: return
+        t.speechNote = null; t.speechError = null
+        stopSpeakingOf(t)
+        val rate = when (t.speechSpeed) { 0 -> -3; 2 -> 3; else -> 0 }; val voice = t.speechVoice
+        t.speechSpeaking = true; t.speechWhat = if (toEnd) "from page ${from + 1}" else "page ${from + 1}"
+        background("Getting the words to read", wait, onError = { t.speechSpeaking = false; t.speechWhat = null; t.speechError = it.message ?: "Leaf could not get the words of this page." }) {
+            val view = t.doc.view; val sb = StringBuilder(); var last = from; var capped = false
+            val end = if (toEnd) view.pageCount - 1 else from
+            for (p in from..end) {
+                val txt = pageSpeechText(view.chars(p))
+                if (sb.length + txt.length > 60_000 && sb.isNotEmpty()) { capped = true; break }
+                if (txt.isNotBlank()) sb.append(txt).append("\n\n"); last = p
+            }
+            if (sb.isBlank()) { t.speechSpeaking = false; t.speechWhat = null; t.speechError = "This page has no real words to read. If it is a scan, use Make scans searchable (OCR) first."; return@background }
+            if (capped) t.speechNote = "That is a lot of text, so Leaf is reading pages ${from + 1} to ${last + 1}. Start again from page ${last + 2} for the rest."
+            t.speechHandle = speech.speak(sb.toString(), voice, rate) { why ->
+                javax.swing.SwingUtilities.invokeLater { t.speechSpeaking = false; t.speechWhat = null; t.speechHandle = null; if (why != null) t.speechError = why }
+            }
+        }
+    }
+    private fun pageSpeechText(ch: leaf.pdf.PageChars): String {
+        val sb = StringBuilder(); var lastLine = Int.MIN_VALUE
+        for (i in 0 until ch.count) {
+            val code = ch.codes[i]
+            if (Character.isWhitespace(code)) { if (sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' '); continue }
+            if (ch.lines[i] != lastLine && lastLine != Int.MIN_VALUE && sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' ')
+            lastLine = ch.lines[i]; sb.appendCodePoint(code)
+        }
+        return sb.toString().trim()
     }
 
     // ---- Accessibility check (F072) ----

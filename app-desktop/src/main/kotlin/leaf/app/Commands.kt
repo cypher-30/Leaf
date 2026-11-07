@@ -116,6 +116,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("erase", "eraser", "delete text", "remove text", "rub out", "whiteout", "white out", "correction", "blank out", "cover", "hide text", "tipp-ex"), idle, busyNote) { if (!state.openErase()) onOpen() }
     out += PaletteCommand("images", "Pictures on the page", "See the pictures on a page. Save one as a file, swap it for another picture, take it off, or read the words in it.", LeafIcons.Image, "Tools", null,
         listOf("image", "images", "picture", "pictures", "photo", "extract image", "save image", "replace image", "swap picture", "remove image", "delete image", "ocr image", "text in picture"), idle, busyNote) { if (!state.openImages()) onOpen() }
+    out += PaletteCommand("readaloud", "Read aloud", "Have this page, or the rest of the file, read out loud by a voice already on your computer. Works offline.", LeafIcons.Subject, "Tools", null,
+        listOf("text to speech", "speak", "listen", "narrate", "tts", "read to me", "voice"), idle, busyNote) { if (!state.openSpeech()) onOpen() }
     out += PaletteCommand("accessibility", "Accessibility check", "See whether people who use a screen reader can read this PDF: tags, language, title, text, pictures and form fields. Fixes a few things for you.", LeafIcons.Subject, "Tools", null,
         listOf("accessible", "screen reader", "pdf/ua", "alt text", "tagged pdf", "wcag", "language of document"), idle, busyNote) { if (!state.openAccess()) onOpen() }
     out += PaletteCommand("measure", "Snapshot, magnifier and measure", "Drag on a page to copy a picture of that part, zoom in on it, or measure a distance or an area in millimetres, centimetres, inches or points.", LeafIcons.Subject, "Tools", null,

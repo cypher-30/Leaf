@@ -641,3 +641,7 @@ test,feature,result,note,evidence,date
 "T-F072-01","F072","pass","palette opens the check, which lists its findings and says it is not a certificate","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f072-report.png","2026-11-08"
 "T-F072-02","F072","pass","the scan is told it has no real text and to use OCR","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f072-scan.png","2026-11-08"
 "T-F072-03","F072","pass","Set the language fixes it in one undoable step and the list refreshes","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f072-fixed.png","2026-11-08"
+"T-F007-01","F007","pass","palette opens Read aloud and lists the installed voices (pretend ones under the driver, so no sound)","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f007-open.png","2026-11-08"
+"T-F007-02","F007","pass","reading shows what is being read with a Stop button and changes nothing","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f007-reading.png","2026-11-08"
+"T-F007-03","F007","pass","Stop ends it","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f007-stopped.png","2026-11-08"
+"T-F007-04","F007","pass","a scan says it has no words to read and points to OCR","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f007-scan.png","2026-11-08"
