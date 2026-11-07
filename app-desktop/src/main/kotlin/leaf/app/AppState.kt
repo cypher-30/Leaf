@@ -238,6 +238,7 @@ class AppState(
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
             if (readBoxAfterOpen) { tab.readBoxOpen = true; readBoxAfterOpen = false; checkBoxLimit(tab) }
+            if (compareAfterOpen) { tab.compareOpen = true; compareAfterOpen = false }
             if (combineAfterOpen) { tab.combineOpen = true; combineAfterOpen = false }
             if (certAfterOpen) { tab.certOpen = true; certAfterOpen = false; checkCert(tab) }
             if (formBuildAfterOpen) { tab.formBuildOpen = true; formBuildAfterOpen = false }
@@ -553,7 +554,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1465,6 +1466,7 @@ class AppState(
             ToolPanel.Images -> closeImages()
             ToolPanel.FormBuild -> closeFormBuild()
             ToolPanel.ReadBox -> closeReadBox()
+            ToolPanel.Compare -> closeCompare()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             null -> {}
@@ -1496,6 +1498,7 @@ class AppState(
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> if (t.imagePicked != null) pickImage(null) else closeImages()
             ToolPanel.ReadBox -> if (t.boxWords != null) { t.boxWords = null; t.boxRect = null } else closeReadBox()
+            ToolPanel.Compare -> closeCompare()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             ToolPanel.FormBuild -> if (t.buildKind != null) chooseBuildKind(null) else if (t.buildPicked != null) pickBuildField(null) else closeFormBuild()
@@ -2029,6 +2032,27 @@ class AppState(
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
+    }
+
+    // ---- Compare with another PDF (F067) ----
+    val compareOpen: Boolean get() = active?.compareOpen ?: false
+    var compareAfterOpen = false
+    fun openCompare(): Boolean {
+        val t = active ?: run { compareAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.Compare)) return true
+        t.compareOpen = true; t.compareError = null
+        return true
+    }
+    fun closeCompare() { val t = active; if (t != null) { t.compareOpen = false; t.compareError = null; t.compareResult = null; t.compareOther = null }; compareAfterOpen = false }
+    fun chooseCompareFile(f: File) { val t = active ?: return; t.compareOther = f; t.compareResult = null; t.compareError = null }
+    fun runCompare(wait: Boolean = false) {
+        val t = active ?: return; val other = t.compareOther ?: return; val mine = t.file
+        t.compareError = null; t.compareResult = null
+        if (mine == null) { t.compareError = "Save this file first so Leaf has something to compare."; return }
+        background("Comparing the two PDFs", wait, onError = { t.compareError = it.message ?: "Leaf could not compare these files." }) {
+            t.compareResult = tools.comparePdfs(mine, other)
+        }
     }
 
     // ---- Read words in a box (F063) ----

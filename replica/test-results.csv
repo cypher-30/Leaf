@@ -610,3 +610,6 @@ test,feature,result,note,evidence,date
 "T-F063-02","F063","pass","a box over the title gives its words from the page's own text, and changes nothing","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f063-words.png","2026-11-07"
 "T-F063-03","F063","pass","Copy the words says it copied","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f063-copied.png","2026-11-07"
 "T-F063-04","F063","pass","on a scan Leaf reads the picture (OCR) and warns it can be wrong","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f063-ocr.png","2026-11-07"
+"T-F067-01","F067","pass","palette opens Compare asking for the other PDF","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f067-open.png","2026-11-07"
+"T-F067-02","F067","pass","two different files list the pages that differ with their words, and nothing changes","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f067-diff.png","2026-11-07"
+"T-F067-03","F067","pass","the report against its merged copy gives a plain verdict","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f067-merged.png","2026-11-07"

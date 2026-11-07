@@ -259,6 +259,53 @@ enum class SheetPaper(val label: String) { A4("A4"), Letter("US Letter"), Same("
 /** Several pages on each sheet: [cols] across and [rows] down, on [paper] (turned sideways when [landscape]). [marginPt] is the empty edge of the sheet, [gapPt] the space between pages, [border] a thin line round each page. */
 class SheetSpec(val cols: Int = 2, val rows: Int = 1, val paper: SheetPaper = SheetPaper.A4, val landscape: Boolean = true, val marginPt: Float = 14f, val gapPt: Float = 10f, val border: Boolean = true)
 
+// ---- Compare two PDFs (F067) ----
+
+/** One place where the words differ: [removed] is what the first file has there and the second does not, [added] the other way round (either may be empty). */
+class WordChange(val removed: String, val added: String)
+
+/**
+ * How page [page] (zero-based, in the first file) differs from page [pageB] of the second ([pageB] is null when the second file has no such page).
+ * [removedWords] and [addedWords] count words only in the first and only in the second; [changes] are the first few places; [pictureDifference] is the share (0 to 1) of
+ * the page's pixels that look different when both pages are drawn.
+ */
+class PageComparison(val page: Int, val pageB: Int?, val removedWords: Int, val addedWords: Int, val changes: List<WordChange>, val pictureDifference: Float) {
+    val identical: Boolean get() = removedWords == 0 && addedWords == 0 && pictureDifference < 0.001f
+}
+
+/** The result of comparing two files: how many pages each has and a [PageComparison] for every page of the longer one. */
+class ComparisonResult(val pagesA: Int, val pagesB: Int, val pages: List<PageComparison>) {
+    val different: List<PageComparison> get() = pages.filter { !it.identical }
+}
+
+/**
+ * Compares two lists of words and returns the places where they differ, in order. Matching words are kept; each stretch between matches
+ * that differs becomes one [WordChange].
+ */
+fun diffWords(a: List<String>, b: List<String>): List<WordChange> {
+    // trim the shared start and end first: most pages are nearly the same
+    var lo = 0; while (lo < a.size && lo < b.size && a[lo] == b[lo]) lo++
+    var ea = a.size; var eb = b.size; while (ea > lo && eb > lo && a[ea - 1] == b[eb - 1]) { ea--; eb-- }
+    val x = a.subList(lo, ea); val y = b.subList(lo, eb)
+    if (x.isEmpty() && y.isEmpty()) return emptyList()
+    if (x.isEmpty() || y.isEmpty() || x.size.toLong() * y.size > 25_000_000L) return listOf(WordChange(x.joinToString(" "), y.joinToString(" ")))
+    // longest common subsequence
+    val l = Array(x.size + 1) { IntArray(y.size + 1) }
+    for (i in x.size - 1 downTo 0) for (j in y.size - 1 downTo 0) l[i][j] = if (x[i] == y[j]) l[i + 1][j + 1] + 1 else maxOf(l[i + 1][j], l[i][j + 1])
+    val out = ArrayList<WordChange>(); var i = 0; var j = 0
+    val rem = ArrayList<String>(); val add = ArrayList<String>()
+    fun flush() { if (rem.isNotEmpty() || add.isNotEmpty()) { out += WordChange(rem.joinToString(" "), add.joinToString(" ")); rem.clear(); add.clear() } }
+    while (i < x.size || j < y.size) {
+        when {
+            i < x.size && j < y.size && x[i] == y[j] -> { flush(); i++; j++ }
+            j < y.size && (i == x.size || l[i][j + 1] >= l[i + 1][j]) -> { add += y[j]; j++ }
+            else -> { rem += x[i]; i++ }
+        }
+    }
+    flush()
+    return out
+}
+
 /** The kinds of answers file: FDF (Adobe's own) and XFDF (the same in plain XML text). */
 enum class FormDataFormat(val label: String, val extension: String) { Fdf("FDF", "fdf"), Xfdf("XFDF (plain text)", "xfdf") }
 
@@ -709,6 +756,12 @@ interface PdfTools {
 
     /** The words of every page of [source], one string per page (empty for a page with none), for splitting where words are found. Blocks; call off the UI thread. */
     fun pageTexts(source: java.io.File): List<String>
+
+    /**
+     * Compares [a] with [b] page by page (page 1 with page 1 and so on): the words that differ and how different the pages look. Neither file is changed.
+     * Slow for long files: call off the UI thread. [cancelled] is checked between pages and stops the work with a cancellation exception.
+     */
+    fun comparePdfs(a: java.io.File, b: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): ComparisonResult
 
     /**
      * Works out where to cut [source] so that each new file is no bigger than [maxBytes], by building the candidate files and measuring them (the size of a
