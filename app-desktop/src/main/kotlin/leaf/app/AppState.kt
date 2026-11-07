@@ -2028,6 +2028,32 @@ class AppState(
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
     }
 
+    // ---- Answers files (F032) ----
+    /** Saves every answer in the form to [file] (an .fdf file as FDF, anything else as XFDF text), in the background. */
+    fun saveFormAnswers(file: File, wait: Boolean = false) {
+        val t = active ?: return
+        t.formDataNote = null
+        val format = if (file.extension.equals("fdf", true)) leaf.pdf.FormDataFormat.Fdf else leaf.pdf.FormDataFormat.Xfdf
+        val target = if (file.extension.isEmpty()) File(file.path + "." + format.extension) else file
+        background("Saving the answers", wait, onError = { message = Message("Could not save the answers", it.message ?: "Unknown problem", true) }) {
+            t.doc.exportFormData(target, format); message = null
+            t.formDataNote = "Saved the answers to \"${target.name}\". Fill another copy of this form from it with \"Fill in from a file\"."
+        }
+    }
+    /** Fills the form from an FDF or XFDF file, in one undoable step; says how many answers went in and what did not. */
+    fun fillFormFrom(file: File) {
+        val t = active ?: return
+        t.formDataNote = null
+        guarded("fill in the form from the file", "Filling in the form", tab = t) {
+            val r = it.doc.importFormData(file)
+            val sb = StringBuilder("Filled in ${r.filled} answer${if (r.filled == 1) "" else "s"} from \"${file.name}\".")
+            if (r.missing.isNotEmpty()) sb.append(" ${r.missing.size} had no matching field here (${r.missing.take(3).joinToString(", ")}${if (r.missing.size > 3) ", ..." else ""}).")
+            if (r.refused.isNotEmpty()) sb.append(" ${r.refused.size} could not be used: ${r.refused.take(2).joinToString("; ")}${if (r.refused.size > 2) "; ..." else ""}.")
+            sb.append(" Undo with Ctrl+Z.")
+            it.formDataNote = sb.toString()
+        }
+    }
+
     // ---- Combine pages (F043, F048) ----
     val combineEditing: Boolean get() = active?.combineOpen ?: false
     var combineAfterOpen = false

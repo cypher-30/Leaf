@@ -259,6 +259,12 @@ enum class SheetPaper(val label: String) { A4("A4"), Letter("US Letter"), Same("
 /** Several pages on each sheet: [cols] across and [rows] down, on [paper] (turned sideways when [landscape]). [marginPt] is the empty edge of the sheet, [gapPt] the space between pages, [border] a thin line round each page. */
 class SheetSpec(val cols: Int = 2, val rows: Int = 1, val paper: SheetPaper = SheetPaper.A4, val landscape: Boolean = true, val marginPt: Float = 14f, val gapPt: Float = 10f, val border: Boolean = true)
 
+/** The kinds of answers file: FDF (Adobe's own) and XFDF (the same in plain XML text). */
+enum class FormDataFormat(val label: String, val extension: String) { Fdf("FDF", "fdf"), Xfdf("XFDF (plain text)", "xfdf") }
+
+/** What filling a form from an answers file did: how many answers went in, the field names the file had that this form does not, and fields that refused an answer (with the reason). */
+class FormImportResult(val filled: Int, val missing: List<String>, val refused: List<String>)
+
 /** How many marks Leaf added are on the pages, by kind (one per page it was put on). */
 class PageMarkSurvey(val counts: Map<PageMarkKind, Int>) {
     fun count(kind: PageMarkKind) = counts[kind] ?: 0
@@ -463,6 +469,10 @@ interface PdfDocument : AutoCloseable {
     fun formValueProblem(name: String, values: List<String>): String?
     /** Fills in field [name] in one undoable step. An empty list clears it; a check box takes its on-value or nothing; a radio group takes one choice. */
     fun setFormValue(name: String, values: List<String>)
+    /** Saves every answer in the form (as it is now, unsaved changes included) to [target]. Throws IllegalArgumentException with a plain sentence when the file has no form. */
+    fun exportFormData(target: java.io.File, format: FormDataFormat)
+    /** Fills the form from an FDF or XFDF file in one undo step. Answers that cannot be used are reported, not fatal; throws IllegalArgumentException when nothing can be read or the file has no form. */
+    fun importFormData(source: java.io.File): FormImportResult
 
     /** Makes a form field (see [FieldSpec]) in one undoable step. Refusals are plain sentences and change nothing. */
     fun addFormField(spec: FieldSpec)

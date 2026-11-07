@@ -375,6 +375,12 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun moveFormField(name: String, spot: Int, rect: leaf.pdf.PageRect) = edit { d -> PdfFormBuild.move(d, name, spot, rect) }
     override fun deleteFormField(name: String) = edit { d -> PdfFormBuild.delete(d, name) }
     override fun formTabOrder(page: Int): List<String> = Loader.loadPDF(output.file).use { PdfFormBuild.tabNames(it, page) }
+    override fun exportFormData(target: java.io.File, format: leaf.pdf.FormDataFormat) { Loader.loadPDF(output.file).use { PdfFormData.export(it, target, format) } }
+    override fun importFormData(source: java.io.File): leaf.pdf.FormImportResult {
+        var result: leaf.pdf.FormImportResult? = null
+        edit { d -> result = PdfFormData.import(d, source) }
+        return result!!
+    }
     override fun setFormTabOrder(page: Int, names: List<String>) = edit { d -> PdfFormBuild.tabOrder(d, page, names) }
 
     override fun editText(index: Int, runId: String, newText: String, redraw: Boolean) = edit { d -> TextRuns.edit(d, index, runId, newText, redraw) }

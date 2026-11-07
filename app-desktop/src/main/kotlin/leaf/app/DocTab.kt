@@ -368,6 +368,8 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     /** The dropdown or list whose choices are open, if any (the same shape as [FormEdit]). */
     var formChoice by mutableStateOf<FormEdit?>(null)
     val formPending = mutableStateListOf<PendingField>()
+    /** A plain sentence about the last answers file saved or read (F032), or null. */
+    var formDataNote by mutableStateOf<String?>(null)
 
     // ---- Add notes (F011-F014), one set per tab ----
     /** The "Add notes" panel is shown beside the pages while true. */

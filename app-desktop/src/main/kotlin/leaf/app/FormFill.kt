@@ -105,11 +105,18 @@ fun FormPanel(state: AppState, modifier: Modifier = Modifier) {
     val revision = state.revision
     LaunchedEffect(tab, revision) { state.loadForm(tab) }
     val fields = tab.formFields
+    val pickers = LocalPickers.current
     ToolPanelFrame(LeafIcons.Edit, "Fill in form", "Close the form panel", { state.closeForm() }, modifier, onHide = { state.hidePanel() }) {
         Column(Modifier.fillMaxWidth().border(1.dp, c.border).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             LeafCheckbox(tab.showFields, { tab.showFields = it }, "Show where to fill in")
             LeafButton("Add your signature...", { state.openSign() }, kind = ButtonKind.Quiet, icon = LeafIcons.Signature)
             if (fields != null && fields.isNotEmpty()) LeafButton("Make answers part of the page...", { state.openFlatten(notes = false, forms = true) }, kind = ButtonKind.Quiet, icon = LeafIcons.Stamp, enabled = state.busy == null)
+            if (fields != null && fields.isNotEmpty()) {
+                val idle = state.busy == null
+                LeafButton("Save the answers to a file...", { pickers?.file("Save the answers", save = true, suggested = (tab.file?.nameWithoutExtension ?: "Form") + " answers.xfdf")?.let { state.saveFormAnswers(it) } }, kind = ButtonKind.Quiet, icon = LeafIcons.Download, enabled = idle && pickers != null)
+                LeafButton("Fill in from a file...", { pickers?.file("Choose an answers file (FDF or XFDF)", save = false)?.let { state.fillFormFrom(it) } }, kind = ButtonKind.Quiet, icon = LeafIcons.Edit, enabled = idle && pickers != null)
+                tab.formDataNote?.let { LeafBanner("Done", it, BannerKind.Info, Modifier.fillMaxWidth()) }
+            }
             Txt("Tints every field on the page so you can see where to type. The tint is never saved in your file.", Leaf.type.caption, c.textMuted)
             if (fields != null && fields.isNotEmpty()) {
                 val empty = fields.count { it.required && it.values.isEmpty() && !it.readOnly }

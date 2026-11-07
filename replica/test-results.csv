@@ -599,3 +599,6 @@ test,feature,result,note,evidence,date
 "T-F051-01","F051","pass","the new way explains itself and asks for words","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f051-open.png","2026-11-07"
 "T-F051-02","F051","pass","a pattern for chapter headings makes a preview of new files","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f051-plan.png","2026-11-07"
 "T-F051-03","F051","pass","words no page has are refused in plain words","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f051-none.png","2026-11-07"
+"T-F032-01","F032","pass","Save the answers writes an XFDF file and says so","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f032-saved.png","2026-11-07"
+"T-F032-02","F032","pass","Fill in from a file puts the answers in, unsaved and undoable","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f032-filled.png","2026-11-07"
+"T-F032-03","F032","pass","a wrong file is refused in plain words","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f032-bad.png","2026-11-07"
