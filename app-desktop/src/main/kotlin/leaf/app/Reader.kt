@@ -76,7 +76,7 @@ fun PageImage(
     Box(modifier.background(Leaf.colors.page)) {
         img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         if (links) SearchHighlightLayer(state, index)
-        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.addPictureOpen && !state.stampsOpen && !state.redactOpen && !state.editTextOpen && !state.linksEditing && !state.eraseEditing && !state.imagesEditing && !state.formBuilding && !state.certPlacing) PageLinkLayer(state, index)
+        if (links && state.noteTool == null && !state.formOpen && !state.signOpen && !state.addPictureOpen && !state.stampsOpen && !state.redactOpen && !state.editTextOpen && !state.linksEditing && !state.eraseEditing && !state.imagesEditing && !state.formBuilding && !state.certPlacing && !state.readBoxEditing) PageLinkLayer(state, index)
         if (links) NoteLayer(state, index, fresh)
         if (links) FormLayer(state, index, fresh)
         if (links) SignLayer(state, index)
@@ -86,6 +86,7 @@ fun PageImage(
         if (links) ImagesLayer(state, index)
         if (links) FormBuildLayer(state, index)
         if (links) CertifyLayer(state, index)
+        if (links) ReadBoxLayer(state, index)
         if (links) CropPreviewLayer(state, index)
         if (links) TextEditLayer(state, index)
         if (links) PictureEditLayer(state, index, fresh)
@@ -478,6 +479,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     ToolPanel.FormBuild -> FormBuildPanel(state)
                     ToolPanel.Certify -> CertifyPanel(state)
                     ToolPanel.Combine -> CombinePanel(state)
+                    ToolPanel.ReadBox -> ReadBoxPanel(state)
                     null -> {}
                 }
             }

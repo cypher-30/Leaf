@@ -237,6 +237,7 @@ class AppState(
             if (linksAfterOpen) { tab.linksOpen = true; linksAfterOpen = false }
             if (eraseAfterOpen) { tab.eraseOpen = true; eraseAfterOpen = false }
             if (imagesAfterOpen) { tab.imagesOpen = true; imagesAfterOpen = false }
+            if (readBoxAfterOpen) { tab.readBoxOpen = true; readBoxAfterOpen = false; checkBoxLimit(tab) }
             if (combineAfterOpen) { tab.combineOpen = true; combineAfterOpen = false }
             if (certAfterOpen) { tab.certOpen = true; certAfterOpen = false; checkCert(tab) }
             if (formBuildAfterOpen) { tab.formBuildOpen = true; formBuildAfterOpen = false }
@@ -552,7 +553,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -1463,6 +1464,7 @@ class AppState(
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> closeImages()
             ToolPanel.FormBuild -> closeFormBuild()
+            ToolPanel.ReadBox -> closeReadBox()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             null -> {}
@@ -1493,6 +1495,7 @@ class AppState(
             ToolPanel.Stamps -> if (t.stampChosen != null) t.stampChosen = null else if (t.pictureSelected != null) selectPicture(null) else closeStamps()
             ToolPanel.Erase -> closeErase()
             ToolPanel.Images -> if (t.imagePicked != null) pickImage(null) else closeImages()
+            ToolPanel.ReadBox -> if (t.boxWords != null) { t.boxWords = null; t.boxRect = null } else closeReadBox()
             ToolPanel.Combine -> closeCombine()
             ToolPanel.Certify -> closeCert()
             ToolPanel.FormBuild -> if (t.buildKind != null) chooseBuildKind(null) else if (t.buildPicked != null) pickBuildField(null) else closeFormBuild()
@@ -2028,6 +2031,73 @@ class AppState(
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }
     }
 
+    // ---- Read words in a box (F063) ----
+    val readBoxOpen: Boolean get() = active?.readBoxOpen ?: false
+    /** True while a drag on a page chooses a box to read (the panel is shown, not folded away). */
+    val readBoxEditing: Boolean get() = active?.let { it.readBoxOpen && !it.panelHidden } ?: false
+    var readBoxAfterOpen = false
+    fun openReadBox(): Boolean {
+        val t = active ?: run { readBoxAfterOpen = true; return false }
+        settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
+        if (!makeRoomFor(t, ToolPanel.ReadBox)) return true
+        t.readBoxOpen = true; t.boxWords = null; t.boxRect = null; t.boxNote = null; t.boxError = null; t.boxSource = null
+        checkBoxLimit(t)
+        return true
+    }
+    fun closeReadBox() { val t = active; if (t != null) { t.readBoxOpen = false; t.boxWords = null; t.boxRect = null; t.boxNote = null; t.boxError = null; t.boxSource = null }; readBoxAfterOpen = false }
+    private fun checkBoxLimit(t: DocTab) {
+        t.boxLimited = null
+        val file = t.file
+        Thread {
+            val limited = t.doc.copyLimited || (file != null && runCatching { tools.copyLimited(file) }.getOrDefault(false))
+            javax.swing.SwingUtilities.invokeLater { t.boxLimited = limited }
+        }.also { it.isDaemon = true }.start()
+    }
+
+    /** The words inside a box dragged on [page] (fractions of the page as shown): the page's own words when it has them there, otherwise Leaf reads the picture of the page (OCR). */
+    fun readBox(page: Int, left: Float, top: Float, right: Float, bottom: Float, wait: Boolean = false) {
+        val t = active ?: return
+        t.boxNote = null; t.boxError = null; t.boxWords = null; t.boxSource = null
+        if (t.boxLimited == true || t.doc.copyLimited) { t.boxError = limitedSentence; return }
+        if (t.boxReading) return
+        val rect = leaf.pdf.PageRect(left.coerceIn(0f, 1f), top.coerceIn(0f, 1f), right.coerceIn(0f, 1f), bottom.coerceIn(0f, 1f))
+        t.boxRect = rect; t.boxPage = page; t.boxReading = true
+        background("Reading the words in the box", wait, onError = { t.boxReading = false; t.boxError = it.message ?: "Leaf could not read the words in that box." }) {
+            val view = t.doc.view
+            val ch = view.chars(page)
+            val sb = StringBuilder(); var lastLine = Int.MIN_VALUE; var any = false
+            for (i in 0 until ch.count) {
+                val b = ch.boxes[i]; val cx = (b.left + b.right) / 2; val cy = (b.top + b.bottom) / 2
+                val inside = cx in rect.left..rect.right && cy in rect.top..rect.bottom
+                val code = ch.codes[i]
+                if (!inside) continue
+                if (Character.isWhitespace(code)) { if (sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' '); continue }
+                if (ch.lines[i] != lastLine && lastLine != Int.MIN_VALUE) { while (sb.isNotEmpty() && sb.last() == ' ') sb.setLength(sb.length - 1); sb.append('\n') }
+                lastLine = ch.lines[i]; sb.appendCodePoint(code); any = true
+            }
+            if (any) { t.boxWords = sb.toString().trim(); t.boxSource = "the page's own words" }
+            else {
+                val sz = view.pageSize(page)
+                val px = (sz.widthPt / 72f * 300f).toInt().coerceIn(900, 3600)
+                val bmp = view.render(page, px)
+                val x0 = (rect.left * bmp.width).toInt().coerceIn(0, bmp.width - 1); val y0 = (rect.top * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+                val w = ((rect.right - rect.left) * bmp.width).toInt().coerceIn(1, bmp.width - x0); val h = ((rect.bottom - rect.top) * bmp.height).toInt().coerceIn(1, bmp.height - y0)
+                val img = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                for (y in 0 until h) for (x in 0 until w) { val o = ((y0 + y) * bmp.width + (x0 + x)) * 4; img.setRGB(x, y, ((bmp.bgra[o].toInt() and 255) shl 16) or ((bmp.bgra[o + 1].toInt() and 255) shl 8) or (bmp.bgra[o + 2].toInt() and 255)) }
+                val png = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
+                val said = tools.readPictureText(png, listOf("eng")).trim()
+                if (said.isNotEmpty()) { t.boxWords = said; t.boxSource = "reading the picture of the page (OCR)" }
+            }
+            t.boxReading = false
+            if (t.boxWords == null) t.boxNote = "Leaf found no words in that box. Drag a box that holds some, a little bigger than the words."
+        }
+    }
+    fun copyBoxWords() {
+        val t = active ?: return; val w = t.boxWords?.takeIf { it.isNotBlank() } ?: return
+        try { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(w), null); t.boxNote = "Copied. You can paste it anywhere." }
+        catch (_: Exception) { t.boxError = "Windows would not let Leaf use the clipboard. Select the words below and copy them yourself." }
+    }
+
     // ---- Answers files (F032) ----
     /** Saves every answer in the form to [file] (an .fdf file as FDF, anything else as XFDF text), in the background. */
     fun saveFormAnswers(file: File, wait: Boolean = false) {
@@ -2377,7 +2447,7 @@ class AppState(
         if (goTo && now != null) goToPage(now.first)
     }
 
-    private val limitedSentence = "The person who made this file turned off copying, so its pictures cannot be saved or read. Open the file with its owner password to do that."
+    internal val limitedSentence = "The person who made this file turned off copying, so its pictures cannot be saved or read. Open the file with its owner password to do that."
 
     /** Saves the chosen picture as [file] (a JPEG stays the page's own JPEG, anything else becomes a PNG). */
     fun saveImageAs(file: File) {

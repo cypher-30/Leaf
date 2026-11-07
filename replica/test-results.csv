@@ -606,3 +606,7 @@ test,feature,result,note,evidence,date
 "T-F031-02","F031","pass","finding changes nothing in the file","","2026-11-07"
 "T-F031-03","F031","pass","Add all puts the four boxes in, one undoable step","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f031-added.png","2026-11-07"
 "T-F031-04","F031","pass","Fill in form lists the new fields by their labels","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f031-fill.png","2026-11-07"
+"T-F063-01","F063","pass","palette command opens the panel and asks for a drag","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f063-open.png","2026-11-07"
+"T-F063-02","F063","pass","a box over the title gives its words from the page's own text, and changes nothing","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f063-words.png","2026-11-07"
+"T-F063-03","F063","pass","Copy the words says it copied","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f063-copied.png","2026-11-07"
+"T-F063-04","F063","pass","on a scan Leaf reads the picture (OCR) and warns it can be wrong","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f063-ocr.png","2026-11-07"
