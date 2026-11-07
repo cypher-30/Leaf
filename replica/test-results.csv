@@ -645,3 +645,7 @@ test,feature,result,note,evidence,date
 "T-F007-02","F007","pass","reading shows what is being read with a Stop button and changes nothing","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f007-reading.png","2026-11-08"
 "T-F007-03","F007","pass","Stop ends it","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f007-stopped.png","2026-11-08"
 "T-F007-04","F007","pass","a scan says it has no words to read and points to OCR","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f007-scan.png","2026-11-08"
+"T-F060-01","F060","pass","the repair command opens its page asking for the damaged file","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f060-open.png","2026-11-08"
+"T-F060-02","F060","pass","a file with a broken index is rebuilt with all 11 pages into a copy next to it","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f060-done.png","2026-11-08"
+"T-F060-03","F060","pass","both the original and the repaired copy exist","","2026-11-08"
+"T-F060-04","F060","pass","the repaired copy opens in a tab","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f060-opened.png","2026-11-08"

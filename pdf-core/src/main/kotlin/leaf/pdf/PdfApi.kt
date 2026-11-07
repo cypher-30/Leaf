@@ -300,6 +300,14 @@ enum class SheetPaper(val label: String) { A4("A4"), Letter("US Letter"), Same("
 /** Several pages on each sheet: [cols] across and [rows] down, on [paper] (turned sideways when [landscape]). [marginPt] is the empty edge of the sheet, [gapPt] the space between pages, [border] a thin line round each page. */
 class SheetSpec(val cols: Int = 2, val rows: Int = 1, val paper: SheetPaper = SheetPaper.A4, val landscape: Boolean = true, val marginPt: Float = 14f, val gapPt: Float = 10f, val border: Boolean = true)
 
+// ---- Repair (F060) ----
+
+/**
+ * What repairing a damaged file found: [pagesFound] it could count, [pagesKept] in the new copy, the zero-based [lostPages] that could not be read and were left out,
+ * and [removedParts] unreadable pictures or other page parts that were taken off pages that were otherwise kept.
+ */
+class RepairResult(val pagesFound: Int, val pagesKept: Int, val lostPages: List<Int>, val removedParts: Int = 0)
+
 // ---- Accessibility check (F072) ----
 
 enum class AccessStatus { Pass, Warn, Fail }
@@ -824,6 +832,12 @@ interface PdfTools {
 
     /** The words of every page of [source], one string per page (empty for a page with none), for splitting where words are found. Blocks; call off the UI thread. */
     fun pageTexts(source: java.io.File): List<String>
+
+    /**
+     * Writes a clean copy of the damaged PDF [source] to [target]: the index is rebuilt, pages that cannot be read are left out, and the result is checked to open.
+     * The original is not changed. Throws a plain-words [IllegalArgumentException] if nothing can be saved. Slow for long files: call off the UI thread.
+     */
+    fun repair(source: java.io.File, target: java.io.File): RepairResult
 
     /**
      * Compares [a] with [b] page by page (page 1 with page 1 and so on): the words that differ and how different the pages look. Neither file is changed.

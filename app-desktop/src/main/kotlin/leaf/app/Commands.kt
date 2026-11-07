@@ -116,6 +116,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("erase", "eraser", "delete text", "remove text", "rub out", "whiteout", "white out", "correction", "blank out", "cover", "hide text", "tipp-ex"), idle, busyNote) { if (!state.openErase()) onOpen() }
     out += PaletteCommand("images", "Pictures on the page", "See the pictures on a page. Save one as a file, swap it for another picture, take it off, or read the words in it.", LeafIcons.Image, "Tools", null,
         listOf("image", "images", "picture", "pictures", "photo", "extract image", "save image", "replace image", "swap picture", "remove image", "delete image", "ocr image", "text in picture"), idle, busyNote) { if (!state.openImages()) onOpen() }
+    out += PaletteCommand("repair", "Repair a damaged PDF", "Try to rebuild a PDF that will not open or has pages missing, into a clean copy. The original is not changed.", LeafIcons.Subject, "Tools", null,
+        listOf("fix pdf", "corrupt pdf", "broken pdf", "recover pdf", "cannot open pdf", "damaged file", "rebuild"), idle, busyNote) { state.openCompress() }
     out += PaletteCommand("readaloud", "Read aloud", "Have this page, or the rest of the file, read out loud by a voice already on your computer. Works offline.", LeafIcons.Subject, "Tools", null,
         listOf("text to speech", "speak", "listen", "narrate", "tts", "read to me", "voice"), idle, busyNote) { if (!state.openSpeech()) onOpen() }
     out += PaletteCommand("accessibility", "Accessibility check", "See whether people who use a screen reader can read this PDF: tags, language, title, text, pictures and form fields. Fixes a few things for you.", LeafIcons.Subject, "Tools", null,

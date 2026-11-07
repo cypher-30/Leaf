@@ -35,7 +35,7 @@ import leaf.ui.theme.LeafSpace
 
 /** The Compress page. It covers the window; Back (or Esc) returns to whatever was open. */
 @Composable
-fun CompressScreen(state: AppState, onChooseFile: () -> Unit, onCompress: () -> Unit, onOpenResult: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier) {
+fun CompressScreen(state: AppState, onChooseFile: () -> Unit, onCompress: () -> Unit, onOpenResult: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier, onChooseDamaged: () -> Unit = {}) {
     val c = Leaf.colors
     val src = state.compressSource
     val busy = state.busy != null
@@ -99,6 +99,28 @@ fun CompressScreen(state: AppState, onChooseFile: () -> Unit, onCompress: () -> 
                             Txt(why ?: "The smaller copy is saved as \"${target?.name}\" next to the original. The original is not changed, and nothing is saved if the copy would not be smaller.", Leaf.type.body, if (why == null) c.text else c.textMuted)
                             Row { LeafButton("Make a smaller copy", onCompress, kind = ButtonKind.Primary, icon = LeafIcons.Compress, enabled = why == null) }
                         }
+                    }
+                    // Repair a damaged file
+                    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                        Txt("Repair a damaged PDF", Leaf.type.title)
+                        Txt("If a PDF will not open, or opens with pages missing, Leaf can try to rebuild it into a clean copy. Pages it cannot read are left out and it tells you which. The original is not changed. If your PDF opens fine, you do not need this.", Leaf.type.body, c.textMuted)
+                        state.repairError?.let { LeafBanner("That did not work", it, BannerKind.Warning, Modifier.fillMaxWidth()) }
+                        state.repairDone?.let { (file, r) ->
+                            val lostText = if (r.lostPages.isEmpty()) "" else " Pages left out because they could not be read: ${r.lostPages.joinToString(", ") { (it + 1).toString() }}."
+                            val partsText = if (r.removedParts == 0) "" else " ${r.removedParts} damaged picture${if (r.removedParts == 1) " was" else "s were"} taken off pages that were otherwise kept."
+                            LeafBanner("Rebuilt: ${r.pagesKept} of ${r.pagesFound} page${if (r.pagesFound == 1) "" else "s"} kept", "Saved as \"${file.name}\" next to the original.$lostText$partsText Look through it before you rely on it.", if (r.lostPages.isEmpty() && r.removedParts == 0) BannerKind.Info else BannerKind.Warning, Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                                LeafButton("Open the repaired copy", { onOpenResult(file) }, kind = ButtonKind.Primary, icon = LeafIcons.PictureAsPdf)
+                                LeafButton("Show it in its folder", { onShowFolder(file.parentFile) }, kind = ButtonKind.Secondary)
+                            }
+                        }
+                        LeafSurfaceCard(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
+                                Txt(state.repairFile?.name ?: "No damaged file chosen yet", Leaf.type.heading, if (state.repairFile == null) c.textMuted else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                LeafButton(if (state.repairFile == null) "Choose the damaged PDF" else "Choose another", onChooseDamaged, kind = ButtonKind.Secondary, icon = LeafIcons.PictureAsPdf, enabled = !busy)
+                            }
+                        }
+                        if (state.repairFile != null) Row { LeafButton("Make a repaired copy", { state.repair() }, kind = ButtonKind.Primary, icon = LeafIcons.Compress, enabled = !busy) }
                     }
                     Spacer(Modifier.height(LeafSpace.s8.dp))
                 }

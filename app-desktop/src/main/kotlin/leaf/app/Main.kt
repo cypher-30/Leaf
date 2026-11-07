@@ -366,6 +366,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                     state,
                     onChooseFile = { pickers.file("Choose the PDF to make smaller", false)?.let { state.setCompressSource(it) } },
                     onCompress = { state.compress() },
+                    onChooseDamaged = { pickers.file("Choose the damaged PDF", false)?.let { state.chooseRepairFile(it) } },
                     onOpenResult = { f -> state.closeCompress(); state.open(f) },
                     onShowFolder = { f -> runCatching { pickers.show(f) } },
                 )

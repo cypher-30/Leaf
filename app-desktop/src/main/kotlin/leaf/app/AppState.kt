@@ -520,6 +520,26 @@ class AppState(
     }
     fun closeCompress() { compressOpen = false }
 
+    // ---- Repair a damaged PDF (F060), a part of the Compress page ----
+    var repairFile by mutableStateOf<File?>(null)
+    /** The repaired copy and what was found, after a repair. */
+    var repairDone by mutableStateOf<Pair<File, leaf.pdf.RepairResult>?>(null)
+    var repairError by mutableStateOf<String?>(null)
+    fun chooseRepairFile(f: File) {
+        repairDone = null; repairError = null
+        if (!f.isFile || !f.name.endsWith(".pdf", ignoreCase = true)) { repairFile = null; repairError = "${f.name} is not a PDF file."; return }
+        repairFile = f
+    }
+    /** The name the repaired copy will get, next to the original. */
+    fun repairTarget(): File? = repairFile?.let { BatchRunner.freeName(it.parentFile, it.name.removeSuffix(".pdf").removeSuffix(".PDF") + " (repaired)", ".pdf") }
+    fun repair(wait: Boolean = false) {
+        val src = repairFile ?: return; val target = repairTarget() ?: return
+        repairDone = null; repairError = null
+        background("Rebuilding the damaged file", wait, onError = { repairError = it.message ?: "Leaf could not rebuild this file." }) {
+            repairDone = target to tools.repair(src, target)
+        }
+    }
+
     /** Chooses the PDF to compress; the pictures in it are counted in the background. */
     fun setCompressSource(file: File, wait: Boolean = false) {
         if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so it cannot be compressed.", false); return }
