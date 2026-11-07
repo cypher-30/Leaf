@@ -649,3 +649,6 @@ test,feature,result,note,evidence,date
 "T-F060-02","F060","pass","a file with a broken index is rebuilt with all 11 pages into a copy next to it","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f060-done.png","2026-11-08"
 "T-F060-03","F060","pass","both the original and the repaired copy exist","","2026-11-08"
 "T-F060-04","F060","pass","the repaired copy opens in a tab","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f060-opened.png","2026-11-08"
+"T-F009-01","F009","pass","Pictures to PDF offers adding a comic book","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f009-open.png","2026-11-08"
+"T-F009-02","F009","pass","its three pictures are added in reading order (the text file is left out)","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f009-added.png","2026-11-08"
+"T-F009-03","F009","pass","Make the PDF writes a three-page PDF","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f009-done.png","2026-11-08"

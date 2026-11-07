@@ -1170,6 +1170,16 @@ class AppState(
         }
     }
 
+    /** Opens a comic book file (.cbz) and adds its page pictures, in reading order, to the list. Off the UI thread. */
+    fun addComic(cbz: File, wait: Boolean = false) {
+        if (convertProgress != null) return
+        background("Taking the pages out of the comic book", wait, onError = { message = Message("That did not work", it.message ?: "Leaf could not open the comic book.", true) }) {
+            val pages = Comics.extract(cbz, File(leaf.pdf.jvm.PdfBoxTools.dataDir, "comic pages"))
+            convertPictures += pages; pdfFromPicturesDone = null
+            message = Message("Added ${pages.size} page${if (pages.size == 1) "" else "s"} from \"${cbz.name}\"", "They are in reading order. Check the order below, then make the PDF.", false)
+        }
+    }
+
     /** Adds picture files to the list (ignoring other kinds with a plain message, and ones already in it). */
     fun addPictures(files: List<File>) {
         val ok = files.filter { it.isFile && it.extension.lowercase() in leaf.pdf.PICTURE_EXTENSIONS }

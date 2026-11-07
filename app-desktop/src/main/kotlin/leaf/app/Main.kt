@@ -188,6 +188,8 @@ interface LeafPickers {
     fun files(title: String): List<File>
     fun folder(title: String): File?
     fun pictures(title: String): List<File>
+    /** Choose one comic book file (.cbz). Null when cancelled. */
+    fun comic(title: String): File? = null
     /** Shows a file or folder in Windows. */
     fun show(f: File)
 }
@@ -201,6 +203,10 @@ class WindowPickers(private val frame: () -> Frame) : LeafPickers {
     override fun files(title: String) = pickFiles(frame(), title)
     override fun folder(title: String) = pickFolder(frame(), title)
     override fun pictures(title: String) = pickPictures(frame(), title)
+    override fun comic(title: String): File? {
+        val d = FileDialog(frame(), title, FileDialog.LOAD); d.setFilenameFilter { _, n -> n.endsWith(".cbz", true) || n.endsWith(".zip", true) }; d.isVisible = true
+        val n = d.file ?: return null; return File(d.directory, n)
+    }
     override fun show(f: File) { java.awt.Desktop.getDesktop().open(f) }
 }
 
@@ -348,6 +354,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                     state,
                     onChooseFile = { pickers.file(if (state.convertMode == 2) "Choose the PDF whose words to save" else "Choose the PDF to turn into pictures", false)?.let { state.setConvertSource(it) } },
                     onAddPictures = { state.addPictures(pickers.pictures("Choose the pictures to put in a PDF")) },
+                    onAddComic = { pickers.comic("Choose a comic book file (.cbz)")?.let { state.addComic(it) } },
                     onStartPictures = { state.pagesToPictures() },
                     onStartPdf = { state.picturesToPdf() },
                     onStartText = { state.pdfToText() },

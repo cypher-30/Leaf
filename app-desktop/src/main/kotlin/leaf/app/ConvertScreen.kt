@@ -42,7 +42,7 @@ import leaf.ui.theme.LeafSpace
 @Composable
 fun ConvertScreen(
     state: AppState, onChooseFile: () -> Unit, onAddPictures: () -> Unit, onStartPictures: () -> Unit, onStartPdf: () -> Unit, onStartText: () -> Unit,
-    onOpenPdf: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier,
+    onOpenPdf: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier, onAddComic: () -> Unit = {},
 ) {
     val c = Leaf.colors
     val working = state.convertProgress != null
@@ -74,7 +74,7 @@ fun ConvertScreen(
                     when (state.convertMode) {
                         0 -> PdfToPictures(state, onChooseFile, onStartPictures, onShowFolder)
                         2 -> PdfToText(state, onChooseFile, onStartText, onShowFolder)
-                        else -> PicturesToPdf(state, onAddPictures, onStartPdf, onOpenPdf, onShowFolder)
+                        else -> PicturesToPdf(state, onAddPictures, onStartPdf, onOpenPdf, onShowFolder, onAddComic)
                     }
                     Spacer(Modifier.height(LeafSpace.s8.dp))
                 }
@@ -232,7 +232,7 @@ private fun PdfToText(state: AppState, onChooseFile: () -> Unit, onStart: () -> 
 }
 
 @Composable
-private fun PicturesToPdf(state: AppState, onAdd: () -> Unit, onStart: () -> Unit, onOpenPdf: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit) {
+private fun PicturesToPdf(state: AppState, onAdd: () -> Unit, onStart: () -> Unit, onOpenPdf: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit, onAddComic: () -> Unit = {}) {
     val c = Leaf.colors
     val working = state.convertProgress != null
     val busy = state.busy != null
@@ -267,7 +267,7 @@ private fun PicturesToPdf(state: AppState, onAdd: () -> Unit, onStart: () -> Uni
     state.scanNote?.let { LeafBanner("Scanned", it, BannerKind.Info, Modifier.fillMaxWidth()) }
     Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) { LeafButton(if (state.scanning) "Waiting for the scanner..." else if (state.convertPictures.isEmpty()) "Scan a page" else "Scan another page", { state.scanPage() }, kind = ButtonKind.Secondary, icon = LeafIcons.Image, enabled = !working && !busy && !state.scanning) }
     if (state.convertPictures.isEmpty()) Txt("Scanning opens Windows' own scan window. Put the page on the scanner first. Leaf keeps each scan as a picture in the folder \"Leaf scans\" in Documents.", Leaf.type.caption, c.textMuted)
-    Row { LeafButton(if (state.convertPictures.isEmpty()) "Choose pictures" else "Add more pictures", onAdd, kind = if (state.convertPictures.isEmpty()) ButtonKind.Primary else ButtonKind.Secondary, icon = LeafIcons.Add, enabled = !busy) }
+    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) { LeafButton(if (state.convertPictures.isEmpty()) "Choose pictures" else "Add more pictures", onAdd, kind = if (state.convertPictures.isEmpty()) ButtonKind.Primary else ButtonKind.Secondary, icon = LeafIcons.Add, enabled = !busy) ; LeafButton("Add a comic book (.cbz)", onAddComic, kind = ButtonKind.Secondary, icon = LeafIcons.Add, enabled = !busy) }
     if (state.convertPictures.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
         Txt("How big are the pages?", Leaf.type.title)
