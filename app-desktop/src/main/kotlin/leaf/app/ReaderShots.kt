@@ -146,7 +146,7 @@ fun main(args: Array<String>) {
         // LEAF_SHOT_MARKS=watermark|header|numbers|done: open Watermark, header and footer on that part with words filled in; done adds a watermark, a footer and page numbers through the real code path.
         System.getenv("LEAF_SHOT_MARKS")?.let { mode ->
             val t = state.active!!
-            state.openMarks(when (mode) { "header" -> 1; "numbers" -> 2; else -> 0 })
+            state.openMarks(when (mode) { "header" -> 1; "numbers" -> 2; "bates", "batesdone" -> 3; else -> 0 })
             val f = t.marks
             if (mode != "empty") { f.wmText = "CONFIDENTIAL"; f.hf[0] = "{file}"; f.hf[2] = "{date}"; f.hf[4] = "Page {page} of {pages}"; f.rangeMode = if (mode == "watermark") 3 else 0; f.rangeText = "1-3, 5" }
             fun settle() { Thread.sleep(150); while (state.busy != null) Thread.sleep(10); Thread.sleep(150) }

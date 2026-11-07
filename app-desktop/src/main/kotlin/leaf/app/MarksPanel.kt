@@ -26,7 +26,7 @@ import leaf.ui.theme.LeafSpace
 
 /** What is typed and chosen in the "Watermark, header and footer" panel; one per tab. Nothing here touches the file until a button is pressed. */
 class MarksForm {
-    /** 0 watermark, 1 header and footer, 2 page numbers. */
+    /** 0 watermark, 1 header and footer, 2 page numbers, 3 Bates numbers. */
     var part by mutableStateOf(0)
     /** 0 all pages, 1 odd pages, 2 even pages, 3 the pages typed in [rangeText]. */
     var rangeMode by mutableStateOf(0)
@@ -50,10 +50,21 @@ class MarksForm {
     var numStart by mutableStateOf("1")
     var numSize by mutableStateOf(1)
 
+    var batesPrefix by mutableStateOf("")
+    var batesSuffix by mutableStateOf("")
+    var batesDigits by mutableStateOf("6")
+    var batesStart by mutableStateOf("1")
+
     val watermark: WatermarkSpec get() = WatermarkSpec(wmText, WM_SIZES[wmSize], WM_STRENGTHS[wmStrength], WM_COLOURS[wmColour], wmDiagonal, wmBehind)
     val headerFooter: HeaderFooterSpec get() = HeaderFooterSpec(hf[0], hf[1], hf[2], hf[3], hf[4], hf[5], TEXT_SIZES[hfSize], TEXT_COLOURS[textColour])
     /** The number settings, or null while the "start at" box does not hold a whole number. */
     val numbers: NumberSpec? get() = numStart.trim().toIntOrNull()?.let { NumberSpec(MarkPlace.entries[(if (numTop) 0 else 3) + numAcross], NumberStyle.entries[numStyle], it, TEXT_SIZES[numSize], TEXT_COLOURS[textColour]) }
+
+    /** The Bates settings, or null while the digit count or start are not whole numbers. */
+    val bates: leaf.pdf.BatesSpec? get() {
+        val d = batesDigits.trim().toIntOrNull() ?: return null; val st = batesStart.trim().toLongOrNull()?.takeIf { it in 0..999_999_999 }?.toInt() ?: return null
+        return leaf.pdf.BatesSpec(batesPrefix.trim(), d, st, batesSuffix.trim(), MarkPlace.entries[(if (numTop) 0 else 3) + numAcross], TEXT_SIZES[numSize], TEXT_COLOURS[textColour])
+    }
 
     companion object {
         val WM_SIZES = listOf(0.5f, 0.75f, 1f); val WM_STRENGTHS = listOf(0.15f, 0.3f, 0.5f)
@@ -89,11 +100,12 @@ fun MarksPanel(state: AppState, modifier: Modifier = Modifier) {
                 is leaf.pdf.RangeResult.Pages -> Txt("${pagesText(r.pages.size)} of ${tab.doc.view.pageCount}. " + if (form.rangeMode == 1) "Page 1, 3, 5 and so on." else if (form.rangeMode == 2) "Page 2, 4, 6 and so on." else "", Leaf.type.caption, c.textMuted)
             }
 
-            LeafSegmented(listOf("Watermark", "Header, footer", "Numbers"), form.part, { form.part = it })
+            LeafSegmented(listOf("Watermark", "Header, footer", "Numbers", "Bates"), form.part, { form.part = it })
             when (form.part) {
                 0 -> Watermark(state, form, busy, pagesOk)
                 1 -> HeaderFooter(state, form, busy, pagesOk)
-                else -> Numbers(state, form, busy, pagesOk)
+                2 -> Numbers(state, form, busy, pagesOk)
+                else -> Bates(state, form, busy, pagesOk)
             }
 
             val found = tab.marksFound
@@ -170,6 +182,32 @@ private fun Numbers(state: AppState, f: MarksForm, busy: Boolean, pagesOk: Boole
         Txt("Colour", Leaf.type.label); LeafSegmented(listOf("Dark", "Grey", "White"), f.textColour, { f.textColour = it })
         val why = when { f.numbers == null -> "Type the number to start at."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."; else -> null }
         LeafButton("Add page numbers", { state.addNumbers() }, kind = ButtonKind.Primary, icon = LeafIcons.Stamp, enabled = why == null)
+        why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
+    }
+}
+
+@Composable
+private fun Bates(state: AppState, f: MarksForm, busy: Boolean, pagesOk: Boolean) {
+    val c = Leaf.colors
+    val spec = f.bates
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        Txt("Bates numbers give every page its own reference, such as ACME-000123, so a page can be named exactly in a case. The first chosen page gets the number you start at.", Leaf.type.caption, c.textMuted)
+        Txt("Words before the number (optional)", Leaf.type.label)
+        LeafTextInput(f.batesPrefix, { f.batesPrefix = it.take(30) }, Modifier.fillMaxWidth(), placeholder = "For example ACME-", enabled = !busy)
+        Txt("Words after the number (optional)", Leaf.type.label)
+        LeafTextInput(f.batesSuffix, { f.batesSuffix = it.take(30) }, Modifier.fillMaxWidth(), enabled = !busy)
+        Txt("Digits (zeros fill the front)", Leaf.type.label)
+        LeafTextInput(f.batesDigits, { f.batesDigits = it.filter { ch -> ch.isDigit() }.take(1) }, Modifier.width(80.dp), enabled = !busy)
+        Txt("Start at", Leaf.type.label)
+        LeafTextInput(f.batesStart, { f.batesStart = it.filter { ch -> ch.isDigit() }.take(9) }, Modifier.width(160.dp), enabled = !busy)
+        Txt("Where", Leaf.type.label)
+        LeafSegmented(listOf("Top", "Bottom"), if (f.numTop) 0 else 1, { f.numTop = it == 0 })
+        LeafSegmented(listOf("Left", "Middle", "Right"), f.numAcross, { f.numAcross = it })
+        Txt("Size", Leaf.type.label); LeafSegmented(listOf("Small", "Medium", "Large"), f.numSize, { f.numSize = it })
+        Txt("Colour", Leaf.type.label); LeafSegmented(listOf("Dark", "Grey", "White"), f.textColour, { f.textColour = it })
+        if (spec != null) Txt("The first page will read: ${spec.label(0)}", Leaf.type.body)
+        val why = when { spec == null -> "Type a digit count from 1 to 9 and a start number."; spec.digits !in 1..9 -> "Use between 1 and 9 digits."; !pagesOk -> "Fix the page choice above first."; busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."; else -> null }
+        LeafButton("Add Bates numbers", { state.addBates() }, kind = ButtonKind.Primary, icon = LeafIcons.Stamp, enabled = why == null)
         why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
     }
 }

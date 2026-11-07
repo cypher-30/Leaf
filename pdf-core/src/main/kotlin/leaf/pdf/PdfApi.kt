@@ -209,7 +209,7 @@ fun mmToPoints(mm: Float): Float = mm * 72f / 25.4f
 /** Points to millimetres. */
 fun pointsToMm(pt: Float): Float = pt * 25.4f / 72f
 
-enum class PageMarkKind(val label: String) { Watermark("Watermark"), Header("Header"), Footer("Footer"), Numbers("Page numbers") }
+enum class PageMarkKind(val label: String) { Watermark("Watermark"), Header("Header"), Footer("Footer"), Numbers("Page numbers"), Bates("Bates numbers") }
 
 /** Where a page number goes. */
 enum class MarkPlace(val label: String, val top: Boolean) {
@@ -237,6 +237,15 @@ class HeaderFooterSpec(
 
 /** Page numbers: the first chosen page gets [startAt], the next one more, and so on. */
 class NumberSpec(val place: MarkPlace = MarkPlace.BottomCentre, val style: NumberStyle = NumberStyle.PageOf, val startAt: Int = 1, val sizePt: Float = 10f, val colour: Int = 0x5F5B52, val marginPt: Float = 28f)
+
+/**
+ * Bates numbers: a running reference such as "ACME-000123" stamped on every chosen page (law offices use them to name every page of a case).
+ * [prefix] and [suffix] are optional words around the number; [digits] (1..9) is how many digits it is padded to with zeros; the first chosen page gets [startAt].
+ */
+class BatesSpec(val prefix: String = "", val digits: Int = 6, val startAt: Int = 1, val suffix: String = "", val place: MarkPlace = MarkPlace.BottomRight, val sizePt: Float = 10f, val colour: Int = 0x5F5B52, val marginPt: Float = 28f) {
+    /** The text for the [n]th number (the first is [startAt]). */
+    fun label(n: Int): String = prefix + (startAt + n).toString().padStart(digits, '0') + suffix
+}
 
 /** How many marks Leaf added are on the pages, by kind (one per page it was put on). */
 class PageMarkSurvey(val counts: Map<PageMarkKind, Int>) {
@@ -351,6 +360,8 @@ interface PdfDocument : AutoCloseable {
     fun addHeaderFooter(spec: HeaderFooterSpec, pages: List<Int>)
     /** Numbers [pages] in one undoable step. */
     fun addPageNumbers(spec: NumberSpec, pages: List<Int>)
+    /** Stamps a Bates number on each of [pages]. Throws IllegalArgumentException with a plain sentence when the settings cannot work. */
+    fun addBatesNumbers(spec: BatesSpec, pages: List<Int>)
     /** The marks Leaf added to the open version. Reads the file; blocks, so call off the UI thread. */
     fun pageMarks(): PageMarkSurvey
     /** Takes off every mark of the given kinds that Leaf added, in one undoable step; returns how many it took off. Marks made by other programs are not touched. */

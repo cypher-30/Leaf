@@ -2007,6 +2007,7 @@ class AppState(
     fun addWatermark() { val t = active ?: return; val spec = t.marks.watermark; applyMark("add the watermark", "Adding the watermark", { "Watermark added to ${pagesWord(it)}." }) { tab, p -> tab.doc.addWatermark(spec, p) } }
     fun addHeaderFooter() { val t = active ?: return; val spec = t.marks.headerFooter; applyMark("add the header and footer", "Adding the header and footer", { "Header and footer added to ${pagesWord(it)}." }) { tab, p -> tab.doc.addHeaderFooter(spec, p) } }
     fun addNumbers() { val t = active ?: return; val spec = t.marks.numbers ?: return; applyMark("add the page numbers", "Adding page numbers", { "Page numbers added to ${pagesWord(it)}." }) { tab, p -> tab.doc.addPageNumbers(spec, p) } }
+    fun addBates() { val t = active ?: return; val spec = t.marks.bates ?: return; applyMark("add the Bates numbers", "Adding Bates numbers", { "Bates numbers ${spec.label(0)} onwards added to ${pagesWord(it)}." }) { tab, p -> tab.doc.addBatesNumbers(spec, p) } }
     fun removeMarks(kinds: Set<leaf.pdf.PageMarkKind>) {
         val t = active ?: return
         guarded("take the marks off", "Taking the marks off", tab = t) { val n = it.doc.removePageMarks(kinds); it.marksNote = (if (n == 1) "1 mark taken off." else "$n marks taken off.") + " Undo with Ctrl+Z, or use Save to keep it in the file." }

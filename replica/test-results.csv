@@ -567,3 +567,8 @@ test,feature,result,note,evidence,date
 "T-F035-02","F035","pass","it says plainly what it could not confirm (issuer, withdrawn certificates)","","2026-11-07"
 "T-F035-03","F035","pass","after Leaf changes a signed file the panel no longer calls it unchanged","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f035-changed.png","2026-11-07"
 "T-F034-07","F034","pass","Make a certificate makes one, chooses it and says others will not know who made it","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f034-made.png","2026-11-07"
+"T-F025-01","F025","pass","the Bates part explains itself and shows the first label","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f025-open.png","2026-11-07"
+"T-F025-01","F025","pass","the Bates part explains itself and shows the first label","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f025-open.png","2026-11-07"
+"T-F025-02","F025","pass","typing a prefix updates the preview label","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f025-prefix.png","2026-11-07"
+"T-F025-03","F025","pass","adding stamps every page, one undoable step","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f025-done.png","2026-11-07"
+"T-F025-04","F025","pass","Ctrl+Z takes them all off in one step","","2026-11-07"

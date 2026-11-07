@@ -156,6 +156,30 @@ internal object PdfMarks {
         }
     }
 
+    fun bates(d: PDDocument, spec: leaf.pdf.BatesSpec, pages: List<Int>) {
+        require(spec.sizePt in 5f..48f) { "Choose a text size between 5 and 48 points." }
+        require(spec.digits in 1..9) { "Use between 1 and 9 digits." }
+        require(spec.startAt in 0..999_999_999) { "Start at a whole number from 0 to 999999999." }
+        require(spec.prefix.length <= 30 && spec.suffix.length <= 30) { "Keep the words before and after the number to 30 letters or fewer." }
+        val chosen = pagesOf(d, pages)
+        val last = spec.label(chosen.size - 1)
+        val font = NoteText.stampFont(d, spec.prefix + spec.suffix + "0123456789")
+        for ((n, i) in chosen.withIndex()) {
+            val page = d.getPage(i); val frame = PageFrame(page)
+            val w = frame.displayedWidth; val h = frame.displayedHeight
+            val text = spec.label(n)
+            val tw = width(font, text, spec.sizePt)
+            val x = when (spec.place) { MarkPlace.TopLeft, MarkPlace.BottomLeft -> spec.marginPt; MarkPlace.TopCentre, MarkPlace.BottomCentre -> (w - tw) / 2; else -> w - spec.marginPt - tw }
+            require(x >= 0f && x + tw <= w) { "The number $last does not fit on page ${i + 1}. Use fewer digits, shorter words or a smaller size." }
+            val y = if (spec.place.top) spec.marginPt + spec.sizePt else h - spec.marginPt
+            open(d, page, false).use { c ->
+                begin(c, PageMarkKind.Bates, if (spec.place.top) "Header" else "Footer")
+                write(c, frame, font, spec.sizePt, spec.colour, text, x, y)
+                end(c)
+            }
+        }
+    }
+
     // ---- Finding and taking off ----
 
     /** The kind of Leaf mark that the marked-content block starting at [tokens][i] (a BDC) is, or null when it is not one of ours. */
