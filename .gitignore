@@ -15,3 +15,14 @@ out/
 *.jar
 # Helper programs bundled into the app (qpdf Apache-2.0, Ghostscript AGPL, ghostxps AGPL, hunspell MPL/LGPL, DjVuLibre GPL, dictionaries). Not committed (about 100 MB); see libs/README.md
 libs/resources/
+
+# Local working notes for the author and the AI assistant (not published)
+CLAUDE.md
+HANDOFF.md
+PROMPT-new-session.md
+# Machine-specific or throw-away files
+local.properties
+hs_err_pid*.log
+_tmp_*.txt
+# keep the Gradle wrapper jar even though *.jar is ignored
+!gradle/wrapper/gradle-wrapper.jar
