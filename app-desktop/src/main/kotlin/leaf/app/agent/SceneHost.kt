@@ -76,7 +76,30 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
     /** Draws one frame. State written by Leaf's background threads is applied to the scene first (a real window does this on every frame). */
     private fun renderFrame(): org.jetbrains.skia.Image {
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        return scene!!.render(clockNs)
+        val img = scene!!.render(clockNs)
+        watch(img)
+        return img
+    }
+
+    // ---- Watch window: with LEAF_WATCH=1 a plain window shows each frame the offscreen scene draws. It only displays; it takes no input and sends none to the desktop. ----
+    private val watching = System.getenv("LEAF_WATCH") == "1"
+    private var watchLabel: javax.swing.JLabel? = null
+    private var lastWatchNs = 0L
+    private fun watch(img: org.jetbrains.skia.Image) {
+        if (!watching || System.nanoTime() - lastWatchNs < 70_000_000L) return
+        lastWatchNs = System.nanoTime()
+        val bytes = runCatching { img.encodeToData(EncodedImageFormat.PNG)!!.bytes }.getOrNull() ?: return
+        javax.swing.SwingUtilities.invokeLater {
+            runCatching {
+                val bi = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(bytes)) ?: return@runCatching
+                if (watchLabel == null) {
+                    val f = javax.swing.JFrame("Leaf test driver (watching, not interactive)"); val l = javax.swing.JLabel(); watchLabel = l
+                    f.contentPane.add(javax.swing.JScrollPane(l)); f.setSize(minOf(bi.width + 30, 1400), minOf(bi.height + 60, 950)); f.setLocation(20, 20)
+                    f.setFocusableWindowState(false); f.defaultCloseOperation = javax.swing.JFrame.DO_NOTHING_ON_CLOSE; f.isVisible = true
+                }
+                watchLabel!!.icon = javax.swing.ImageIcon(bi)
+            }
+        }
     }
 
     fun <T> ui(block: () -> T): T = try { exec.submit(Callable(block)).get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }

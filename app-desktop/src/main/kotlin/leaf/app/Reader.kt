@@ -409,8 +409,8 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             Txt("${(state.zoom * 100).toInt()}%", Leaf.type.label, c.textMuted, Modifier.width(44.dp))
             LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
             LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
+            LeafIconButton(LeafIcons.MenuBook, "Reading view: hide the side panels and tools for a bigger page (Ctrl+Shift+R, Esc to come back)", { state.toggleReadingView() }, selected = state.readingView)
             Box {
-                LeafIconButton(LeafIcons.MenuBook, "Reading view: hide the side panels and tools for a bigger page (Ctrl+Shift+R, Esc to come back)", { state.toggleReadingView() }, selected = state.readingView)
                 LeafIconButton(LeafIcons.PageLayout, "Page layout: ${state.pageLayout.label}. Also full screen (F11)", { layoutMenu = true })
                 if (layoutMenu) ContextMenu(IntOffset(0, 44), layoutMenuItems(state), "Page layout menu") { layoutMenu = false }
             }
