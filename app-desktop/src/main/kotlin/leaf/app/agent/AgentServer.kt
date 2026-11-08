@@ -288,4 +288,6 @@ fun main() {
     leaf.pdf.jvm.PdfBoxTools.dataDir = data
     val repo = File(System.getProperty("user.dir"))
     AgentServer(data, repo).serve(BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8)), PrintStream(protocol, true, Charsets.UTF_8))
+    // the watch window (LEAF_WATCH=1) would otherwise keep this process alive after the client leaves
+    kotlin.system.exitProcess(0)
 }
