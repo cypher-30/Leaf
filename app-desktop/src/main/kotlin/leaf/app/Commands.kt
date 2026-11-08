@@ -116,6 +116,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("erase", "eraser", "delete text", "remove text", "rub out", "whiteout", "white out", "correction", "blank out", "cover", "hide text", "tipp-ex"), idle, busyNote) { if (!state.openErase()) onOpen() }
     out += PaletteCommand("images", "Pictures on the page", "See the pictures on a page. Save one as a file, swap it for another picture, take it off, or read the words in it.", LeafIcons.Image, "Tools", null,
         listOf("image", "images", "picture", "pictures", "photo", "extract image", "save image", "replace image", "swap picture", "remove image", "delete image", "ocr image", "text in picture"), idle, busyNote) { if (!state.openImages()) onOpen() }
+    out += PaletteCommand("pdfa", "Archive copy (PDF/A) and fast web copy", "Make a PDF/A copy for long-term keeping, or a fast web view copy for a website. The original is not changed.", LeafIcons.Compress, "Tools", null,
+        listOf("pdf/a", "archive", "pdfa", "long term", "linearize", "linearise", "fast web view", "optimize for web", "optimise"), idle, busyNote) { state.openCompress() }
     out += PaletteCommand("repair", "Repair a damaged PDF", "Try to rebuild a PDF that will not open or has pages missing, into a clean copy. The original is not changed.", LeafIcons.Subject, "Tools", null,
         listOf("fix pdf", "corrupt pdf", "broken pdf", "recover pdf", "cannot open pdf", "damaged file", "rebuild"), idle, busyNote) { state.openCompress() }
     out += PaletteCommand("readaloud", "Read aloud", "Have this page, or the rest of the file, read out loud by a voice already on your computer. Works offline.", LeafIcons.Subject, "Tools", null,
@@ -164,6 +166,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         TOOL_SYNONYMS["Protect"].orEmpty() + listOf("add password", "remove password", "unlock", "encrypt", "decrypt", "password protect"), idle, busyNote) { state.openProtect() }
     out += PaletteCommand("convert", "Convert", "Save PDF pages as PNG or JPG pictures, or put pictures together into a PDF.", LeafIcons.SwapHoriz, "Tools", null,
         TOOL_SYNONYMS["Convert"].orEmpty() + listOf("pdf to jpg", "pdf to png", "images to pdf", "pictures to pdf", "photo to pdf", "jpg to pdf"), idle, busyNote) { state.openConvert() }
+    out += PaletteCommand("officetopdf", "Office and other files to PDF", "Turn a Word, Excel, PowerPoint, web page, text, XPS, DjVu or e-book file into a PDF.", LeafIcons.PictureAsPdf, "Tools", null,
+        listOf("word to pdf", "docx to pdf", "excel to pdf", "powerpoint to pdf", "html to pdf", "txt to pdf", "xps to pdf", "djvu to pdf", "epub to pdf", "ebook to pdf", "convert document"), idle, busyNote) { state.openConvert(3) }
     out += PaletteCommand("scan", "Scan paper to PDF", "Scan pages with your scanner through Windows and put them together into a PDF.", LeafIcons.Image, "Tools", null,
         listOf("scanner", "scan", "scan page", "scan document", "paper to pdf", "wia", "scan to pdf"), idle, busyNote) { state.openScan() }
     out += PaletteCommand("totext", "Save the words as text, Markdown or a web page", "Save the words of a PDF as a .txt, .md or .html file you can edit or paste. The PDF is not changed.", LeafIcons.Subject, "Tools", null,

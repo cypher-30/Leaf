@@ -13,3 +13,5 @@ out/
 # PDFium binding jar (dev.nucleusframework:pdfium-jvm 157.0.8100.0, MIT; bundles pdfium.dll BSD-3/Apache-2.0).
 # Not committed (22 MB). Download from Maven Central and place here; see libs/README.md
 *.jar
+# Helper programs bundled into the app (qpdf Apache-2.0, Ghostscript AGPL, ghostxps AGPL, hunspell MPL/LGPL, DjVuLibre GPL, dictionaries). Not committed (about 100 MB); see libs/README.md
+libs/resources/

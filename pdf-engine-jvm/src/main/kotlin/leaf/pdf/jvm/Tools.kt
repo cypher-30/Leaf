@@ -138,6 +138,12 @@ object PdfBoxTools : PdfTools {
         (1..d.numberOfPages).map { p -> strip.startPage = p; strip.endPage = p; strip.getText(d).trim() }
     }
     override fun repair(source: File, target: File) = PdfRepair.repair(source, target)
+    override fun makeFastWebCopy(source: File, target: File) = PdfLinearize.linearize(source, target)
+    override fun makePdfA(source: File, target: File, part: Int, cancelled: () -> Boolean) = PdfArchive.convert(source, target, part, cancelled)
+    override fun documentKinds() = DocumentConvert.kinds()
+    override fun convertDocument(source: File, target: File, cancelled: () -> Boolean) = DocumentConvert.convert(source, target, cancelled)
+    override fun spellLanguages() = SpellCheck.languages()
+    override fun misspelledWords(text: String, language: String) = SpellCheck.misspelled(text, language)
     override fun comparePdfs(a: File, b: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean) = PdfCompare.compare(a, b, onProgress, cancelled)
     override fun bookmarks(source: File): List<leaf.pdf.BookmarkEntry> = PdfSplitPlanning.bookmarks(source)
     override fun planSplitBySize(source: File, maxBytes: Long, cancelled: () -> Boolean): leaf.pdf.SizeSplitPlan = PdfSplitPlanning.bySize(source, maxBytes, cancelled)

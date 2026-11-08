@@ -33,6 +33,7 @@ class ScriptedPickers(private val allowed: (File, Boolean) -> Boolean) : LeafPic
     override fun folder(title: String) = next(title, true).firstOrNull()
     override fun pictures(title: String) = next(title, false)
     override fun comic(title: String) = next(title, false).firstOrNull()
+    override fun anyFile(title: String) = next(title, false).firstOrNull()
     override fun show(f: File) { asked += "show ${f.path}" }
 }
 

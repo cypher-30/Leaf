@@ -77,6 +77,7 @@ fun EditTextPanel(state: AppState, modifier: Modifier = Modifier) {
                         Modifier.fillMaxWidth().onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && state.canApplyTextEdit) { state.applyTextEdit(); true } else false },
                         placeholder = "Type the new words", focusRequester = focus,
                     )
+                    SpellLine(state, tab.editedText, full = true)
                     when {
                         tab.editedText == run.text -> Txt("Change the words above. Leaf will say how it can make the change.", Leaf.type.caption, c.textMuted)
                         check == null -> Txt("Checking...", Leaf.type.caption, c.textMuted)
@@ -138,6 +139,7 @@ private fun OnPageEditor(state: AppState, tab: DocTab, run: leaf.pdf.TextRun, pa
             Modifier.fillMaxWidth().onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && state.canApplyTextEdit) { state.applyTextEdit(); true } else false },
             placeholder = "Type the new words", focusRequester = focus,
         )
+        SpellLine(state, tab.editedText, full = false)
         val redraw = check?.kind == TextEditKind.Redraw
         when {
             tab.editedText == run.text -> Txt("Type to change this line. The page changes as you type.", Leaf.type.caption, c.textMuted)
@@ -199,6 +201,25 @@ fun TextEditLayer(state: AppState, index: Int) {
                 Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = LeafSpace.s4.dp).widthIn(max = ON_PAGE_EDITOR_DP.dp)
                     .shadow(if (c.isDark) 0.dp else 8.dp, noteShape).background(c.surface, noteShape).border(1.dp, c.border, noteShape).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
             ) { Txt(note, Leaf.type.caption, if (tab.editNote != null) c.success else c.textMuted) }
+        }
+    }
+}
+
+
+/** Under a text box while editing: words the dictionary does not know. [full] also shows the on/off box and the language choice. */
+@Composable
+fun SpellLine(state: AppState, text: String, full: Boolean) {
+    val c = Leaf.colors
+    val langs = state.spellLanguages
+    if (langs.isNullOrEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
+        if (state.spellOn && state.spellFor == text && state.spellWords.isNotEmpty())
+            Txt("Check the spelling of: " + state.spellWords.take(8).joinToString(", ") + if (state.spellWords.size > 8) " and ${state.spellWords.size - 8} more" else "", Leaf.type.caption, c.warning)
+        state.spellError?.let { Txt(it, Leaf.type.caption, c.textMuted) }
+        if (full) {
+            leaf.ui.components.LeafCheckbox(state.spellOn, { state.toggleSpell(it) }, "Check spelling as I type")
+            if (state.spellOn && langs.size > 1) leaf.ui.components.LeafSegmented(langs.map { it.name }, langs.indexOfFirst { it.code == state.spellLanguage }.coerceAtLeast(0), { state.chooseSpellLanguage(langs[it].code) })
+            if (state.spellOn) Txt("Leaf only points out words; it never changes your text. Names and unusual words may be flagged too.", Leaf.type.caption, c.textMuted)
         }
     }
 }

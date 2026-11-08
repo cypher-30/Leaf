@@ -100,6 +100,24 @@ fun CompressScreen(state: AppState, onChooseFile: () -> Unit, onCompress: () -> 
                             Row { LeafButton("Make a smaller copy", onCompress, kind = ButtonKind.Primary, icon = LeafIcons.Compress, enabled = why == null) }
                         }
                     }
+                    if (src != null) Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                        Txt("Other copies of this PDF", Leaf.type.title)
+                        state.finishError?.let { LeafBanner("That did not work", it, BannerKind.Warning, Modifier.fillMaxWidth()) }
+                        state.finishDone?.let { (file, head, body) ->
+                            LeafBanner(head, body, BannerKind.Info, Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                                LeafButton("Open it", { onOpenResult(file) }, kind = ButtonKind.Primary, icon = LeafIcons.PictureAsPdf)
+                                LeafButton("Show it in its folder", { onShowFolder(file.parentFile) }, kind = ButtonKind.Secondary)
+                            }
+                        }
+                        Txt("Fast web view", Leaf.type.label)
+                        Txt("For a PDF you will put on a website: the first page appears at once while the rest is still loading.", Leaf.type.body, c.textMuted)
+                        Row { LeafButton("Make a fast web copy", { state.makeFastWebCopy() }, kind = ButtonKind.Secondary, enabled = !busy) }
+                        Txt("Archive copy (PDF/A)", Leaf.type.label)
+                        Txt("For long-term keeping, or when an office or court asks for PDF/A. Fonts are put inside the file and colours become RGB. Notes that PDF/A does not allow are left out, and Leaf tells you how many.", Leaf.type.body, c.textMuted)
+                        LeafSegmented(listOf("PDF/A-1", "PDF/A-2 (recommended)", "PDF/A-3"), state.finishPart - 1, { state.finishPart = it + 1 })
+                        Row { LeafButton("Make an archive copy", { state.makePdfACopy() }, kind = ButtonKind.Secondary, enabled = !busy) }
+                    }
                     // Repair a damaged file
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
                         Txt("Repair a damaged PDF", Leaf.type.title)

@@ -42,7 +42,7 @@ import leaf.ui.theme.LeafSpace
 @Composable
 fun ConvertScreen(
     state: AppState, onChooseFile: () -> Unit, onAddPictures: () -> Unit, onStartPictures: () -> Unit, onStartPdf: () -> Unit, onStartText: () -> Unit,
-    onOpenPdf: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier, onAddComic: () -> Unit = {},
+    onOpenPdf: (java.io.File) -> Unit, onShowFolder: (java.io.File) -> Unit, modifier: Modifier = Modifier, onAddComic: () -> Unit = {}, onChooseDoc: () -> Unit = {},
 ) {
     val c = Leaf.colors
     val working = state.convertProgress != null
@@ -59,7 +59,7 @@ fun ConvertScreen(
             val width = (maxWidth - LeafSpace.s8.dp * 2).coerceIn(300.dp, 760.dp)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.width(width).padding(vertical = LeafSpace.s8.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s6.dp)) {
-                    LeafSegmented(listOf("PDF to pictures", "Pictures to PDF", "PDF to text"), state.convertMode, { state.chooseConvertMode(it) })
+                    LeafSegmented(listOf("PDF to pictures", "Pictures to PDF", "PDF to text", "Other files to PDF"), state.convertMode, { state.chooseConvertMode(it) })
                     state.message?.let { LeafBanner(it.title, it.body, if (it.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth()) }
                     state.convertProgress?.let { (done, total) ->
                         LeafSurfaceCard(Modifier.fillMaxWidth()) {
@@ -74,6 +74,7 @@ fun ConvertScreen(
                     when (state.convertMode) {
                         0 -> PdfToPictures(state, onChooseFile, onStartPictures, onShowFolder)
                         2 -> PdfToText(state, onChooseFile, onStartText, onShowFolder)
+                        3 -> DocsToPdf(state, onChooseDoc, onOpenPdf, onShowFolder)
                         else -> PicturesToPdf(state, onAddPictures, onStartPdf, onOpenPdf, onShowFolder, onAddComic)
                     }
                     Spacer(Modifier.height(LeafSpace.s8.dp))

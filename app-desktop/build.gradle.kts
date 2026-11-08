@@ -32,6 +32,8 @@ compose.desktop {
             targetFormats(TargetFormat.Msi)
             packageName = "Leaf"
             packageVersion = "0.1.0"
+            // Helper programs (qpdf, Ghostscript, ghostxps, hunspell and dictionaries, DjVuLibre) travel with the app: libs/resources/common/tools becomes <app>/resources/tools. See libs/README.md.
+            appResourcesRootDir.set(rootProject.layout.projectDirectory.dir("libs/resources"))
             // jdk.unsupported: sun.misc.Unsafe (native render buffer in PdfiumNative). jdk.crypto.ec and jdk.crypto.mscapi: certificate signatures and the Windows list of trusted issuers.
             modules("jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.mscapi", "java.naming", "java.prefs", "java.sql", "java.instrument")
             windows { iconFile.set(project.file("icons/leaf.ico")) }

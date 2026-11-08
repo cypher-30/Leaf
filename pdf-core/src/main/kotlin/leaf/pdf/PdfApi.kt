@@ -300,6 +300,17 @@ enum class SheetPaper(val label: String) { A4("A4"), Letter("US Letter"), Same("
 /** Several pages on each sheet: [cols] across and [rows] down, on [paper] (turned sideways when [landscape]). [marginPt] is the empty edge of the sheet, [gapPt] the space between pages, [border] a thin line round each page. */
 class SheetSpec(val cols: Int = 2, val rows: Int = 1, val paper: SheetPaper = SheetPaper.A4, val landscape: Boolean = true, val marginPt: Float = 14f, val gapPt: Float = 10f, val border: Boolean = true)
 
+// ---- Helper programs: fast web view, PDF/A, other formats, spelling (F060, F058, F056, F009, F026) ----
+
+/** What making a PDF/A copy did: the [part] made, how many [droppedAnnotations] (notes that are not allowed in PDF/A) were left out, and any other [warnings] the converter gave. */
+class PdfAResult(val part: Int, val droppedAnnotations: Int, val warnings: List<String>)
+
+/** A family of files Leaf can turn into PDF: [label] says which, [extensions] are lower-case without the dot, [tool] is the program that does it and [available] whether it can run now. [missingHelp] says how to get it. */
+class DocumentKind(val label: String, val extensions: List<String>, val tool: String, val available: Boolean, val missingHelp: String)
+
+/** A language Leaf can check spelling in. [code] is what the checker is told ("en_GB"). */
+class SpellLanguage(val code: String, val name: String)
+
 // ---- Repair (F060) ----
 
 /**
@@ -838,6 +849,24 @@ interface PdfTools {
      * The original is not changed. Throws a plain-words [IllegalArgumentException] if nothing can be saved. Slow for long files: call off the UI thread.
      */
     fun repair(source: java.io.File, target: java.io.File): RepairResult
+
+    /** Writes a copy of [source] in "fast web view" form (the first page can show before the rest has arrived) to [target] with qpdf. The original is not changed. Plain-words [IllegalArgumentException] on failure. */
+    fun makeFastWebCopy(source: java.io.File, target: java.io.File)
+
+    /** Writes a PDF/A archive copy ([part] 1, 2 or 3) of [source] to [target] with Ghostscript. Fonts are embedded and colours become RGB; notes that PDF/A does not allow are left out and counted. Not checked by an independent validator. */
+    fun makePdfA(source: java.io.File, target: java.io.File, part: Int, cancelled: () -> Boolean = { false }): PdfAResult
+
+    /** The families of files [convertDocument] can read and whether each one's program is available now. */
+    fun documentKinds(): List<DocumentKind>
+
+    /** Turns an Office, web, text, XPS, DjVu or e-book file into a PDF at [target] and returns the name of the program that did it. Plain-words [IllegalArgumentException] on failure. Slow: call off the UI thread. */
+    fun convertDocument(source: java.io.File, target: java.io.File, cancelled: () -> Boolean = { false }): String
+
+    /** The languages spelling can be checked in. Empty if the checker is missing. */
+    fun spellLanguages(): List<SpellLanguage>
+
+    /** The words in [text] that are not in the [language] dictionary (a [SpellLanguage.code]), each once. Nothing leaves the computer. */
+    fun misspelledWords(text: String, language: String): List<String>
 
     /**
      * Compares [a] with [b] page by page (page 1 with page 1 and so on): the words that differ and how different the pages look. Neither file is changed.

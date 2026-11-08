@@ -520,6 +520,30 @@ class AppState(
     }
     fun closeCompress() { compressOpen = false }
 
+    // ---- Fast web copy (F060) and PDF/A archive copy (F058), parts of the Compress page; they use the file chosen at the top ----
+    var finishDone by mutableStateOf<Triple<File, String, String>?>(null)   // file, headline, details
+    var finishError by mutableStateOf<String?>(null)
+    var finishPart by mutableStateOf(2)
+    fun makeFastWebCopy(wait: Boolean = false) {
+        val src = compressSource?.file ?: return
+        val target = BatchRunner.freeName(src.parentFile, src.nameWithoutExtension + " (fast web)", ".pdf")
+        finishDone = null; finishError = null
+        background("Making a fast web copy", wait, onError = { finishError = it.message ?: "Leaf could not make a fast web copy." }) {
+            tools.makeFastWebCopy(src, target)
+            finishDone = Triple(target, "Fast web copy made", "Saved as \"${target.name}\" next to the original. The first page can now show before the rest of the file has arrived. The original is not changed.")
+        }
+    }
+    fun makePdfACopy(wait: Boolean = false) {
+        val src = compressSource?.file ?: return; val part = finishPart
+        val target = BatchRunner.freeName(src.parentFile, src.nameWithoutExtension + " (PDF-A)", ".pdf")
+        finishDone = null; finishError = null
+        background("Making an archive copy", wait, onError = { finishError = it.message ?: "Leaf could not make an archive copy." }) {
+            val r = tools.makePdfA(src, target, part)
+            val dropped = if (r.droppedAnnotations > 0) " ${r.droppedAnnotations} note${if (r.droppedAnnotations == 1) "" else "s"} that PDF/A does not allow ${if (r.droppedAnnotations == 1) "was" else "were"} left out." else ""
+            finishDone = Triple(target, "Archive copy made (PDF/A-${r.part}b)", "Saved as \"${target.name}\" next to the original. Fonts are inside the file and colours are RGB.$dropped Leaf could not check it with a separate PDF/A checker, so use one if a rule requires proof. The original is not changed.")
+        }
+    }
+
     // ---- Repair a damaged PDF (F060), a part of the Compress page ----
     var repairFile by mutableStateOf<File?>(null)
     /** The repaired copy and what was found, after a repair. */
@@ -1069,14 +1093,15 @@ class AppState(
 
     /** Opens the Convert page ([mode] 0 pictures, 1 pictures to PDF, 2 words as text; null keeps the last), starting with the file in the tab being shown (if any). */
     fun openConvert(mode: Int? = null) {
+        if (docKinds.isEmpty()) docKinds = try { tools.documentKinds() } catch (_: Exception) { emptyList() }
         settingsOpen = false; mergeOpen = false; organiseOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; protectOpen = false; batchOpen = false; printOpen = false; convertOpen = true
-        picturesDone = null; pdfFromPicturesDone = null; textDone = null
+        picturesDone = null; pdfFromPicturesDone = null; textDone = null; docDone = null; docError = null
         if (mode != null && convertProgress == null) convertMode = mode
         val f = active?.file
         if (convertMode != 1 && f != null && convertSource?.file != f) setConvertSource(f)
     }
     fun closeConvert() { if (convertProgress == null) convertOpen = false }
-    fun chooseConvertMode(mode: Int) { if (convertProgress == null) { convertMode = mode; message = null; picturesDone = null; pdfFromPicturesDone = null; textDone = null } }
+    fun chooseConvertMode(mode: Int) { if (convertProgress == null) { convertMode = mode; message = null; picturesDone = null; pdfFromPicturesDone = null; textDone = null; docDone = null; docError = null } }
     fun stopConvert() { convertStop.set(true) }
 
     /** Chooses the PDF whose pages become pictures. */
@@ -1167,6 +1192,24 @@ class AppState(
         }) {
             val r = tools.pdfToText(s.file, pages, format, options, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() }, ownerPassword = textOwnerPassword.takeIf { it.isNotEmpty() })
             textDone = TextDone(to, format, r); convertProgress = null; message = null
+        }
+    }
+
+    // ---- Other files to PDF (F056 Office, F009 XPS/DjVu/e-books), a mode of the Convert page ----
+    var docSource by mutableStateOf<File?>(null)
+    var docDone by mutableStateOf<Pair<File, String>?>(null)
+    var docError by mutableStateOf<String?>(null)
+    var docWorking by mutableStateOf(false)
+    /** What can be converted and whether each program is there. Read when the page opens. */
+    var docKinds by mutableStateOf<List<leaf.pdf.DocumentKind>>(emptyList())
+    fun chooseDocSource(f: File) { docSource = f; docDone = null; docError = null }
+    fun docTarget(): File? = docSource?.let { BatchRunner.freeName(it.parentFile, it.nameWithoutExtension, ".pdf") }
+    fun convertDocument(wait: Boolean = false) {
+        val src = docSource ?: return; val target = docTarget() ?: return
+        docDone = null; docError = null; docWorking = true
+        background("Making a PDF from ${src.name}", wait, onError = { docWorking = false; docError = it.message ?: "Leaf could not make a PDF from this file." }) {
+            val tool = tools.convertDocument(src, target, cancelled = { false })
+            docDone = target to tool; docWorking = false
         }
     }
 
@@ -1743,6 +1786,7 @@ class AppState(
      * clicks. With no file open, [editAfterOpen] is set and the caller asks for a file; returns false when a file must be chosen first.
      */
     fun openEditText(): Boolean {
+        loadSpellLanguages()
         val t = active ?: run { editAfterOpen = true; return false }
         settingsOpen = false; mergeOpen = false; splitOpen = false; compressOpen = false; ocrOpen = false; convertOpen = false; protectOpen = false; batchOpen = false; printOpen = false; organiseOpen = false
         val already = t.panel == ToolPanel.EditText
@@ -1825,10 +1869,42 @@ class AppState(
      * first keystroke, so each preview replaces the last and Undo takes back all of them at once). The same step finds out how the change
      * can be made. A change that needs the line drawn again is not shown until the user agrees with the button.
      */
+    // ---- Spell check while editing (F026): words not in the chosen dictionary are listed under the box; nothing is changed for you ----
+    var spellOn by mutableStateOf(true)
+    var spellLanguage by mutableStateOf("en_GB")
+    var spellLanguages by mutableStateOf<List<leaf.pdf.SpellLanguage>?>(null)
+    /** The unknown words found in [spellFor], the text last checked. */
+    var spellWords by mutableStateOf<List<String>>(emptyList())
+    var spellFor by mutableStateOf<String?>(null)
+    var spellError by mutableStateOf<String?>(null)
+    private val spellGeneration = java.util.concurrent.atomic.AtomicInteger()
+    fun loadSpellLanguages() {
+        if (spellLanguages != null) return
+        Thread {
+            val l = runCatching { tools.spellLanguages() }.getOrDefault(emptyList())
+            javax.swing.SwingUtilities.invokeLater { spellLanguages = l; if (l.isNotEmpty() && l.none { it.code == spellLanguage }) spellLanguage = l.first().code }
+        }.also { it.isDaemon = true }.start()
+    }
+    fun chooseSpellLanguage(code: String) { spellLanguage = code; active?.editedText?.let { checkSpelling(it) } }
+    fun toggleSpell(on: Boolean) { spellOn = on; if (!on) { spellWords = emptyList(); spellFor = null } else active?.editedText?.let { checkSpelling(it) } }
+    /** Checks [text] in the background; only the newest answer is kept. */
+    fun checkSpelling(text: String, wait: Boolean = false) {
+        if (!spellOn || spellLanguages.isNullOrEmpty()) return
+        val gen = spellGeneration.incrementAndGet(); val lang = spellLanguage
+        val th = Thread {
+            val r = runCatching { tools.misspelledWords(text, lang) }
+            javax.swing.SwingUtilities.invokeLater {
+                if (gen == spellGeneration.get()) { r.onSuccess { spellWords = it; spellFor = text; spellError = null }; r.onFailure { spellWords = emptyList(); spellFor = null; spellError = it.message } }
+            }
+        }.also { it.isDaemon = true; it.start() }
+        if (wait) { th.join(); javax.swing.SwingUtilities.invokeAndWait { } }
+    }
+
     fun typeEditedText(text: String) {
         val t = active ?: return
         val run = t.pickedRun ?: return
         t.editedText = text; t.editNote = null
+        checkSpelling(text)
         val token = t.editToken.incrementAndGet()
         if (!run.editable) return
         if (text == run.text) { t.editCheck = null; t.editCheckFor = null; settleDraft(t, keep = false, run, text); return }
