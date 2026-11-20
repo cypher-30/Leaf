@@ -117,6 +117,10 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                 LeafButton("Add pages from another PDF", onInsertFile, kind = ButtonKind.Quiet, icon = LeafIcons.PictureAsPdf, enabled = idle)
                 LeafButton("Reverse the order", { state.reversePages() }, kind = ButtonKind.Quiet, icon = LeafIcons.SwapHoriz, enabled = n > 1 && idle)
                 LeafButton("Find blank pages", { state.findBlankPages() }, kind = ButtonKind.Quiet, icon = LeafIcons.Search, enabled = idle)
+                LeafButton("Find sideways or upside-down pages", { state.findSidewaysPages() }, kind = ButtonKind.Quiet, icon = LeafIcons.RotateRight, enabled = idle)
+                val tab = state.active
+                if (tab != null && tab.uprightTurns.isNotEmpty() && tab.uprightFor == tab.doc.revision)
+                    LeafButton("Turn them upright (${tab.uprightTurns.size})", { state.turnFoundUpright() }, kind = ButtonKind.Primary, icon = LeafIcons.RotateRight, enabled = idle)
                 LeafButton("Select all", { state.selectAllPages() }, kind = ButtonKind.Quiet, enabled = sel.size < n)
                 LeafButton("Clear", { state.clearSelection() }, kind = ButtonKind.Quiet, enabled = has)
             }

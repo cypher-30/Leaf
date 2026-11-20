@@ -81,6 +81,23 @@ class OrganiseUiTest {
         done(s)
     }
 
+    /** F042: a page shown sideways is found and chosen; nothing turns until "Turn them upright", which puts it back in one step. */
+    @Test fun sidewaysPagesAreFoundThenTurnedOnRequest() {
+        val s = ready()
+        val upright = s.doc!!.view.pageSize(2)
+        s.turnSelection(90, setOf(2)); idle(s)
+        assertEquals(upright.heightPt, s.doc!!.view.pageSize(2).widthPt, 0.5f, "page 3 now shows sideways")
+        s.findSidewaysPages(wait = true); idle(s)
+        assertEquals(mapOf(2 to 270), s.active!!.uprightTurns); assertEquals(setOf(2), s.selection)
+        assertEquals(1, s.doc!!.revision, "finding turns nothing")
+        assertTrue(s.message!!.title == "Found 1 page to turn" && s.message!!.body.contains("A quarter turn left: page 3"), s.message!!.body)
+        s.turnFoundUpright(); idle(s)
+        assertEquals(upright.widthPt, s.doc!!.view.pageSize(2).widthPt, 0.5f); assertEquals(2, s.doc!!.revision, "one undoable step")
+        s.findSidewaysPages(wait = true); idle(s)
+        assertEquals("Every page is the right way up", s.message!!.title)
+        done(s)
+    }
+
     /** F047: the question after choosing the file: which pages, and where (after the chosen pages, after a page, after every few pages). */
     @Test fun addingPagesAsksWhichAndWhere() {
         val s = ready(); s.selectPage(1)

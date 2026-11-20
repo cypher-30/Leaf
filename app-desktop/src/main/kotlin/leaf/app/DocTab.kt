@@ -40,6 +40,9 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     /** Pages chosen on the Organise page (zero-based). */
     var selection by mutableStateOf<Set<Int>>(emptySet())
+    /** F042: pages found sideways or upside down (page to clockwise turn), for the document version [uprightFor]; shown until the pages change. */
+    var uprightTurns by mutableStateOf<Map<Int, Int>>(emptyMap())
+    var uprightFor by mutableStateOf(-1)
     /** The page a Shift-click range starts from. */
     var selectAnchor = 0
     /** The page the arrow keys move from in Organise. */

@@ -1568,6 +1568,30 @@ class AppState(
             if (found.size == t.doc.view.pageCount) t.selection = emptySet()
         }
     }
+    /**
+     * F042: looks at every page and chooses the ones that show sideways or upside down, saying which and how they would turn.
+     * Nothing turns until the person presses "Turn them upright" (one undoable step).
+     */
+    fun findSidewaysPages(wait: Boolean = false) {
+        val t = active ?: return
+        background("Looking for sideways pages", wait, onError = { message = Message("Could not look for sideways pages", it.message ?: "Unknown problem", true) }) {
+            val found = t.doc.sidewaysPages({ done, total -> busy = "Looking for sideways or upside-down pages ($done of $total)" })
+            t.uprightTurns = found.associate { it.page to it.degrees }; t.uprightFor = t.doc.revision
+            t.selection = found.map { it.page }.toSet()
+            fun how(deg: Int) = when (deg) { 90 -> "a quarter turn right"; 180 -> "upside down"; else -> "a quarter turn left" }
+            message = if (found.isEmpty()) Message("Every page is the right way up", "Leaf found no sideways or upside-down pages. Pages with very little on them cannot be judged and are left as they are.", false)
+            else Message("Found ${found.size} page${if (found.size == 1) "" else "s"} to turn",
+                found.groupBy { it.degrees }.entries.sortedBy { it.key }.joinToString("; ") { (deg, l) -> "${how(deg)}: ${if (l.size == 1) "page" else "pages"} ${l.joinToString(", ") { (it.page + 1).toString() }}" }.replaceFirstChar { it.uppercase() } +
+                    ". ${if (found.size == 1) "It is" else "They are"} chosen. Look, then press \"Turn them upright\". It can be undone.", false)
+        }
+    }
+    /** F042: turns each found page by its own amount, as one undoable step. */
+    fun turnFoundUpright() {
+        val t = active ?: return
+        val turns = t.uprightTurns.takeIf { t.uprightFor == t.doc.revision && it.isNotEmpty() } ?: return
+        t.uprightTurns = emptyMap()
+        arrange("turn the pages", "Turning ${turns.size} page${if (turns.size == 1) "" else "s"} upright", leaf.pdf.Arrange.turnEach(pageCountNow(), turns))
+    }
     /** Replaces the contents list (bookmarks) of the open file as one undoable step; the file on disk changes only when saved. */
     fun setContents(items: List<leaf.pdf.OutlineItem>) { guarded("change the contents list", "Changing the contents list") { t -> t.doc.setOutline(items) } }
     fun duplicateSelection(s: Set<Int> = selection) { if (s.isNotEmpty()) arrange("copy the pages", "Copying ${s.size} page${if (s.size == 1) "" else "s"}", leaf.pdf.Arrange.duplicate(pageCountNow(), s)) }

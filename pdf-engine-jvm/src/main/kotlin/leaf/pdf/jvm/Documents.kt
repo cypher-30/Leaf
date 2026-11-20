@@ -382,6 +382,8 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         for (p in 0 until n) { if (PdfContentBounds.isBlank(view, p)) blank += p; onProgress(p + 1, n) }
         return blank
     }
+    override fun sidewaysPages(onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): List<leaf.pdf.PageTurn> =
+        Loader.loadPDF(output.file).use { PageOrientation.find(it, view, PdfBoxTools.dataDir, onProgress, cancelled) }
     override fun resetCrop(pages: List<Int>): Int {
         var n = 0
         edit { d -> n = PdfCrop.reset(d, pages) }

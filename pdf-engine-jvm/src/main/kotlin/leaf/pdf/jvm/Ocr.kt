@@ -34,7 +34,8 @@ internal object OcrData {
     /** The folder Tesseract reads from: `tessdata` inside [dataDir]. The bundled models are copied there on first use, and files added by the user sit beside them. */
     fun folder(dataDir: File): File {
         val dir = File(dataDir, "tessdata").also { it.mkdirs() }
-        for ((code, _) in bundled) {
+        // osd: the page-orientation model (F042), shipped inside Tess4J itself
+        for (code in bundled.map { it.first } + "osd") {
             val target = File(dir, "$code.traineddata")
             val res = OcrData::class.java.getResourceAsStream("/tessdata/$code.traineddata") ?: continue
             res.use { input ->

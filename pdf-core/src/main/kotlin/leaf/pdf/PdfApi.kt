@@ -546,6 +546,12 @@ interface PdfDocument : AutoCloseable {
     fun setOutline(items: List<OutlineItem>)
     /** The pages (zero-based, in order) that show nothing but paper: no printing, notes or drawing once tiny specks and scanner edge lines are ignored. Looks at the pages as drawn; blocks, so call off the UI thread. [onProgress] gets (pages checked, pages). */
     fun blankPages(onProgress: (Int, Int) -> Unit = { _, _ -> }): List<Int>
+    /**
+     * F042: the pages that show sideways or upside down, each with the clockwise turn that makes it read upright. Text pages are judged by
+     * the direction their letters run; pages without text (scans) are drawn and read by Tesseract's orientation model. Turns nothing.
+     * Blocks; call off the UI thread. [onProgress] gets (pages checked, pages).
+     */
+    fun sidewaysPages(onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): List<PageTurn>
     /** Every clickable link box in the file that is a real link in the file (not a web address Leaf merely spotted in the text). Reads the file; blocks, so call off the UI thread. */
     fun linkSpots(): List<LinkSpot>
 
@@ -1207,6 +1213,9 @@ fun splitNames(original: String, pieces: List<List<Int>>, useName: Boolean, useN
  */
 class PageSpec(val source: Int?, val turn: Int = 0, val like: Int = 0)
 
+/** F042: page [page] reads upright after turning [degrees] clockwise (90, 180, 270). [sure] is 0..1 for text pages (share of letters) and Tesseract's confidence for scans ([fromScan]). */
+class PageTurn(val page: Int, val degrees: Int, val sure: Float, val fromScan: Boolean)
+
 /** The new page list and which pages (zero-based, in the new list) should be selected afterwards. */
 class ArrangePlan(val specs: List<PageSpec>, val selectAfter: Set<Int>)
 
@@ -1237,6 +1246,10 @@ object Arrange {
 
     fun rotate(n: Int, sel: Set<Int>, degrees: Int): ArrangePlan =
         ArrangePlan((0 until n).map { PageSpec(it, if (it in sel) degrees else 0) }, sel)
+
+    /** F042: turns each listed page by its own amount (page to clockwise degrees), as one step; the turned pages are chosen afterwards. */
+    fun turnEach(n: Int, turns: Map<Int, Int>): ArrangePlan =
+        ArrangePlan((0 until n).map { PageSpec(it, turns[it] ?: 0) }, turns.keys.filter { it in 0 until n }.toSet())
 
     /** Null when that would remove every page (a PDF needs at least one). */
     fun delete(n: Int, sel: Set<Int>): ArrangePlan? {

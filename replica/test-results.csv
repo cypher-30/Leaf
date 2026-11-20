@@ -897,3 +897,6 @@ test,feature,result,note,evidence,date
 "T-F016-02","F016","pass","attaching lists the file and is one undo step","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f016-attached.png","2026-11-20"
 "T-F016-03","F016","pass","taking it out empties the list","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f016-removed.png","2026-11-20"
 "T-F016-04","F016","pass","pinning a file lists it and says it is a paperclip on page 1 (the clip itself is checked by AttachmentsTest)","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f016-pinned.png","2026-11-20"
+"T-F042-01","F042","pass","after turning every page left, the finder chooses all 11 and turns nothing [revision 1 -> 1]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f042-found.png","2026-11-20"
+"T-F042-02","F042","pass","Turn them upright puts them back in one step [revision 2]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f042-turned.png","2026-11-20"
+"T-F042-03","F042","pass","looking again finds nothing to turn","","2026-11-20"
