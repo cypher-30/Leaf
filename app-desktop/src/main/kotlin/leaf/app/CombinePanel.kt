@@ -32,7 +32,7 @@ fun CombinePanel(state: AppState, modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
             tab.combineNote?.let { LeafBanner("Done", it, BannerKind.Info, Modifier.fillMaxWidth()) }
             tab.combineError?.let { LeafBanner("That did not work", it, BannerKind.Warning, Modifier.fillMaxWidth()) }
-            LeafSegmented(listOf("Per sheet", "Booklet", "Over a PDF"), tab.combinePart, { tab.combinePart = it; tab.combineNote = null; tab.combineError = null })
+            LeafSegmented(listOf("Per sheet", "Booklet", "One page", "Over a PDF"), tab.combinePart, { tab.combinePart = it; tab.combineNote = null; tab.combineError = null })
             val pages = tab.doc.view.pageCount
             val why = if (busy) "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}." else null
             when (tab.combinePart) {
@@ -56,6 +56,13 @@ fun CombinePanel(state: AppState, modifier: Modifier = Modifier) {
                     LeafButton("Make the booklet", { state.combineBooklet() }, kind = ButtonKind.Primary, icon = LeafIcons.GridView, enabled = why == null)
                     why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
                     Txt("To print: choose double-sided and flip on the short edge.", Leaf.type.caption, c.textMuted)
+                }
+                2 -> {
+                    Txt("Join every page, top to bottom, into one long page: easy to scroll through on a phone or to print on a roll. Pages keep their size and words; a very long file is shrunk to fit the largest page PDF readers show (about 5 metres).", Leaf.type.caption, c.textMuted)
+                    LeafToggle(tab.combineBorder, { tab.combineBorder = it }, "A small gap between the pages", enabled = !busy)
+                    Txt(if (pages < 2) "There is only one page, so there is nothing to join." else "$pages pages will become 1 long page.", Leaf.type.body)
+                    LeafButton("Join into one page", { state.combineOnePage() }, kind = ButtonKind.Primary, icon = LeafIcons.GridView, enabled = why == null && pages >= 2)
+                    why?.let { Txt(it, Leaf.type.caption, c.textMuted) }
                 }
                 else -> {
                     Txt("Put the pages of another PDF on these pages: a letterhead behind, a stamp or grid on top. The first page of the other PDF goes on the first page here, the second on the second, and so on.", Leaf.type.caption, c.textMuted)

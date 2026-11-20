@@ -28,6 +28,22 @@ class SheetsTest {
     }
     private fun words(doc: PdfDocument, page: Int) = doc.view.text(page).split(Regex("\\s+")).filter { it.startsWith("P") }
 
+    /** F043: one long page, pages top to bottom at their own size; shrunk only past the 200-inch limit; one undo step. */
+    @Test fun allPagesOnOneLongPage() {
+        Pdf.open("s.pdf", numbered(5)).use { doc ->
+            doc.joinIntoOnePage(0f)
+            assertEquals(1, doc.view.pageCount); assertEquals(listOf("P1", "P2", "P3", "P4", "P5"), Regex("P[0-9]+").findAll(doc.view.text(0)).map { it.value }.toList(), "top to bottom")
+            val s = doc.view.pageSize(0); assertEquals(300f, s.widthPt, 0.5f); assertEquals(2000f, s.heightPt, 0.5f)
+            doc.undo(); assertEquals(5, doc.view.pageCount)
+        }
+        Pdf.open("long.pdf", numbered(60)).use { doc -> // 60 x 400 = 24000 points: shrunk to 14400
+            doc.joinIntoOnePage(0f)
+            val s = doc.view.pageSize(0); assertEquals(14400f, s.heightPt, 1f); assertEquals(180f, s.widthPt, 1f)
+            assertEquals((1..60).map { "P$it" }, Regex("P[0-9]+").findAll(doc.view.text(0)).map { it.value }.toList())
+        }
+        Pdf.open("one.pdf", numbered(1)).use { doc -> assertTrue(runCatching { doc.joinIntoOnePage(0f) }.exceptionOrNull()!!.message!!.contains("only one page")) }
+    }
+
     @Test fun twoUpPutsTwoPagesOnEachSheetInReadingOrder() {
         Pdf.open("s.pdf", numbered(5)).use { doc ->
             doc.arrangeSheets(SheetSpec(cols = 2, rows = 1))

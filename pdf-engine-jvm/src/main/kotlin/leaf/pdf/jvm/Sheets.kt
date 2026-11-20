@@ -73,6 +73,40 @@ internal object PdfSheets {
         d.documentCatalog.acroForm = null
     }
 
+    /** The largest side PDF readers show (200 inches, 14400 points). */
+    const val MAX_SIDE = 14400f
+
+    /**
+     * Every page, top to bottom and centred, on one long page as wide as the widest page. When the pages would make it taller than
+     * [MAX_SIDE] everything is shrunk by the same amount to fit. Words stay words. The old pages are removed.
+     */
+    fun onePage(d: PDDocument, gapPt: Float) {
+        val n = d.numberOfPages
+        require(n >= 2) { "There is only one page, so there is nothing to join." }
+        require(gapPt in 0f..72f) { "Use a gap of 0 to 72 points." }
+        val frames = (0 until n).map { PageFrame(d.getPage(it)) }
+        val w = frames.maxOf { it.displayedWidth }
+        val total = frames.sumOf { it.displayedHeight.toDouble() }.toFloat() + gapPt * (n - 1)
+        val s = min(1f, min(MAX_SIDE / total, MAX_SIDE / w))
+        require(w * s >= 72f) { "These pages are too many to fit on one page and still be read. Join fewer pages: save some as a new PDF first." }
+        val lu = LayerUtility(d)
+        val forms = (0 until n).map { lu.importPageAsForm(d, it) }
+        val sheet = PDPage(PDRectangle(w * s, total * s))
+        PDPageContentStream(d, sheet).use { c ->
+            var top = 0f
+            for (i in 0 until n) {
+                val pw = frames[i].displayedWidth * s; val ph = frames[i].displayedHeight * s
+                val x = (w * s - pw) / 2; val yBottom = total * s - top - ph
+                c.saveGraphicsState(); c.transform(Matrix(s, 0f, 0f, s, x, yBottom)); c.drawForm(forms[i]); c.restoreGraphicsState()
+                top += ph + gapPt * s
+            }
+        }
+        for (i in n - 1 downTo 0) d.removePage(i)
+        d.addPage(sheet)
+        d.documentCatalog.documentOutline = null
+        d.documentCatalog.acroForm = null
+    }
+
     /** [spec].cols x [spec].rows pages per sheet, in reading order, left to right then down. */
     fun nup(d: PDDocument, spec: SheetSpec) = compose(d, (0 until d.numberOfPages).toList(), spec)
 

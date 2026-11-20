@@ -313,6 +313,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun addHeaderFooter(spec: leaf.pdf.HeaderFooterSpec, pages: List<Int>) = edit { d -> PdfMarks.headerFooter(d, spec, pages, sourceName) }
     override fun arrangeSheets(spec: leaf.pdf.SheetSpec) = edit { d -> PdfSheets.nup(d, spec) }
     override fun makeBooklet(paper: leaf.pdf.SheetPaper) = edit { d -> PdfSheets.booklet(d, paper) }
+    override fun joinIntoOnePage(gapPt: Float) = edit { d -> PdfSheets.onePage(d, gapPt) }
     override fun overlayPdf(other: java.io.File, behind: Boolean, pages: List<Int>, repeat: Boolean) = edit { d -> PdfSheets.overlay(d, other, behind, pages, repeat) }
     override fun changeColours(change: leaf.pdf.ColourChange, pages: List<Int>) = edit { d -> PdfMarks.colour(d, change, pages) }
     override fun addBatesNumbers(spec: leaf.pdf.BatesSpec, pages: List<Int>) = edit { d -> PdfMarks.bates(d, spec, pages) }

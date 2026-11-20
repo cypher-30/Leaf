@@ -30,6 +30,12 @@ with Leaf("F043/F048 combine pages") as L:
     L.check("T-F043-06", "F043", L.state()["pages"] == 6 and L.has("booklet of 6 sides"), "11 pages become a booklet of 6 sides", L.shot("f043-booklet"))
     L.key("ctrl+z"); idle(L); L.call("wait", ms=1000)
 
+    L.click("One page", exact=True); L.call("wait", ms=300)
+    L.check("T-F043-07", "F043", L.has("11 pages will become 1 long page"), "the One page part says what will happen")
+    L.click("Join into one page", exact=True); idle(L); L.call("wait", ms=1800)
+    L.check("T-F043-08", "F043", L.state()["pages"] == 1 and L.has("are now one long page"), "11 pages become one long page (F043 'one large page')", L.shot("f043-onepage"))
+    L.key("ctrl+z"); idle(L); L.call("wait", ms=1000)
+
     L.click("Over a PDF", exact=True); L.call("wait", ms=300)
     L.call("answer_dialogs", paths=[other])
     L.click("Choose the other PDF...", exact=True); L.call("wait", ms=600)

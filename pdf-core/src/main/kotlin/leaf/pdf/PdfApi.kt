@@ -519,6 +519,8 @@ interface PdfDocument : AutoCloseable {
     fun arrangeSheets(spec: SheetSpec)
     /** Reorders the pages onto sheets for a folded booklet: two pages on each side of a sheet, blank pages filling up to a multiple of 4; one undo step. */
     fun makeBooklet(paper: SheetPaper)
+    /** F043: every page, top to bottom, on one long page (for reading on screen or a long print); [gapPt] between pages. Shrunk only if it would pass the 200-inch limit PDF readers keep to. One undo step. */
+    fun joinIntoOnePage(gapPt: Float = 0f)
     /** Puts the pages of [other] (a PDF file) on top of ([behind] false) or under the chosen [pages], first onto first; when [repeat] the pages of [other] start again once used up. */
     fun overlayPdf(other: java.io.File, behind: Boolean, pages: List<Int>, repeat: Boolean)
     /** The marks Leaf added to the open version. Reads the file; blocks, so call off the UI thread. */

@@ -2727,6 +2727,19 @@ class AppState(
             try { it.doc.makeBooklet(paper); it.combineNote = "$before pages are now a booklet of ${it.doc.view.pageCount} sides. Print on both sides, flipping on the short edge, then fold the pile in half. Links, bookmarks and form fields are not kept. Undo with Ctrl+Z." } catch (e: IllegalArgumentException) { it.combineError = e.message }
         }
     }
+    /** F043: every page on one long page. */
+    fun combineOnePage() {
+        val t = active ?: return; t.combineNote = null; t.combineError = null
+        val before = t.doc.view.pageCount; val gap = if (t.combineBorder) 12f else 0f
+        guarded("join the pages into one", "Joining the pages into one long page", tab = t) {
+            try {
+                it.doc.joinIntoOnePage(gap)
+                val sz = it.doc.view.pageSize(0)
+                it.combineNote = "$before pages are now one long page (${(sz.widthPt / 72f * 25.4f).toInt()} by ${(sz.heightPt / 72f * 25.4f).toInt()} mm)." +
+                    (if (sz.heightPt >= 14399f) " It was shrunk to fit the 5-metre limit that PDF readers keep to." else "") + " Links, bookmarks and form fields are not kept. Undo with Ctrl+Z."
+            } catch (e: IllegalArgumentException) { it.combineError = e.message }
+        }
+    }
     fun chooseOverlayFile(f: File) { val t = active ?: return; t.combineOver = f; t.combineError = null; t.combineNote = null }
     fun combineOverlay() {
         val t = active ?: return; val f = t.combineOver ?: return; t.combineNote = null; t.combineError = null
