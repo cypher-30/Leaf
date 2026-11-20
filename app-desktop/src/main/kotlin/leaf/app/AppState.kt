@@ -78,7 +78,7 @@ class AppState(
     private var nextTabId = 1
     /** True while a page that covers the window (a tool, Settings) or a question is in front of the reader: the reader is then hidden from screen readers and Tab (B004). */
     val readerCovered: Boolean get() = mergeOpen || (organiseOpen && doc != null) || splitOpen || printOpen || batchOpen || protectOpen || convertOpen || ocrOpen || compressOpen || settingsOpen ||
-        passwordPrompt != null || ownerPrompt != null || askDiscard != null || askOpenLink != null
+        passwordPrompt != null || ownerPrompt != null || askDiscard != null || askOpenLink != null || askSignedEdit != null
     /** Which files limit copying and the owner passwords typed for them (shared by every tool that copies; see [CopyLimits]). */
     val copyLimits = CopyLimits { tools.copyLimited(it) }
     val active: DocTab? get() = tabs.firstOrNull { it.id == activeId }
@@ -1512,6 +1512,22 @@ class AppState(
         if (wrong) copyLimits.setPassword(file, "")
         ownerPrompt = OwnerPrompt(file, action, wrong, retry)
     }
+    /** F034: the question asked before the first change to a signed file in a tab. */
+    class SignedAsk(val tab: DocTab, val name: String, val go: () -> Unit)
+    var askSignedEdit by mutableStateOf<SignedAsk?>(null)
+        private set
+    /** True when [t] is a signed file not yet agreed to change: asks, and [go] makes the change once the person agrees. */
+    private fun signedGate(t: DocTab, go: () -> Unit): Boolean {
+        if (!t.signedFile || t.signedEditAgreed) return false
+        askSignedEdit = SignedAsk(t, t.doc.sourceName, go)
+        return true
+    }
+    fun answerSignedEdit(change: Boolean) {
+        val a = askSignedEdit ?: return
+        askSignedEdit = null
+        if (change) { a.tab.signedEditAgreed = true; a.go() } else { a.tab.pendingNotes.clear(); a.tab.formPending.clear(); a.tab.refresh() }
+    }
+
     /** B005: a file with limits is changed only after its owner password; the changed versions keep the same limits. [retry] makes the change again. */
     private fun askToUnlock(t: DocTab, file: File, wrong: Boolean, retry: () -> Unit) {
         askOwnerPassword(file, "change", wrong) {
@@ -1799,6 +1815,7 @@ class AppState(
 
     private fun guarded(what: String, label: String, soft: Boolean = false, tab: DocTab? = null, settled: Boolean = false, f: (DocTab) -> Unit) {
         val t = tab ?: active ?: return
+        if (signedGate(t) { guarded(what, label, soft, t, settled, f) }) return
         if (!settled && hasLiveText(t)) { settleDraft(t, keep = true) { javax.swing.SwingUtilities.invokeLater { guarded(what, label, soft, t, settled = true, f = f) } }; return }
         // Pen strokes still waiting are written first, so this edit (a turn, an Undo, a Save) sees them and does not leave them behind.
         if (t.inkBuffer.isNotEmpty()) { flushInk(t) { guarded(what, label, soft, t, settled, f) }; return }

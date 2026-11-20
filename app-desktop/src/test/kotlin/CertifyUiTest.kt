@@ -76,7 +76,7 @@ class CertifyUiTest {
         s.open(f, wait = true); val t = s.active!!
         val end = System.nanoTime() + 20_000_000_000L; while (!t.signedFile && System.nanoTime() < end) { Thread.sleep(20); javax.swing.SwingUtilities.invokeAndWait { } }
         assertTrue(t.signedFile, "the tab knows the file is signed")
-        s.rotate(); idle(s); assertTrue(t.doc.dirty)
+        s.rotate(); idle(s); assertTrue(s.askSignedEdit != null, "asks before the first change (F034)"); s.answerSignedEdit(true); idle(s); assertTrue(t.doc.dirty)
         s.save(); idle(s)
         assertTrue(before.contentEquals(f.readBytes()), "the signed file on disk is untouched")
         assertTrue(s.message!!.title.contains("signed"), s.message?.title); assertTrue(t.doc.dirty, "the change is still unsaved, not lost")

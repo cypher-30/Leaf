@@ -55,6 +55,10 @@ with Leaf("F034/F035 certificates") as L:
 
     # Leaf changes a signed file (turn a page): the unsaved change is reflected in the check
     L.cmd("rotate"); L.call("wait", ms=1200)
+    d = L.state()["dialogs"]
+    L.check("T-F034-08", "F034", any(x.startswith("signed-edit:") for x in d) and L.has("This file is signed"), "the first change to a signed file asks first (F034) [%s]" % d, L.shot("f034-ask-edit"))
+    L.click("Change it and save a copy"); L.call("wait", ms=1500)
+    L.check("T-F034-09", "F034", not L.state()["dialogs"] and L.state()["unsaved"] is True, "agreeing makes the change; Save a copy keeps it")
     L.cmd("certify"); L.call("wait", ms=2500)
     L.check("T-F035-03", "F035", L.has("saved again after it was signed") and not L.has("The signature is genuine"), "after Leaf changes a signed file the panel no longer calls it unchanged", L.shot("f035-changed"))
 

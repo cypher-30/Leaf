@@ -106,6 +106,23 @@ private fun DropOverlay() {
     }
 }
 
+/** F034: asked once per tab before the first change to a signed file. The signed file itself is never saved over (Save is refused), so the changes go to a copy. */
+@Composable
+private fun SignedEditDialog(name: String, onCopy: () -> Unit, onCancel: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Leaf.colors.scrim), contentAlignment = Alignment.Center) {
+        LeafSurfaceCard(Modifier.width(440.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp)) {
+                Txt("This file is signed", Leaf.type.title)
+                Txt("$name has a certificate signature. Changing it would break that signature, so Leaf keeps the signed file as it is: your changes can only be kept with Save a copy.", Leaf.type.body, Leaf.colors.textMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                    LeafButton("Change it and save a copy", onCopy, kind = ButtonKind.Primary)
+                    LeafButton("Cancel", onCancel)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Leaf.colors.scrim), contentAlignment = Alignment.Center) {
@@ -402,6 +419,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                 state.askOpenLink?.let { a ->
                     OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })
                 }
+                state.askSignedEdit?.let { ask -> SignedEditDialog(ask.name, onCopy = { state.answerSignedEdit(true) }, onCancel = { state.answerSignedEdit(false) }) }
                 state.askDiscard?.let { go ->
                     DiscardDialog(onKeep = { state.askDiscard = null }, onDiscard = { state.askDiscard = null; go() })
                 }

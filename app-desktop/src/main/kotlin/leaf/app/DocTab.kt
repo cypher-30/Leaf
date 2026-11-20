@@ -204,6 +204,8 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
 
     /** True when the file on disk carries a certificate signature: Save must not write over it (that would break the signature). Worked out off the UI thread after the file opens. */
     var signedFile by mutableStateOf(false)
+    /** F034: the person agreed to change this signed file (the changes can only be kept with Save a copy). Asked once per tab. */
+    var signedEditAgreed by mutableStateOf(false)
 
     // ---- Read aloud (F007), one set per tab ----
     var speechOpen: Boolean
