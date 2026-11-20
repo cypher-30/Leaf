@@ -61,3 +61,16 @@ with Leaf("helpers: other files, fast web, PDF/A, spelling") as L:
     if e:
         L.call("click", x=e[0][1], y=e[0][2]); L.key("ctrl+a"); L.type("Getting started with the honey bee recieve"); L.call("wait", ms=2500)
         L.check("T-F026-02", "F026", L.has("Check the spelling of: recieve") and L.state()["unsaved"] is not None, "a misspelt word is pointed out under the box and not changed", L.shot("f026-flagged"))
+
+# ---- 2026-11-20: an XPS or DjVu file opened like a PDF becomes a new working copy in a tab (F009) ----
+with Leaf("open other kinds as a tab") as L:
+    for n in ("leaf-test-8.xps", "leaf-test-9.djvu"):
+        f = L.copy(n)
+        L.open(f)
+        for _ in range(30):
+            if L.state()["busy"] is None: break
+            L.call("wait", ms=1000)
+        st = L.state()
+        tab = next((t for t in st["tabs"] if t["active"]), {})
+        L.check("T-F009-%s" % n.split(".")[-1].upper(), "F009", tab.get("name") == os.path.splitext(n)[0] + ".pdf" and (st["pages"] or 0) >= 1 and st["file"] is None,
+                "opening %s shows it as a new PDF in a tab [%s, %s pages]" % (n, tab.get("name"), st["pages"]), L.shot("f009-open-" + n.split(".")[-1]))

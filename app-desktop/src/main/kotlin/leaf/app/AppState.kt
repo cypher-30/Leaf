@@ -222,6 +222,7 @@ class AppState(
             message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false)
             return
         }
+        if (!file.name.endsWith(".pdf", ignoreCase = true) && convertibleForOpening(file)) { openConverted(file, wait); return }
         background("Opening ${file.name}", wait, onError = {
             message = Message("Could not open this file", "${file.name} is not a PDF Leaf can read, or it is damaged. (${it.message ?: "no detail"})", true)
         }) {
@@ -1074,6 +1075,37 @@ class AppState(
     }
     fun cancelPasswordPrompt() { passwordPrompt = null }
 
+    /** True for a file Leaf can turn into a PDF to read it: Office, web, text, XPS, DjVu and e-book files (Convert > Other files) and comic books (.cbz). */
+    fun convertibleForOpening(file: File): Boolean {
+        val ext = file.extension.lowercase()
+        if (ext == "cbz") return true
+        return ext.isNotEmpty() && ext !in leaf.pdf.PICTURE_EXTENSIONS && runCatching { tools.documentKinds() }.getOrDefault(emptyList()).any { ext in it.extensions }
+    }
+
+    /**
+     * F009/F056: opens a file that is not a PDF by making a PDF from it first, in Leaf's own folder, and showing that as a new working copy.
+     * The original is never changed; Save a copy keeps the PDF where the person chooses.
+     */
+    private fun openConverted(file: File, wait: Boolean) {
+        background("Making a PDF from ${file.name} to open it", wait, onError = {
+            message = Message("Could not open this file", it.message ?: "Leaf could not make a PDF from ${file.name}.", true)
+        }) {
+            val dir = File(leaf.pdf.jvm.PdfBoxTools.dataDir, "opened").apply { mkdirs() }
+            val out = File(dir, "${file.nameWithoutExtension}-${System.currentTimeMillis()}.pdf")
+            try {
+                if (file.extension.equals("cbz", ignoreCase = true)) {
+                    val pages = Comics.extract(file, File(leaf.pdf.jvm.PdfBoxTools.dataDir, "comic pages"))
+                    try { tools.picturesToPdf(pages, leaf.pdf.PageFit.PictureSize, out) } finally { pages.firstOrNull()?.parentFile?.deleteRecursively() }
+                } else tools.convertDocument(file, out, cancelled = { false })
+                val d = leaf.pdf.jvm.Pdf.openRecovered(null, out, file.nameWithoutExtension + ".pdf")
+                val tab = DocTab(nextTabId++, null, d, defaultZoomState).also { it.refresh() }
+                active?.releaseMemory()
+                tabs.add(tab); activeId = tab.id
+                message = Message("Opened as a new PDF", "Leaf made a PDF from ${file.name} so you can read and change it. The original is not changed. Use Save a copy to keep the PDF.", false)
+            } finally { out.delete() }
+        }
+    }
+
     // ---- Convert: PDF to pictures, pictures to PDF (F053) ----
     class ConvertSource(val file: File, val pages: Int)
     /** Pages saved as pictures: the [result], and the pages' count asked for. */
@@ -1771,8 +1803,8 @@ class AppState(
         when {
             files.isEmpty() -> return
             files.size > 1 -> message = Message("Drop one PDF at a time", "You dropped ${files.size} files. Leaf opens one PDF at a time, so drop just the one you want to read.", false)
-            !files[0].isFile || !files[0].name.endsWith(".pdf", ignoreCase = true) ->
-                message = Message("That is not a PDF", "${files[0].name} is not a PDF file, so Leaf did not open it.", false)
+            !files[0].isFile || (!files[0].name.endsWith(".pdf", ignoreCase = true) && !convertibleForOpening(files[0])) ->
+                message = Message("That is not a PDF", "${files[0].name} is not a PDF file or a kind Leaf can turn into one, so Leaf did not open it.", false)
             else -> open(files[0])
         }
     }

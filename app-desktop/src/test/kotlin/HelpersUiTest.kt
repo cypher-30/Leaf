@@ -22,6 +22,20 @@ class HelpersUiTest {
         val (f, tool) = s.docDone!!; assertEquals("Ghostscript XPS", tool); assertEquals(dir, f.parentFile); Pdf.open(f).use { assertTrue(it.view.pageCount >= 1) }
         s.chooseDocSource(copy("leaf-test-8.xps")); assertEquals("leaf-test-8 2.pdf", s.docTarget()!!.name, "an existing PDF is never overwritten"); assertNull(s.docDone)
     }
+    /** F009: an XPS, DjVu or e-book file opened (or dropped) like a PDF becomes a new working copy in a tab; nothing is written next to it. */
+    @Test fun openingAnXpsOrDjvuFileShowsItAsANewPdf() {
+        val s = AppState()
+        for (n in listOf("leaf-test-8.xps", "leaf-test-9.djvu")) {
+            val f = copy(n); val before = dir.list()!!.toSet()
+            assertTrue(s.convertibleForOpening(f), n)
+            s.open(f, wait = true); waitFor { s.busy == null }
+            val t = s.active!!; assertNull(t.file, "a working copy with no file of its own"); assertEquals(f.nameWithoutExtension + ".pdf", t.doc.sourceName)
+            assertTrue(t.doc.view.pageCount >= 1); assertEquals("Opened as a new PDF", s.message?.title)
+            assertEquals(before, dir.list()!!.toSet(), "nothing written next to $n")
+        }
+        assertFalse(s.convertibleForOpening(File(dir, "x.xyz")))
+        s.tabs.toList().forEach { it.close() }
+    }
     @Test fun aFileOfAKindLeafDoesNotKnowOrOneThatIsBrokenSaysWhy() {
         val s = AppState(); s.openConvert(3)
         s.chooseDocSource(File(dir, "x.xyz").also { it.writeText("x") }); s.convertDocument(wait = true); waitFor { s.docError != null }; assertNull(s.docDone); assertTrue(s.docError!!.contains("cannot turn"), s.docError)
