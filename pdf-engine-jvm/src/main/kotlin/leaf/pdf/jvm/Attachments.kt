@@ -52,6 +52,28 @@ internal object PdfAttachments {
         existing[key] = spec; tree.names = existing
     }
 
+    /** See [leaf.pdf.PdfDocument.pinAttachment]. The clip is 16 by 20 points and always stays on the page. */
+    fun pin(d: PDDocument, page: Int, x: Float, y: Float, name: String, data: ByteArray, description: String) {
+        require(name.isNotBlank()) { "The file has no name." }
+        require(page in 0 until d.numberOfPages) { "That page is not in this document." }
+        require(data.size <= 200 * 1024 * 1024) { "That file is bigger than 200 MB, which is too big to carry inside a PDF." }
+        val p = d.getPage(page); val f = PageFrame(p)
+        val w = 16f / f.displayedWidth; val h = 20f / f.displayedHeight
+        val l = x.coerceIn(0f, 1f - w); val t = y.coerceIn(0f, 1f - h)
+        val a1 = f.point(l, t); val a2 = f.point(l + w, t + h)
+        val ef = PDEmbeddedFile(d, data.inputStream()); ef.size = data.size; ef.creationDate = Calendar.getInstance()
+        val spec = PDComplexFileSpecification(); spec.file = name; spec.fileUnicode = name; spec.embeddedFile = ef; spec.embeddedFileUnicode = ef
+        if (description.isNotBlank()) spec.fileDescription = description
+        val a = PDAnnotationFileAttachment()
+        a.file = spec; a.attachmentName = PDAnnotationFileAttachment.ATTACHMENT_NAME_PAPERCLIP
+        a.contents = description.ifBlank { name }
+        a.rectangle = org.apache.pdfbox.pdmodel.common.PDRectangle(minOf(a1.first, a2.first), minOf(a1.second, a2.second), kotlin.math.abs(a2.first - a1.first), kotlin.math.abs(a2.second - a1.second))
+        a.color = org.apache.pdfbox.pdmodel.graphics.color.PDColor(floatArrayOf(0.12f, 0.45f, 0.33f), org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB.INSTANCE)
+        a.isPrinted = false
+        a.constructAppearances(d)
+        val an = p.annotations; an.add(a); p.annotations = an
+    }
+
     fun remove(d: PDDocument, key: String) {
         val tree = d.documentCatalog.names?.embeddedFiles
         var done = false

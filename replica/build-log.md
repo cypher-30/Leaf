@@ -691,3 +691,8 @@ Found by a review of the live-preview controller before hand-off; each has a reg
 - Arrow keys: a picked picture takes the keyboard when clicked and the arrows move it 1 point (10 with Shift) as one undo step each (`nudgeKey`, `AppState.nudgePicked`); a chosen text box does the same when it has the focus. The window-wide arrow keys are unchanged, so typing in a box is never taken over.
 - Tests: `PictureTiltTest` (same middle, bigger box, undo, refusal), `NudgeTest`; driver `f020_tilt.py` T-F020-10/11.
 - Still not built in F020: crop by dragging handles (crop stays by percentages in the panel); restyling text that is part of the page (Edit text does the words, not their font).
+
+## Pin a file to a page as a paperclip (F016), 2026-11-20
+- `PdfDocument.pinAttachment(page, x, y, name, data)` (`PdfAttachments.pin`): a FileAttachment note with the paperclip icon, a drawn appearance (so every reader shows it), not printed, 16x20 pt, kept on the page; one undo step. Listed with the other attached files and removable from there.
+- Attached files panel: "Pin a file to page N..." puts the clip in the top right corner of the page being read. Not built: dragging the clip to another spot (it can be removed and pinned again on another page).
+- Tests: `AttachmentsTest.aPinnedFileIsAPaperclipOnThePage` (bytes, appearance, on the page, survives saving, undo); driver `f016_attach.py` T-F016-04.

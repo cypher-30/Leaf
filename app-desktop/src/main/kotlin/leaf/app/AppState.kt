@@ -2620,6 +2620,19 @@ class AppState(
             catch (e: IllegalArgumentException) { it.attachError = e.message } catch (e: java.io.IOException) { it.attachError = "Leaf could not read \"${f.name}\"." }
         }
     }
+    /** F016: pins [f] to the page being read as a paperclip in its top right corner. */
+    fun pinFile(f: File) {
+        val t = active ?: return; t.attachNote = null; t.attachError = null
+        if (f.length() > 200L * 1024 * 1024) { t.attachError = "That file is over 200 MB. Leaf keeps the whole PDF in memory while editing, so attach something smaller."; return }
+        val page = t.currentPage
+        guarded("pin the file", "Pinning the file to the page", tab = t) {
+            try {
+                val w = 16f / it.doc.view.pageSize(page).widthPt
+                it.doc.pinAttachment(page, 1f - w - 0.04f, 0.03f, f.name, f.readBytes()); refreshAttach(it)
+                it.attachNote = "\"${f.name}\" is pinned to page ${page + 1} as a paperclip in its top right corner. Other PDF readers open it from there. Undo with Ctrl+Z takes it off."
+            } catch (e: IllegalArgumentException) { it.attachError = e.message } catch (e: java.io.IOException) { it.attachError = "Leaf could not read \"${f.name}\"." }
+        }
+    }
     fun removeAttachment(a: leaf.pdf.AttachmentInfo) {
         val t = active ?: return; t.attachNote = null; t.attachError = null
         guarded("take the file out", "Taking the file out", tab = t) {

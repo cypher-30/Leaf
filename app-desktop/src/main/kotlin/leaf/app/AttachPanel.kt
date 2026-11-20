@@ -46,6 +46,8 @@ fun AttachPanel(state: AppState, modifier: Modifier = Modifier) {
             }
             Txt("Add a file", Leaf.type.label)
             LeafButton("Attach a file...", { pickers?.file("Choose the file to carry inside this PDF", save = false)?.let { state.attachFile(it) } }, kind = ButtonKind.Primary, icon = LeafIcons.Check, enabled = idle && pickers != null)
+            LeafButton("Pin a file to page ${tab.currentPage + 1}...", { pickers?.file("Choose the file to pin to this page", save = false)?.let { state.pinFile(it) } }, kind = ButtonKind.Secondary, icon = LeafIcons.Add, enabled = idle && pickers != null)
+            Txt("Pinning puts a paperclip on the page, so people see the file where it belongs.", Leaf.type.caption, Leaf.colors.textMuted)
             Txt("Saving the PDF with an attached file makes it bigger by the size of that file. Taking a file out is one undo step.", Leaf.type.caption, c.textMuted)
         }
     }

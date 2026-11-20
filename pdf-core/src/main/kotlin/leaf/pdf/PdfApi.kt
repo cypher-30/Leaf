@@ -634,6 +634,8 @@ interface PdfDocument : AutoCloseable {
     fun attachmentBytes(key: String): ByteArray
     /** Carries [data] inside the PDF under [name] (renamed "name (2)" if taken). One undo step. */
     fun addAttachment(name: String, data: ByteArray, description: String = "")
+    /** F016: pins [data] to [page] as a paperclip note near ([x], [y]) (fractions of the page as shown, the clip's top left). Opening the note in a reader offers the file. One undo step. */
+    fun pinAttachment(page: Int, x: Float, y: Float, name: String, data: ByteArray, description: String = "")
     /** Takes an attached file out of the PDF. One undo step. */
     fun removeAttachment(key: String)
     /** Adds all of [fields] in one undo step. If one cannot be added (a clashing name, say) nothing is added and the plain reason is thrown. */

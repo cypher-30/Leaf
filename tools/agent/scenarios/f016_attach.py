@@ -22,3 +22,7 @@ with Leaf("F016 attached files") as L:
     L.check("T-F016-02", "F016", L.has("1 attached file") and L.has("leaf-test-2-form.pdf") and st["unsaved"] is True and st["can_undo"] is True, "attaching lists the file and is one undo step", L.shot("f016-attached"))
     L.click("Take it out of the PDF", exact=True); idle(L); L.call("wait", ms=1200)
     L.check("T-F016-03", "F016", L.has("This PDF has no attached files."), "taking it out empties the list", L.shot("f016-removed"))
+    L.call("answer_dialogs", paths=[extra])
+    L.click("Pin a file to page 1...", exact=True); idle(L); L.call("wait", ms=1500)
+    L.check("T-F016-04", "F016", L.has("1 attached file") and L.has("pinned to page 1") and L.state()["can_undo"] is True,
+            "pinning a file lists it and says it is a paperclip on page 1 (the clip itself is checked by AttachmentsTest)", L.shot("f016-pinned"))

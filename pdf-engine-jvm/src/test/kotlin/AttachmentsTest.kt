@@ -9,6 +9,23 @@ import kotlin.test.assertFailsWith
 class AttachmentsTest {
     private fun open() = Pdf.open(File("../testdata/leaf-test-1-report.pdf"))
 
+    /** F016: a file pinned to a page is a paperclip note there, listed with the others, with its bytes; it survives a save; Undo takes it off. */
+    @Test fun aPinnedFileIsAPaperclipOnThePage() {
+        val data = "minutes".toByteArray()
+        open().use { d ->
+            d.pinAttachment(2, 0.9f, 0.05f, "minutes.txt", data)
+            val l = d.attachments(); assertEquals(1, l.size); assertEquals("minutes.txt", l[0].name); assertContentEquals(data, d.attachmentBytes(l[0].key))
+            val out = File.createTempFile("pinned", ".pdf").also { it.delete(); it.deleteOnExit() }
+            d.saveCopy(out)
+            org.apache.pdfbox.Loader.loadPDF(out).use { p ->
+                val a = p.getPage(2).annotations.filterIsInstance<org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationFileAttachment>().single()
+                assertTrue(a.appearance?.normalAppearance != null, "drawn, so every reader shows the clip")
+                assertTrue(a.rectangle.upperRightX <= p.getPage(2).cropBox.upperRightX + 0.5f, "on the page")
+            }
+            d.undo(); assertTrue(d.attachments().isEmpty())
+        }
+    }
+
     @Test fun aPlainFileHasNoAttachments() { open().use { assertTrue(it.attachments().isEmpty()) } }
 
     @Test fun addedFileComesBackWithSameBytesAndDescription() = open().use { d ->
