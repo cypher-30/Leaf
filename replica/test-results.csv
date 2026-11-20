@@ -863,3 +863,6 @@ test,feature,result,note,evidence,date
 "T-F026-02","F026","pass","a misspelt word is pointed out under the box and not changed","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f026-flagged.png","2026-11-20"
 "T-F009-XPS","F009","pass","opening leaf-test-8.xps shows it as a new PDF in a tab [leaf-test-8.pdf, 1 pages]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f009-open-xps.png","2026-11-20"
 "T-F009-DJVU","F009","pass","opening leaf-test-9.djvu shows it as a new PDF in a tab [leaf-test-9.pdf, 1 pages]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f009-open-djvu.png","2026-11-20"
+"T-F047-01","F047","pass","choosing the PDF asks which pages and where [['insert:leaf-test-2-form.pdf']]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f047-ask.png","2026-11-20"
+"T-F047-02","F047","pass","after every 4 pages adds both form pages twice (11 -> 15) as one step [pages=15 dialogs=[]]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f047-every.png","2026-11-20"
+"T-F047-03","F047","pass","one Undo takes all the added pages away [pages=11]","","2026-11-20"

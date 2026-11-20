@@ -265,6 +265,26 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         }
     }
 
+    override fun insertPagesAt(source: File, pages: List<Int>, places: List<Int>, ownerPassword: String?) = editWith { d, openUntilSaved ->
+        require(pages.isNotEmpty()) { "No pages chosen." }
+        require(places.isNotEmpty()) { "No place chosen." }
+        val before = d.numberOfPages
+        require(places.all { it in 0..before }) { "That place is not in this document." }
+        val password = PdfProtect.requireMayCopy(source, ownerPassword)
+        val keepSet = pages.toSet()
+        // Last place first, so the earlier places still point at the same pages of the original.
+        for (at in places.sortedDescending()) {
+            val src = Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadBufferedFile(source), password); openUntilSaved += src
+            require(keepSet.all { it in 0 until src.numberOfPages }) { "${source.name} has ${src.numberOfPages} pages, so those pages do not fit." }
+            for (p in src.numberOfPages - 1 downTo 0) if (p !in keepSet) src.removePage(p)
+            val end = d.numberOfPages
+            org.apache.pdfbox.multipdf.PDFMergerUtility().appendDocument(d, src)
+            val added = (end until d.numberOfPages).map { d.getPage(it) }
+            for (k in added.indices.reversed()) d.removePage(end + k)
+            added.forEachIndexed { k, page -> if (at + k >= d.numberOfPages) d.pages.add(page) else d.pages.insertBefore(page, d.getPage(at + k)) }
+        }
+    }
+
     override fun addNotes(notes: List<leaf.pdf.Note>) = edit { d ->
         require(notes.isNotEmpty()) { "No notes to add." }
         notes.forEach { NoteWriter.add(d, it) }

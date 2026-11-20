@@ -78,7 +78,7 @@ class AppState(
     private var nextTabId = 1
     /** True while a page that covers the window (a tool, Settings) or a question is in front of the reader: the reader is then hidden from screen readers and Tab (B004). */
     val readerCovered: Boolean get() = mergeOpen || (organiseOpen && doc != null) || splitOpen || printOpen || batchOpen || protectOpen || convertOpen || ocrOpen || compressOpen || settingsOpen ||
-        passwordPrompt != null || ownerPrompt != null || askDiscard != null || askOpenLink != null || askSignedEdit != null
+        passwordPrompt != null || ownerPrompt != null || askDiscard != null || askOpenLink != null || askSignedEdit != null || insertAsk != null
     /** Which files limit copying and the owner passwords typed for them (shared by every tool that copies; see [CopyLimits]). */
     val copyLimits = CopyLimits { tools.copyLimited(it) }
     val active: DocTab? get() = tabs.firstOrNull { it.id == activeId }
@@ -1584,6 +1584,70 @@ class AppState(
             if (src != null && copyLimits.loadNow(src) && copyLimits.password(src).isEmpty()) { askOwnerPassword(src, "save pages from", false) { extractSelection(target, wait) }; return@background }
             t.doc.extractPages(pages, target, src?.let { copyLimits.passwordFor(it) })
             message = Message("Saved ${pages.size} page${if (pages.size == 1) "" else "s"}", "They are in ${target.name}. This file was not changed.", false)
+        }
+    }
+
+    // ---- Add pages from another PDF: which pages and where (F047) ----
+    class InsertAsk(val file: File, val pages: Int)
+    /** The question shown after choosing the PDF to take pages from; null when none. */
+    var insertAsk by mutableStateOf<InsertAsk?>(null)
+        private set
+    var insertRange by mutableStateOf("")
+    /** 0 = after the chosen pages (or at the end), 1 = after a typed page, 2 = after every few pages. */
+    var insertWhere by mutableStateOf(0)
+    var insertAfterPage by mutableStateOf("")
+    var insertEvery by mutableStateOf("")
+
+    /** Reads how many pages [file] has and asks which of them to add, and where. */
+    fun askInsert(file: File, wait: Boolean = false) {
+        val t = active ?: return
+        if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so its pages were not added.", false); return }
+        if (sameFile(t.file, file)) { message = Message("That is this file", "Choose a different PDF to take pages from.", false); return }
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        background("Reading ${file.name}", wait, onError = { message = Message("Could not read that PDF", "${file.name} is damaged or protected by a password. (${it.message ?: "no detail"})", true) }) {
+            val n = tools.pageCount(file)
+            insertRange = ""; insertWhere = 0; insertAfterPage = ""; insertEvery = ""
+            insertAsk = InsertAsk(file, n); message = null
+        }
+    }
+    fun cancelInsert() { insertAsk = null }
+
+    /** The pages to take and the places to put them, or a plain-words problem. */
+    fun insertChoice(): Result<Pair<List<Int>, List<Int>>> {
+        val a = insertAsk ?: return Result.failure(IllegalStateException("Nothing to add."))
+        val t = active ?: return Result.failure(IllegalStateException("No file is open."))
+        val n = t.doc.view.pageCount
+        val pages = when (val r = leaf.pdf.parsePageRange(insertRange, a.pages)) {
+            is leaf.pdf.RangeResult.Pages -> r.pages.takeIf { it.isNotEmpty() } ?: return Result.failure(IllegalArgumentException("Choose at least one page."))
+            is leaf.pdf.RangeResult.Problem -> return Result.failure(IllegalArgumentException(r.message))
+        }
+        val place = when (insertWhere) {
+            1 -> leaf.pdf.InsertPlace.At(insertAfterPage.trim().toIntOrNull() ?: return Result.failure(IllegalArgumentException("Type the page number to add them after (0 puts them first).")))
+            2 -> leaf.pdf.InsertPlace.Every(insertEvery.trim().toIntOrNull() ?: return Result.failure(IllegalArgumentException("Type how many pages go between each copy.")))
+            else -> leaf.pdf.InsertPlace.At((t.selection.maxOrNull() ?: (n - 1)) + 1)
+        }
+        return leaf.pdf.insertPlaces(n, place).map { pages to it }
+    }
+
+    /** Adds the chosen pages at the chosen places as one undoable step. */
+    fun confirmInsert(wait: Boolean = false) {
+        val a = insertAsk ?: return
+        val t = active ?: return
+        val (pages, places) = insertChoice().getOrElse { return }
+        val file = a.file
+        insertAsk = null
+        background("Adding pages from ${file.name}", wait, onError = {
+            if (it.message == WRONG_PASSWORD) askOwnerPassword(file, "take pages from", true) { insertAsk = a; confirmInsert(wait) }
+            else message = Message("Could not add the pages", "${file.name}: ${it.message ?: "no detail"}", true)
+        }) {
+            if (copyLimits.loadNow(file) && copyLimits.password(file).isEmpty()) { askOwnerPassword(file, "take pages from", false) { insertAsk = a; confirmInsert(wait) }; return@background }
+            val before = t.doc.revision
+            t.doc.insertPagesAt(file, pages, places, copyLimits.passwordFor(file))
+            if (t.doc.revision != before) { t.cache.clear(); t.linkCache.clear() }
+            t.selection = if (places.size == 1) (places[0] until places[0] + pages.size).toSet() else emptySet()
+            message = if (places.size > 1) Message("Added ${pages.size} page${if (pages.size == 1) "" else "s"} ${places.size} times", "A copy goes after every ${insertEvery.trim()} pages. Undo with Ctrl+Z.", false) else null
+            t.refresh()
+            if (t.doc.revision != before) researchAfterEdit(t)
         }
     }
 

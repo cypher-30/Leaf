@@ -476,6 +476,8 @@ interface PdfDocument : AutoCloseable {
     fun extractPages(pages: List<Int>, target: java.io.File, ownerPassword: String? = null)
     /** Adds [pages] (zero-based) of another PDF so they start at page index [at] (the count puts them last). One undoable step. [ownerPassword] as for [extractPages], for [source]. */
     fun insertPagesFrom(source: java.io.File, pages: List<Int>, at: Int, ownerPassword: String? = null)
+    /** Adds a copy of [pages] (zero-based) of [source] at each of [places] (see [insertPlaces]) in one undoable step. */
+    fun insertPagesAt(source: java.io.File, pages: List<Int>, places: List<Int>, ownerPassword: String? = null)
     /** Adds [notes] in one undoable step. */
     fun addNotes(notes: List<Note>)
     /** A plain-words reason why [text] cannot be written in a text box (for example a script Leaf has no font for), or null when it can. */
@@ -1198,6 +1200,28 @@ class PageSpec(val source: Int?, val turn: Int = 0, val like: Int = 0)
 
 /** The new page list and which pages (zero-based, in the new list) should be selected afterwards. */
 class ArrangePlan(val specs: List<PageSpec>, val selectAfter: Set<Int>)
+
+/** Where pages taken from another PDF go (F047). */
+sealed class InsertPlace {
+    /** Just after zero-based page [index] - 1, so 0 is the very start and the page count is the end. */
+    data class At(val index: Int) : InsertPlace()
+    /** After every [every] pages of this file: after page N, 2N, 3N... including the last page when the count divides evenly. */
+    data class Every(val every: Int) : InsertPlace()
+}
+
+/**
+ * The zero-based places (in the file as it is before anything is added) where a copy of the added pages goes, smallest first. A file of
+ * [pageCount] pages with [InsertPlace.Every] of 3 gets places 3, 6, 9... Null with a plain reason when the place does not fit.
+ */
+fun insertPlaces(pageCount: Int, place: InsertPlace): Result<List<Int>> = when (place) {
+    is InsertPlace.At -> if (place.index in 0..pageCount) Result.success(listOf(place.index)) else Result.failure(IllegalArgumentException("This file has $pageCount pages, so there is no page ${place.index} to add after."))
+    is InsertPlace.Every -> when {
+        place.every < 1 -> Result.failure(IllegalArgumentException("Type how many pages go between each copy, 1 or more."))
+        place.every > pageCount -> Result.failure(IllegalArgumentException("This file has only $pageCount pages, so \"every ${place.every} pages\" would add nothing."))
+        pageCount / place.every > 500 -> Result.failure(IllegalArgumentException("That would add the pages ${pageCount / place.every} times. Leaf adds them at most 500 times."))
+        else -> Result.success((1..pageCount / place.every).map { it * place.every })
+    }
+}
 
 object Arrange {
     private fun keep(n: Int) = (0 until n).map { PageSpec(it) }

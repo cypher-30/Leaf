@@ -81,6 +81,23 @@ class OrganiseUiTest {
         done(s)
     }
 
+    /** F047: the question after choosing the file: which pages, and where (after the chosen pages, after a page, after every few pages). */
+    @Test fun addingPagesAsksWhichAndWhere() {
+        val s = ready(); s.selectPage(1)
+        s.askInsert(form, wait = true); idle(s)
+        val a = s.insertAsk!!; assertEquals(2, a.pages)
+        assertEquals(listOf(0, 1) to listOf(2), s.insertChoice().getOrThrow(), "default: all pages after the chosen page")
+        s.insertRange = "5"; assertTrue(s.insertChoice().isFailure, "a page the other file does not have")
+        s.insertRange = "2"; s.insertWhere = 1; assertTrue(s.insertChoice().isFailure, "no page typed yet")
+        s.insertAfterPage = "0"; assertEquals(listOf(1) to listOf(0), s.insertChoice().getOrThrow())
+        s.insertWhere = 2; s.insertEvery = "5"; assertEquals(listOf(1) to listOf(5, 10), s.insertChoice().getOrThrow())
+        s.confirmInsert(wait = true); idle(s)
+        assertEquals(null, s.insertAsk); assertEquals(13, s.doc!!.view.pageCount); assertEquals(1, s.doc!!.revision, "one undoable step")
+        assertTrue(s.message!!.title.startsWith("Added 1 page 2 times"))
+        s.askInsert(form, wait = true); idle(s); s.cancelInsert(); assertEquals(null, s.insertAsk); assertEquals(13, s.doc!!.view.pageCount)
+        done(s)
+    }
+
     @Test fun homeCardWithNoFileAsksForOneThenOpensOrganise() {
         val s = AppState(); assertFalse(s.openOrganise())
         s.open(report, wait = true); assertTrue(s.organiseOpen, "it opens as soon as the file is open")

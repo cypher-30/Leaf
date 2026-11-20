@@ -105,7 +105,7 @@ class AgentServer(private val data: File, private val repo: File) {
         return linkedMapOf(
             "screen" to screen, "palette_open" to state.paletteOpen, "busy" to state.busy,
             "message" to state.message?.let { mapOf("title" to it.title, "body" to it.body, "danger" to it.danger) },
-            "dialogs" to listOfNotNull(if (state.askDiscard != null) "discard-changes" else null, state.askOpenLink?.let { "open-link:$it" }, state.passwordPrompt?.let { "password:${it.file.name}" }, state.ownerPrompt?.let { "owner-password:${it.file.name}" }, state.askSignedEdit?.let { "signed-edit:${it.name}" }),
+            "dialogs" to listOfNotNull(if (state.askDiscard != null) "discard-changes" else null, state.askOpenLink?.let { "open-link:$it" }, state.passwordPrompt?.let { "password:${it.file.name}" }, state.ownerPrompt?.let { "owner-password:${it.file.name}" }, state.askSignedEdit?.let { "signed-edit:${it.name}" }, state.insertAsk?.let { "insert:${it.file.name}" }),
             "tabs" to state.tabs.map { mapOf("id" to it.id, "name" to it.doc.sourceName, "unsaved" to it.doc.dirty, "active" to (it.id == state.activeId)) },
             "file" to t?.file?.path, "page" to t?.currentPage?.plus(1), "pages" to state.doc?.view?.pageCount, "zoom" to t?.zoom,
             "panel" to t?.panel?.label, "panel_folded" to t?.panelHidden,

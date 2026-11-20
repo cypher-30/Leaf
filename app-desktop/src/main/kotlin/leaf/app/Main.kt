@@ -352,7 +352,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                 )
                 if (state.organiseOpen && state.doc != null) OrganiseScreen(
                     state,
-                    onInsertFile = { pickers.file("Choose the PDF to take pages from", false)?.let { state.insertFromFile(it) } },
+                    onInsertFile = { pickers.file("Choose the PDF to take pages from", false)?.let { state.askInsert(it) } },
                     onExtract = {
                         val name = (state.doc?.sourceName ?: "pages").removeSuffix(".pdf").removeSuffix(".PDF") + " (pages).pdf"
                         pickers.file("Save the chosen pages as", true, name, state.active?.file?.parentFile)?.let { state.extractSelection(it) }
@@ -415,6 +415,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                 }
                 if (dropping) DropOverlay()
                 state.passwordPrompt?.let { p -> PasswordDialog(state, p) }
+                state.insertAsk?.let { a -> InsertDialog(state, a) }
                 state.ownerPrompt?.let { p -> OwnerPasswordDialog(state, p) }
                 state.askOpenLink?.let { a ->
                     OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })
