@@ -881,3 +881,5 @@ test,feature,result,note,evidence,date
 "T-F069-01","F069","pass","the Bates action shows what the first page will read","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f069-bates-options.png","2026-11-20"
 "T-F068-02","F068","pass","a batch of two files runs to the end and makes both results [outputs=['leaf-test-1-report (Bates).pdf', 'leaf-test-2-form (Bates).pdf']]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f069-bates-done.png","2026-11-20"
 "T-F069-02","F069","pass","Bates numbers count on: the second file starts at CASE-00111 (11 pages + 100) [notes shown]","","2026-11-20"
+"T-F033-07","F033","pass","choosing a picture shows its preview with the background made see-through [['Choose a picture of your signature -> 1 of 1 accepted']]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f033-upload-preview.png","2026-11-20"
+"T-F033-08","F033","pass","the picture signature is kept and placed on the page as one change [ready=True unsaved=True]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f033-upload-placed.png","2026-11-20"
