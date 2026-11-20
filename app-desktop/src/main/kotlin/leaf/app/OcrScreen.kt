@@ -105,6 +105,7 @@ fun OcrScreen(state: AppState, onChooseFile: () -> Unit, onStart: () -> Unit, on
                         }
                     }
                     if (state.ocrUnsaved) LeafBanner("Unsaved changes are not included", "This file has changes you have not saved. Scan to text uses the saved file, so save first if you want the changes in the copy.", BannerKind.Warning, Modifier.fillMaxWidth())
+                    CopyLimitNotice(state.copyLimits, state.ocrSource?.file, "pages", enabled = !busy)
                     if (src != null) {
                         Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                             Txt("What language is it in?", Leaf.type.title)
@@ -128,6 +129,7 @@ fun OcrScreen(state: AppState, onChooseFile: () -> Unit, onStart: () -> Unit, on
                             val why = when {
                                 working -> "Leaf is reading the pages."
                                 busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
+                                state.ocrSource?.file?.let { state.copyLimits.blocks(it) } == true -> CopyLimits.WHY
                                 state.ocrChosen.isEmpty() -> "Tick at least one language."
                                 else -> null
                             }

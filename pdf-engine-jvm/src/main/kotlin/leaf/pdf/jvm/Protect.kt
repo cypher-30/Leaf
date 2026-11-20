@@ -41,6 +41,36 @@ internal object PdfProtect {
         }
     } catch (_: InvalidPasswordException) { ownerPassword.isNotEmpty() && copyLimited(file, "") } // a wrong owner password leaves the limit in place
 
+    /**
+     * The one gate for every tool that copies a file's pages, words or pictures into something new: a file whose owner turned off copying
+     * needs its owner password. Throws [COPY_LIMITED] when none was typed and [WRONG] when the typed one is not the owner's.
+     */
+    fun requireMayCopy(file: File, ownerPassword: String?): String {
+        if (!copyLimited(file, "")) return ""
+        val typed = ownerPassword.orEmpty()
+        require(typed.isNotEmpty()) { COPY_LIMITED }
+        require(mayCopy(file, typed)) { WRONG }
+        return typed
+    }
+
+    /**
+     * Before saving [d], a document read from a file with limits: PDFBox will not save it as it is, so the same limits are put back with
+     * AES-256. [ownerPassword] (typed by the person) stays the owner password; when none was typed (a file whose limits do not cover copying)
+     * a random one is used, so the new file keeps exactly the limits the original had. Files with a password to open never reach here.
+     */
+    fun keepLimits(d: org.apache.pdfbox.pdmodel.PDDocument, ownerPassword: String?) {
+        if (!d.isEncrypted) return
+        keepLimits(d, d.encryption.permissions, ownerPassword)
+    }
+
+    /** Puts the limits [permissions] (the /P value of a source file) on the new document [d]. */
+    fun keepLimits(d: org.apache.pdfbox.pdmodel.PDDocument, permissions: Int, ownerPassword: String?) {
+        val owner = ownerPassword?.takeIf { it.isNotEmpty() } ?: java.util.UUID.randomUUID().toString()
+        val policy = org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy(owner, "", org.apache.pdfbox.pdmodel.encryption.AccessPermission(permissions))
+        policy.encryptionKeyLength = 256
+        d.protect(policy)
+    }
+
     /** True when [password] opens [file] with the owner's rights, or the file does not limit copying. */
     fun mayCopy(file: File, password: String): Boolean = !copyLimited(file, password)
 

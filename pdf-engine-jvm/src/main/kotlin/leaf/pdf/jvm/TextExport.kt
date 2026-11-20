@@ -329,11 +329,7 @@ internal object PdfTextExport {
     }
 
     fun export(source: File, pages: List<Int>, format: TextFormat, options: TextExportOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, ownerPassword: String? = null): TextExportResult {
-        if (PdfProtect.copyLimited(source, "")) {
-            val typed = ownerPassword.orEmpty()
-            require(typed.isNotEmpty()) { PdfProtect.COPY_LIMITED }
-            require(PdfProtect.mayCopy(source, typed)) { PdfProtect.WRONG }
-        }
+        PdfProtect.requireMayCopy(source, ownerPassword)
         require(!target.exists()) { "${target.name} already exists. Choose a different name." }
         require(pages.isNotEmpty()) { "Choose at least one page." }
         val tmp = File(target.path + ".leaf-tmp")

@@ -76,6 +76,8 @@ class AppState(
     var activeId by mutableStateOf<Int?>(null)
         private set
     private var nextTabId = 1
+    /** Which files limit copying and the owner passwords typed for them (shared by every tool that copies; see [CopyLimits]). */
+    val copyLimits = CopyLimits { tools.copyLimited(it) }
     val active: DocTab? get() = tabs.firstOrNull { it.id == activeId }
     /** The document of the tab being shown (null on Home). */
     val doc: PdfDocument? get() = active?.doc
@@ -357,7 +359,7 @@ class AppState(
     /** Writes the merged file to [target] in the background, then opens it in a tab. The files being merged are never changed. */
     fun merge(target: File, wait: Boolean = false) {
         if (mergeItems.isEmpty() || mergePageTotal == null) return
-        val inputs = mergeItems.map { MergeInput(it.file, (it.result as leaf.pdf.RangeResult.Pages).pages) }
+        val inputs = mergeItems.map { MergeInput(it.file, (it.result as leaf.pdf.RangeResult.Pages).pages, copyLimits.passwordFor(it.file)) }
         val mix = if (mergeMix && inputs.size == 2) leaf.pdf.MixOptions(mergeMixEach.trim().toIntOrNull()?.coerceIn(1, 100) ?: 1, mergeMixReverse) else null
         val options = MergeOptions(bookmarkPerFile = mergeBookmarks, mix = mix)
         background("Merging ${inputs.size} files", wait, onError = { message = Message("Could not merge", it.message ?: "Unknown problem", true) }) {
@@ -496,7 +498,7 @@ class AppState(
         if (plan.problem != null || folder == null) return
         val names = splitNameList
         background("Splitting ${s.file.name} into ${plan.pieces.size} files", wait, onError = { message = Message("Could not split", it.message ?: "Unknown problem", true) }) {
-            val made = tools.split(s.file, plan.pieces, names, folder)
+            val made = tools.split(s.file, plan.pieces, names, folder, ownerPassword = copyLimits.passwordFor(s.file))
             splitDone = SplitDone(folder, made.size, made.maxOfOrNull { it.length() } ?: 0L); message = null
         }
     }
@@ -590,7 +592,7 @@ class AppState(
         val to = target ?: return
         val preset = compressPreset
         background("Making ${s.file.name} smaller", wait, onError = { message = Message("Could not compress", it.message ?: "Unknown problem", true) }) {
-            val r = tools.compress(s.file, preset, to)
+            val r = tools.compress(s.file, preset, to, ownerPassword = copyLimits.passwordFor(s.file))
             compressDone = CompressDone(r, preset, to); message = null
         }
     }
@@ -881,6 +883,8 @@ class AppState(
     var batchFolder by mutableStateOf<File?>(null)
     var batchCompress by mutableStateOf(leaf.pdf.CompressPreset.Balanced)
     var batchPassword by mutableStateOf("")
+    /** One owner password for the batch's files whose owner turned off copying (memory only). Empty: those files are skipped. */
+    var batchOwnerPassword by mutableStateOf("")
     var batchPasswordRepeat by mutableStateOf("")
     var batchShowPassword by mutableStateOf(false)
     var batchFormat by mutableStateOf(leaf.pdf.PictureFormat.Png)
@@ -920,6 +924,7 @@ class AppState(
         action = batchAction, folder = batchFolder, compress = batchCompress,
         languages = ocrLanguages.map { it.code }.filter { it in ocrChosen }, quality = ocrQuality, skipPagesWithText = ocrSkipText,
         password = batchPassword, format = batchFormat, detail = batchDetail, workflow = workflows.firstOrNull { it.name == workflowChosen },
+        ownerPassword = batchOwnerPassword,
     )
 
     /** Why the batch cannot start yet, in plain words, or null. */
@@ -1110,7 +1115,7 @@ class AppState(
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         background("Reading ${file.name}", wait, onError = {
             message = Message("Could not read this file", "${file.name} is damaged or protected by a password, so Leaf cannot convert it.", true)
-        }) { convertSource = ConvertSource(file, tools.pageCount(file)); convertRange = ""; picturesDone = null; textDone = null; convertTextSurvey = null; convertCopyLimited = null; textOwnerPassword = ""; message = null }
+        }) { convertSource = ConvertSource(file, tools.pageCount(file)); convertRange = ""; picturesDone = null; textDone = null; convertTextSurvey = null; message = null }
     }
 
     /** The pages typed in the range box, or a plain-words problem. */
@@ -1138,7 +1143,7 @@ class AppState(
             message = if (it is java.util.concurrent.CancellationException) Message("Stopped", "Nothing was saved and the original was not changed.", false)
                       else Message("Could not make the pictures", it.message ?: "Unknown problem", true)
         }) {
-            val r = tools.pdfToPictures(s.file, pages, format, detail, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() })
+            val r = tools.pdfToPictures(s.file, pages, format, detail, to, onProgress = { d, t -> convertProgress = d to t }, cancelled = { convertStop.get() }, ownerPassword = copyLimits.passwordFor(s.file))
             picturesDone = PicturesDone(r); convertProgress = null; message = null
         }
     }
@@ -1156,14 +1161,15 @@ class AppState(
     var convertTextSurvey by mutableStateOf<leaf.pdf.OcrSurvey?>(null)
         private set
     /** True when the chosen PDF's owner turned off copying: the words are only saved after the owner password is typed in [textOwnerPassword]. Null until read. */
-    var convertCopyLimited by mutableStateOf<Boolean?>(null)
-        private set
-    var textOwnerPassword by mutableStateOf("")
+    val convertCopyLimited: Boolean? get() = convertSource?.let { copyLimits.of(it.file) }
+    var textOwnerPassword: String
+        get() = convertSource?.let { copyLimits.password(it.file) }.orEmpty()
+        set(v) { convertSource?.let { copyLimits.setPassword(it.file, v) } }
 
     /** Reads how many pages of the chosen PDF have text (for the warning about scans). Off the UI thread; harmless to repeat. */
     suspend fun loadConvertTextSurvey() {
         val s = convertSource ?: return
-        if (convertCopyLimited == null) try { val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.copyLimited(s.file) }; if (convertSource === s) convertCopyLimited = l } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+        copyLimits.load(s.file)
         if (convertTextSurvey != null) return
         try { val sv = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tools.ocrSurvey(s.file) }; if (convertSource === s) convertTextSurvey = sv } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
     }
@@ -1414,7 +1420,7 @@ class AppState(
             message = if (it is java.util.concurrent.CancellationException) Message("Stopped", "Scan to text was stopped. Nothing was saved and the original was not changed.", false)
                       else Message("Could not scan", it.message ?: "Unknown problem", true)
         }) {
-            val r = tools.ocr(s.file, languages, quality, skip, to, onProgress = { done, total -> ocrProgress = done to total }, cancelled = { ocrStop.get() })
+            val r = tools.ocr(s.file, languages, quality, skip, to, onProgress = { done, total -> ocrProgress = done to total }, cancelled = { ocrStop.get() }, ownerPassword = copyLimits.passwordFor(s.file))
             ocrDone = OcrDone(r, to, allSkipped = r.pagesSkipped == s.survey.pages); ocrProgress = null; message = null
         }
     }
@@ -1495,12 +1501,37 @@ class AppState(
     /** A blank page after the last selected page, or at the end when nothing is selected. */
     fun insertBlank() { val n = pageCountNow(); if (n > 0) arrange("add a blank page", "Adding a blank page", leaf.pdf.Arrange.blankAfter(n, selection.maxOrNull() ?: (n - 1))) }
 
+    /** A question for the owner password of [file], whose owner turned off copying; [retry] runs the tool again once it is typed. */
+    class OwnerPrompt(val file: File, val action: String, val wrong: Boolean, val retry: () -> Unit)
+    var ownerPrompt by mutableStateOf<OwnerPrompt?>(null)
+        private set
+    private fun askOwnerPassword(file: File, action: String, wrong: Boolean, retry: () -> Unit) {
+        if (wrong) copyLimits.setPassword(file, "")
+        ownerPrompt = OwnerPrompt(file, action, wrong, retry)
+    }
+    /** B005: a file with limits is changed only after its owner password; the changed versions keep the same limits. [retry] makes the change again. */
+    private fun askToUnlock(t: DocTab, file: File, wrong: Boolean, retry: () -> Unit) {
+        askOwnerPassword(file, "change", wrong) {
+            val pw = copyLimits.password(file)
+            if (t.doc.unlockForEditing(pw)) retry() else askToUnlock(t, file, true, retry)
+        }
+    }
+
+    /** Keeps [password] for this session and runs the waiting tool again. */
+    fun answerOwnerPrompt(password: String) { val p = ownerPrompt ?: return; if (password.isEmpty()) return; copyLimits.setPassword(p.file, password); ownerPrompt = null; p.retry() }
+    fun cancelOwnerPrompt() { ownerPrompt = null }
+
     /** Saves the selected pages as a new PDF (the open file is not changed). */
     fun extractSelection(target: File, wait: Boolean = false) {
         val t = active ?: return
         val pages = t.selection.sorted(); if (pages.isEmpty()) return
-        background("Saving ${pages.size} page${if (pages.size == 1) "" else "s"}", wait, onError = { message = Message("Could not save the pages", it.message ?: "Unknown problem", true) }) {
-            t.doc.extractPages(pages, target)
+        val src = t.file
+        background("Saving ${pages.size} page${if (pages.size == 1) "" else "s"}", wait, onError = {
+            if (src != null && it.message == WRONG_PASSWORD) askOwnerPassword(src, "save pages from", true) { extractSelection(target, wait) }
+            else message = Message("Could not save the pages", it.message ?: "Unknown problem", true)
+        }) {
+            if (src != null && copyLimits.loadNow(src) && copyLimits.password(src).isEmpty()) { askOwnerPassword(src, "save pages from", false) { extractSelection(target, wait) }; return@background }
+            t.doc.extractPages(pages, target, src?.let { copyLimits.passwordFor(it) })
             message = Message("Saved ${pages.size} page${if (pages.size == 1) "" else "s"}", "They are in ${target.name}. This file was not changed.", false)
         }
     }
@@ -1512,10 +1543,14 @@ class AppState(
         if (sameFile(t.file, file)) { message = Message("That is this file", "Choose a different PDF to take pages from.", false); return }
         if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
         val at = (t.selection.maxOrNull() ?: (t.doc.view.pageCount - 1)) + 1
-        background("Adding pages from ${file.name}", wait, onError = { message = Message("Could not add the pages", "${file.name} is damaged or protected by a password. (${it.message ?: "no detail"})", true) }) {
+        background("Adding pages from ${file.name}", wait, onError = {
+            if (it.message == WRONG_PASSWORD) askOwnerPassword(file, "take pages from", true) { insertFromFile(file, wait) }
+            else message = Message("Could not add the pages", "${file.name} is damaged or protected by a password. (${it.message ?: "no detail"})", true)
+        }) {
+            if (copyLimits.loadNow(file) && copyLimits.password(file).isEmpty()) { askOwnerPassword(file, "take pages from", false) { insertFromFile(file, wait) }; return@background }
             val before = t.doc.revision
             val count = tools.pageCount(file)
-            t.doc.insertPagesFrom(file, (0 until count).toList(), at)
+            t.doc.insertPagesFrom(file, (0 until count).toList(), at, copyLimits.passwordFor(file))
             if (t.doc.revision != before) { t.cache.clear(); t.linkCache.clear() }
             t.selection = (at until at + count).toSet(); message = null; t.refresh()
             if (t.doc.revision != before) researchAfterEdit(t)
@@ -1765,7 +1800,12 @@ class AppState(
         // Pen strokes still waiting are written first, so this edit (a turn, an Undo, a Save) sees them and does not leave them behind.
         if (t.inkBuffer.isNotEmpty()) { flushInk(t) { guarded(what, label, soft, t, settled, f) }; return }
         val d = t.doc
-        background(label, onError = { t.pendingNotes.clear(); t.formPending.clear(); t.softFrom = -1; message = Message("Could not $what", it.message ?: "Unknown problem", true) }) {
+        background(label, onError = {
+            t.pendingNotes.clear(); t.formPending.clear(); t.softFrom = -1
+            val file = t.file
+            if (it.message == leaf.pdf.EDIT_LIMITED && file != null) askToUnlock(t, file, false) { guarded(what, label, soft, t, settled, f) }
+            else message = Message("Could not $what", it.message ?: "Unknown problem", true)
+        }) {
             val before = d.revision
             t.softFrom = if (soft) before else -1
             f(t)

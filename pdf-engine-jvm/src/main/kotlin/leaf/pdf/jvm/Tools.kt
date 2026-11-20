@@ -44,8 +44,8 @@ object PdfBoxTools : PdfTools {
 
     override fun readPictureText(picture: ByteArray, languages: List<String>): String = PdfOcr.readPicture(picture, dataDir, languages)
 
-    override fun pdfToPictures(source: File, pages: List<Int>, format: leaf.pdf.PictureFormat, detail: leaf.pdf.PictureDetail, folder: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.PicturesResult =
-        PdfPictures.toPictures(source, pages, format, detail, folder, onProgress, cancelled)
+    override fun pdfToPictures(source: File, pages: List<Int>, format: leaf.pdf.PictureFormat, detail: leaf.pdf.PictureDetail, folder: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, ownerPassword: String?): leaf.pdf.PicturesResult =
+        PdfPictures.toPictures(source, pages, format, detail, folder, onProgress, cancelled, ownerPassword)
 
     override fun pdfToText(source: File, pages: List<Int>, format: leaf.pdf.TextFormat, options: leaf.pdf.TextExportOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, ownerPassword: String?): leaf.pdf.TextExportResult =
         PdfTextExport.export(source, pages, format, options, target, onProgress, cancelled, ownerPassword)
@@ -57,18 +57,18 @@ object PdfBoxTools : PdfTools {
 
     override fun ocrSurvey(file: File): leaf.pdf.OcrSurvey = PdfOcr.survey(file)
 
-    override fun ocr(source: File, languages: List<String>, quality: leaf.pdf.OcrQuality, skipPagesWithText: Boolean, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.OcrResult {
+    override fun ocr(source: File, languages: List<String>, quality: leaf.pdf.OcrQuality, skipPagesWithText: Boolean, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, ownerPassword: String?): leaf.pdf.OcrResult {
         require(source.canonicalFile != target.canonicalFile) { "The searchable copy cannot replace the original. Choose a different name." }
-        return PdfOcr.ocr(source, dataDir, languages, quality, skipPagesWithText, target, onProgress, cancelled)
+        return PdfOcr.ocr(source, dataDir, languages, quality, skipPagesWithText, target, onProgress, cancelled, ownerPassword = ownerPassword)
     }
 
     override fun pageCount(file: File): Int = Loader.loadPDF(file).use { it.numberOfPages }
 
     override fun survey(file: File): leaf.pdf.CompressSurvey = PdfCompressor.survey(file)
 
-    override fun compress(source: File, preset: leaf.pdf.CompressPreset, target: File, onProgress: (Int, Int) -> Unit): leaf.pdf.CompressResult {
+    override fun compress(source: File, preset: leaf.pdf.CompressPreset, target: File, onProgress: (Int, Int) -> Unit, ownerPassword: String?): leaf.pdf.CompressResult {
         require(source.canonicalFile != target.canonicalFile) { "The smaller copy cannot replace the original. Choose a different name." }
-        return PdfCompressor.compress(source, preset, target, onProgress)
+        return PdfCompressor.compress(source, preset, target, onProgress, ownerPassword)
     }
 
     override fun blankPdf(paper: leaf.pdf.BlankPaper, pages: Int, target: File) {
@@ -98,9 +98,12 @@ object PdfBoxTools : PdfTools {
             val merger = PDFMergerUtility()
             val outline = PDDocumentOutline()
             var written = 0
+            var limits: Pair<Int, String>? = null // the first input with limits: the merged file keeps them
             inputs.forEachIndexed { i, input ->
-                val src = Loader.loadPDF(input.file)
+                val password = PdfProtect.requireMayCopy(input.file, input.ownerPassword)
+                val src = Loader.loadPDF(RandomAccessReadBufferedFile(input.file), password)
                 opened += src
+                if (limits == null && src.isEncrypted) limits = src.encryption.permissions to password
                 val keep = input.pages.toSet()
                 require(keep.isNotEmpty()) { "${input.file.name}: no pages chosen." }
                 require(keep.all { it in 0 until src.numberOfPages }) { "${input.file.name} has ${src.numberOfPages} pages, so the chosen pages do not fit." }
@@ -124,6 +127,7 @@ object PdfBoxTools : PdfTools {
                 mixOrder(firstCount, all.size - firstCount, mix).forEach { dest.addPage(all[it]) }
             }
             if (bookmarks) { outline.openNode(); dest.documentCatalog.documentOutline = outline } else dest.documentCatalog.documentOutline = null
+            limits?.let { (p, pw) -> PdfProtect.keepLimits(dest, p, pw) }
             dest.save(tmp)
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             return written
@@ -148,8 +152,9 @@ object PdfBoxTools : PdfTools {
     override fun bookmarks(source: File): List<leaf.pdf.BookmarkEntry> = PdfSplitPlanning.bookmarks(source)
     override fun planSplitBySize(source: File, maxBytes: Long, cancelled: () -> Boolean): leaf.pdf.SizeSplitPlan = PdfSplitPlanning.bySize(source, maxBytes, cancelled)
 
-    override fun split(source: File, pieces: List<List<Int>>, names: List<String>, folder: File, onProgress: (Int, Int) -> Unit): List<File> {
+    override fun split(source: File, pieces: List<List<Int>>, names: List<String>, folder: File, onProgress: (Int, Int) -> Unit, ownerPassword: String?): List<File> {
         require(pieces.isNotEmpty() && pieces.size == names.size) { "Nothing to split." }
+        val password = PdfProtect.requireMayCopy(source, ownerPassword)
         val madeFolder = !folder.exists()
         folder.mkdirs()
         require(folder.isDirectory) { "Leaf could not create the folder ${folder.path}." }
@@ -161,10 +166,11 @@ object PdfBoxTools : PdfTools {
                 val tmp = File(target.path + ".leaf-tmp")
                 try {
                     // A fresh copy per piece keeps forms and links inside the piece; PDFBox saves only what the kept pages use.
-                    Loader.loadPDF(source).use { d ->
+                    Loader.loadPDF(RandomAccessReadBufferedFile(source), password).use { d ->
                         val keep = pages.toSet()
                         require(keep.all { it in 0 until d.numberOfPages }) { "${source.name} has ${d.numberOfPages} pages, so the chosen pages do not fit." }
                         PdfSplitPrune.keepOnly(d, keep)
+                        PdfProtect.keepLimits(d, password)
                         d.save(tmp)
                     }
                     Files.move(tmp.toPath(), target.toPath())

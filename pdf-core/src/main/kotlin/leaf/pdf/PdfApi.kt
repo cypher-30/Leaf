@@ -447,11 +447,19 @@ interface PdfView : AutoCloseable {
  * An open document with editing and history. Every edit is undoable until the document is closed.
  * [save] overwrites the source file; [saveCopy] writes elsewhere and leaves the source untouched.
  */
+/** Said when a change is made to a file with limits before its owner password was given ([PdfDocument.unlockForEditing]). */
+const val EDIT_LIMITED = "The person who made this file limited what can be done with it. Type its owner password to change it; the changed file keeps the same limits."
+
 interface PdfDocument : AutoCloseable {
     val view: PdfView
     val sourceName: String
     /** True when the file this was opened from limits copying its words and pictures and it was opened without the owner password: Save a copy would drop that limit, so it is refused. */
     val copyLimited: Boolean get() = false
+    /**
+     * Gives the owner password of a file with limits (no copying, no printing...), so it can be changed: every version keeps the same
+     * limits and owner password. Returns false when [ownerPassword] is not the owner's. Until then a change is refused with [EDIT_LIMITED].
+     */
+    fun unlockForEditing(ownerPassword: String): Boolean = true
     val canUndo: Boolean
     val canRedo: Boolean
     /** True when the document differs from what is on disk. */
@@ -464,9 +472,10 @@ interface PdfDocument : AutoCloseable {
     /** Replaces the page list with [specs] in one undoable step: reorder, delete, duplicate, turn and new blank pages are all this. */
     fun arrange(specs: List<PageSpec>)
     /** Writes just [pages] (zero-based, document order) of the open version, including unsaved edits, to a new file. */
-    fun extractPages(pages: List<Int>, target: java.io.File)
-    /** Adds [pages] (zero-based) of another PDF so they start at page index [at] (the count puts them last). One undoable step. */
-    fun insertPagesFrom(source: java.io.File, pages: List<Int>, at: Int)
+    /** A file whose owner turned off copying needs [ownerPassword] (see [PdfTools.copyLimited]); a working copy opened without it is refused. */
+    fun extractPages(pages: List<Int>, target: java.io.File, ownerPassword: String? = null)
+    /** Adds [pages] (zero-based) of another PDF so they start at page index [at] (the count puts them last). One undoable step. [ownerPassword] as for [extractPages], for [source]. */
+    fun insertPagesFrom(source: java.io.File, pages: List<Int>, at: Int, ownerPassword: String? = null)
     /** Adds [notes] in one undoable step. */
     fun addNotes(notes: List<Note>)
     /** A plain-words reason why [text] cannot be written in a text box (for example a script Leaf has no font for), or null when it can. */
@@ -681,8 +690,11 @@ fun parsePageRange(text: String, pageCount: Int): RangeResult {
     return RangeResult.Pages(out.toList())
 }
 
-/** One file going into a merge, with the zero-based pages to take from it (document order). */
-class MergeInput(val file: java.io.File, val pages: List<Int>)
+/**
+ * One file going into a merge, with the zero-based pages to take from it (document order). [ownerPassword] is needed only when the file's
+ * owner turned off copying (see [PdfTools.copyLimited]).
+ */
+class MergeInput(val file: java.io.File, val pages: List<Int>, val ownerPassword: String? = null)
 
 class MergeOptions(
     /** Adds one bookmark per file (named after the file) pointing at its first page, so the result has a clickable outline. */
@@ -741,7 +753,7 @@ interface PdfTools {
      * Text, links, notes and forms are left as they are. If the copy would not be at least a little smaller, nothing is written and
      * [CompressResult.written] is false. [onProgress] gets (step, steps).
      */
-    fun compress(source: java.io.File, preset: CompressPreset, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): CompressResult
+    fun compress(source: java.io.File, preset: CompressPreset, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }, ownerPassword: String? = null): CompressResult
 
     /**
      * Saves each of the zero-based [pages] of [source] as a picture inside [folder], which must not exist yet (Leaf makes it). Files are
@@ -749,7 +761,7 @@ interface PdfTools {
      * stopped the folder is removed again. Never changes [source].
      */
     fun pdfToPictures(source: java.io.File, pages: List<Int>, format: PictureFormat, detail: PictureDetail, folder: java.io.File,
-                      onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): PicturesResult
+                      onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }, ownerPassword: String? = null): PicturesResult
     /** The printers on this PC, the default one first. Can take a moment, so call it off the screen thread. */
     fun printers(): List<PrinterInfo>
     /**
@@ -834,9 +846,9 @@ interface PdfTools {
      * between pages and stops the work (nothing is written). Never changes [source].
      */
     fun ocr(source: java.io.File, languages: List<String>, quality: OcrQuality, skipPagesWithText: Boolean, target: java.io.File,
-            onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): OcrResult
+            onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }, ownerPassword: String? = null): OcrResult
 
-    fun split(source: java.io.File, pieces: List<List<Int>>, names: List<String>, folder: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<java.io.File>
+    fun split(source: java.io.File, pieces: List<List<Int>>, names: List<String>, folder: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }, ownerPassword: String? = null): List<java.io.File>
 
     /** Every bookmark of [source], in the order of the file, with how deep it sits and the page it goes to. Empty when the file has none. Blocks; call off the UI thread. */
     fun bookmarks(source: java.io.File): List<BookmarkEntry>

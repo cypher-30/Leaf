@@ -393,6 +393,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                 }
                 if (dropping) DropOverlay()
                 state.passwordPrompt?.let { p -> PasswordDialog(state, p) }
+                state.ownerPrompt?.let { p -> OwnerPasswordDialog(state, p) }
                 state.askOpenLink?.let { a ->
                     OpenLinkDialog(a, onCancel = { state.askOpenLink = null }, onOpen = { state.askOpenLink = null; state.openLinkInBrowser(a) })
                 }

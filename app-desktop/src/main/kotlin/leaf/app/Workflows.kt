@@ -75,6 +75,7 @@ object WorkflowRunner {
     fun runItem(tools: PdfTools, item: BatchItem, wf: Workflow, base: BatchSettings, cancelled: () -> Boolean) {
         wf.problem()?.let { item.status = BatchStatus.Failed; item.note = it; return }
         if (cancelled()) { item.status = BatchStatus.Stopped; item.note = "Not started."; return }
+        if (BatchRunner.skipForCopyLimit(tools, item, base)) return
         item.status = BatchStatus.Working; item.progress = null; item.output = null; item.note = ""
         val dest = base.folder ?: item.file.parentFile
         val tmp = Files.createTempDirectory("leaf-workflow").toFile()
@@ -87,7 +88,7 @@ object WorkflowRunner {
                 val pic = step.picture()
                 val s = BatchSettings(
                     action = step.action, folder = tmp, compress = step.compress(), languages = base.languages, quality = step.quality(), skipPagesWithText = base.skipPagesWithText,
-                    password = base.password, format = pic.first, detail = pic.second,
+                    password = base.password, format = pic.first, detail = pic.second, ownerPassword = base.ownerPassword,
                 )
                 BatchRunner.problem(s, 1)?.let { item.status = BatchStatus.Failed; item.note = "Step ${i + 1}: $it"; return }
                 inner.progress = null

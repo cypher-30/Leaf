@@ -79,6 +79,7 @@ fun CompressScreen(state: AppState, onChooseFile: () -> Unit, onCompress: () -> 
                         }
                     }
                     if (state.compressUnsaved) LeafBanner("Unsaved changes are not included", "This file has changes you have not saved. Compress uses the saved file, so save first if you want the changes in the smaller copy.", BannerKind.Warning, Modifier.fillMaxWidth())
+                    CopyLimitNotice(state.copyLimits, state.compressSource?.file, "pages and pictures", enabled = !busy)
                     if (src != null) {
                         val s = src.survey
                         Txt(
@@ -95,7 +96,7 @@ fun CompressScreen(state: AppState, onChooseFile: () -> Unit, onCompress: () -> 
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
                             val target = state.compressTarget()
-                            val why = if (busy) "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}." else null
+                            val why = if (busy) "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}." else if (state.compressSource?.file?.let { state.copyLimits.blocks(it) } == true) CopyLimits.WHY else null
                             Txt(why ?: "The smaller copy is saved as \"${target?.name}\" next to the original. The original is not changed, and nothing is saved if the copy would not be smaller.", Leaf.type.body, if (why == null) c.text else c.textMuted)
                             Row { LeafButton("Make a smaller copy", onCompress, kind = ButtonKind.Primary, icon = LeafIcons.Compress, enabled = why == null) }
                         }

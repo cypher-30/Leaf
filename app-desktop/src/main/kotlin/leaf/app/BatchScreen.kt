@@ -123,6 +123,7 @@ fun BatchScreen(state: AppState, onAddFiles: () -> Unit, onChooseFolder: () -> U
                             BatchAction.entries.forEach { a -> OptionCard(a.label, a.help, state.batchAction == a, null) { if (!running) state.chooseBatchAction(a) } }
                         }
                         ActionOptions(state, running)
+                        BatchCopyLimit(state, running)
 
                         // 3. where
                         Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
@@ -233,5 +234,23 @@ private fun WorkflowOptions(state: AppState, running: Boolean) {
         }
         LeafTextInput(state.workflowName, { state.workflowName = it; state.workflowError = null }, Modifier.width(320.dp), placeholder = "Name, for example Monthly reports", enabled = !running)
         Row { LeafButton("Save this workflow", { state.saveWorkflow() }, kind = ButtonKind.Primary, enabled = !running && state.workflowSteps.isNotEmpty()) }
+    }
+}
+
+/** When some of the files limit copying and the action copies them: one owner-password box for the run. Without it those files are skipped. */
+@Composable
+private fun BatchCopyLimit(state: AppState, running: Boolean) {
+    val files = state.batchItems.map { it.file }
+    files.forEach { f -> androidx.compose.runtime.LaunchedEffect(f.path, f.lastModified()) { state.copyLimits.load(f) } }
+    if (state.batchAction !in setOf(BatchAction.Compress, BatchAction.ScanToText, BatchAction.ToPictures, BatchAction.Workflow)) return
+    val limited = files.filter { state.copyLimits.of(it) == true }
+    if (limited.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+        LeafBanner(
+            if (limited.size == 1) "Copying is switched off for ${limited[0].name}" else "Copying is switched off for ${limited.size} of these files",
+            "Their owner turned off copying their pages and words. Type the owner password to include them; files it does not open are listed as failed. Leave it empty to skip them. The owner password changes what people may do with a file; it is not the one that opens it.",
+            BannerKind.Warning, Modifier.fillMaxWidth(),
+        )
+        LeafTextInput(state.batchOwnerPassword, { state.batchOwnerPassword = it }, Modifier.width(320.dp), placeholder = "Owner password", masked = true, enabled = !running)
     }
 }

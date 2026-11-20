@@ -148,6 +148,9 @@ fun MergeScreen(state: AppState, onAddFiles: () -> Unit, onMerge: () -> Unit, mo
                             BannerKind.Warning, Modifier.fillMaxWidth(),
                         )
                     }
+                    items.map { it.file }.distinctBy { it.path }.forEach { f ->
+                        CopyLimitNotice(state.copyLimits, f, "pages", enabled = !busy, title = "Copying is switched off for ${f.name}")
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                         Txt("Options", Leaf.type.title)
                         LeafSurfaceCard(Modifier.fillMaxWidth()) {
@@ -187,6 +190,7 @@ fun MergeScreen(state: AppState, onAddFiles: () -> Unit, onMerge: () -> Unit, mo
                         val why = when {
                             items.size < 2 -> "Add at least two files to merge."
                             total == null -> "Fix the page ranges marked in red first."
+                            state.copyLimits.blocksAny(items.map { it.file }) -> CopyLimits.WHY
                             busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                             else -> null
                         }

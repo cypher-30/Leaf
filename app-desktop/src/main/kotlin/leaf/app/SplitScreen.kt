@@ -98,6 +98,7 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                         }
                     }
                     if (state.splitUnsaved) LeafBanner("Unsaved changes are not included", "This file has changes you have not saved. Split uses the saved file, so save first if you want the changes in the new files.", BannerKind.Warning, Modifier.fillMaxWidth())
+                    CopyLimitNotice(state.copyLimits, state.splitSource?.file, "pages", enabled = !busy)
                     if (src != null) {
                         Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
                             Txt("Where should it split?", Leaf.type.title)
@@ -155,6 +156,7 @@ fun SplitScreen(state: AppState, onChooseFile: () -> Unit, onSplit: () -> Unit, 
                             val why = when {
                                 plan?.pending == true -> "Leaf is still working out the files."
                                 plan?.problem != null -> "Fix the problem above first."
+                                state.splitSource?.file?.let { state.copyLimits.blocks(it) } == true -> CopyLimits.WHY
                                 busy -> "Leaf is ${(state.busy ?: "working").replaceFirstChar { it.lowercase() }}."
                                 else -> null
                             }

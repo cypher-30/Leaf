@@ -35,13 +35,14 @@ internal object PdfPictures {
     private const val MARGIN = 18f
 
     fun toPictures(source: File, pages: List<Int>, format: PictureFormat, detail: PictureDetail, folder: File,
-                   onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): PicturesResult {
+                   onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, ownerPassword: String? = null): PicturesResult {
         require(pages.isNotEmpty()) { "Choose at least one page." }
         require(!folder.exists()) { "The folder ${folder.name} already exists. Choose a different name." }
+        val password = PdfProtect.requireMayCopy(source, ownerPassword)
         val base = source.name.removeSuffix(".pdf").removeSuffix(".PDF")
         var made = false
         try {
-            Loader.loadPDF(RandomAccessReadBufferedFile(source)).use { d ->
+            Loader.loadPDF(RandomAccessReadBufferedFile(source), password).use { d ->
                 val total = d.numberOfPages
                 require(pages.all { it in 0 until total }) { "A chosen page is not in this file." }
                 val scale = detail.dpi / 72f

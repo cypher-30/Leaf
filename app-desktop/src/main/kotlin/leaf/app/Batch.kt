@@ -51,6 +51,8 @@ class BatchSettings(
     val detail: PictureDetail = PictureDetail.Normal,
     /** The chain to run when [action] is [BatchAction.Workflow]. */
     val workflow: Workflow? = null,
+    /** The owner password for files whose owner turned off copying (one for the whole run; never saved). Empty: such files are skipped. */
+    val ownerPassword: String = "",
 )
 
 /** Runs a batch one file at a time. A file that fails does not stop the others. Nothing here touches the original files. */
@@ -63,6 +65,19 @@ object BatchRunner {
     }
 
     private fun stem(file: File) = file.name.removeSuffix(".pdf").removeSuffix(".PDF")
+
+    /** Actions that copy a file's pages, words or pictures into something new, so a file whose owner turned off copying needs its owner password. */
+    private val copies = setOf(BatchAction.Compress, BatchAction.ScanToText, BatchAction.ToPictures, BatchAction.Workflow)
+    const val COPY_SKIPPED = "Copying is switched off for this file. Type its owner password above to include it."
+
+    /** True when [item] must be skipped because its owner turned off copying and no owner password was typed. */
+    fun skipForCopyLimit(tools: PdfTools, item: BatchItem, s: BatchSettings): Boolean {
+        if (s.action !in copies || s.ownerPassword.isNotEmpty()) return false
+        if (!runCatching { tools.copyLimited(item.file) }.getOrDefault(false)) return false
+        item.status = BatchStatus.Skipped; item.note = COPY_SKIPPED
+        return true
+    }
+    private fun owner(s: BatchSettings) = s.ownerPassword.takeIf { it.isNotEmpty() }
 
     /** Whether the settings are complete enough to start, in plain words, or null. */
     fun problem(settings: BatchSettings, count: Int): String? = when {
@@ -79,19 +94,20 @@ object BatchRunner {
     /** Works on one item and records the outcome on it. [cancelled] is checked before it starts and by the work that supports stopping. */
     fun runItem(tools: PdfTools, item: BatchItem, s: BatchSettings, cancelled: () -> Boolean) {
         if (cancelled()) { item.status = BatchStatus.Stopped; item.note = "Not started."; return }
+        if (skipForCopyLimit(tools, item, s)) return
         item.status = BatchStatus.Working; item.progress = null; item.output = null; item.note = ""
         val dir = s.folder ?: item.file.parentFile
         try {
             when (s.action) {
                 BatchAction.Compress -> {
                     val target = freeName(dir, stem(item.file) + s.action.suffix, ".pdf")
-                    val r = tools.compress(item.file, s.compress, target)
+                    val r = tools.compress(item.file, s.compress, target, ownerPassword = owner(s))
                     if (r.written) { item.status = BatchStatus.Done; item.output = target; item.note = "${r.savedPercent}% smaller (${sizeLabel(r.beforeBytes)} to ${sizeLabel(r.afterBytes)})." }
                     else { item.status = BatchStatus.Skipped; item.note = "It would not be smaller, so no copy was made." }
                 }
                 BatchAction.ScanToText -> {
                     val target = freeName(dir, stem(item.file) + s.action.suffix, ".pdf")
-                    val r = tools.ocr(item.file, s.languages, s.quality, s.skipPagesWithText, target, onProgress = { d, t -> item.progress = if (t == 0) null else d.toFloat() / t }, cancelled = cancelled)
+                    val r = tools.ocr(item.file, s.languages, s.quality, s.skipPagesWithText, target, onProgress = { d, t -> item.progress = if (t == 0) null else d.toFloat() / t }, cancelled = cancelled, ownerPassword = owner(s))
                     if (r.written) { item.status = BatchStatus.Done; item.output = target; item.note = "${r.pagesRead} page${if (r.pagesRead == 1) "" else "s"} read, ${r.words} words found." }
                     else { item.status = BatchStatus.Skipped; item.note = if (r.pagesSkipped > 0 && r.pagesRead == 0) "Every page already has text." else "No words could be read, so no copy was made." }
                 }
@@ -111,7 +127,7 @@ object BatchRunner {
                 BatchAction.ToPictures -> {
                     val pages = (0 until tools.pageCount(item.file)).toList()
                     val folder = freeName(dir, stem(item.file) + s.action.suffix, "")
-                    val r = tools.pdfToPictures(item.file, pages, s.format, s.detail, folder, onProgress = { d, t -> item.progress = if (t == 0) null else d.toFloat() / t }, cancelled = cancelled)
+                    val r = tools.pdfToPictures(item.file, pages, s.format, s.detail, folder, onProgress = { d, t -> item.progress = if (t == 0) null else d.toFloat() / t }, cancelled = cancelled, ownerPassword = owner(s))
                     item.status = BatchStatus.Done; item.output = r.folder; item.note = "${r.files} picture${if (r.files == 1) "" else "s"} (${sizeLabel(r.bytes)})."
                 }
             }

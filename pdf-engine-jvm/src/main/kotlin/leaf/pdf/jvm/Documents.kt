@@ -138,6 +138,31 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     private fun edit(change: (PDDocument) -> Unit) = editWith { d, _ -> change(d) }
 
+    /** True when the file has limits (it is encrypted, opened without its owner password): PDFBox cannot write it back without them. */
+    private val hasLimits: Boolean by lazy { runCatching { Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadBufferedFile(initial.file), "").use { it.isEncrypted } }.getOrDefault(false) }
+    @Volatile private var ownerPassword: String? = null
+
+    override fun unlockForEditing(ownerPassword: String): Boolean {
+        if (!hasLimits) return true
+        val src = synchronized(lock) { current.file }
+        val ok = runCatching { Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadBufferedFile(src), ownerPassword).use { it.currentAccessPermission.isOwnerPermission } }.getOrDefault(false)
+        if (ok) this.ownerPassword = ownerPassword
+        return ok
+    }
+
+    /** Opens a version for changing: a file with limits needs its owner password first ([leaf.pdf.EDIT_LIMITED]). */
+    private fun loadForEdit(f: File): PDDocument {
+        if (!hasLimits) return Loader.loadPDF(f)
+        val pw = ownerPassword ?: throw IllegalArgumentException(leaf.pdf.EDIT_LIMITED)
+        return Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadBufferedFile(f), pw)
+    }
+
+    /** Writes a changed version; a file with limits keeps the same limits and owner password. */
+    private fun saveEdited(d: PDDocument, f: File) {
+        if (d.isEncrypted) PdfProtect.keepLimits(d, ownerPassword)
+        d.save(f)
+    }
+
     /** Like [edit], for changes that read from other documents: whatever is added to the list stays open until the new version is saved, then is closed. */
     private fun editWith(change: (PDDocument, MutableList<AutoCloseable>) -> Unit) {
         val nextFile = work.newFile()
@@ -147,7 +172,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         try {
             val openUntilSaved = ArrayList<AutoCloseable>()
             try {
-                Loader.loadPDF(before.file).use { d -> change(d, openUntilSaved); d.save(nextFile) }
+                loadForEdit(before.file).use { d -> change(d, openUntilSaved); saveEdited(d, nextFile) }
             } finally { openUntilSaved.forEach { runCatching { it.close() } } }
             val newView = PdfiumView(nextFile) // open first: if the edit produced something unreadable we keep the old state
             install(next, newView) {
@@ -203,27 +228,31 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         built.forEach { d.addPage(it) }
     }
 
-    override fun extractPages(pages: List<Int>, target: File) {
+    override fun extractPages(pages: List<Int>, target: File, ownerPassword: String?) {
         require(pages.isNotEmpty()) { "No pages chosen." }
         require(file == null || !sameFile(target, file)) { "Choose a different name: the new file cannot replace this one." }
+        require(!copyLimited) { "The person who made this file turned off copying, and this working copy cannot check the owner password. Open the file again with its owner password to save pages from it." }
+        val password = file?.let { PdfProtect.requireMayCopy(it, ownerPassword) }.orEmpty()
         val tmp = File(target.path + ".leaf-tmp")
         try {
-            Loader.loadPDF(current.file).use { d ->
+            Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadBufferedFile(current.file), password).use { d ->
                 val keepSet = pages.toSet()
                 require(keepSet.all { it in 0 until d.numberOfPages }) { "Those pages do not exist." }
                 for (p in d.numberOfPages - 1 downTo 0) if (p !in keepSet) d.removePage(p)
                 d.documentCatalog.documentOutline = null
+                PdfProtect.keepLimits(d, password)
                 d.save(tmp)
             }
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally { tmp.delete() }
     }
 
-    override fun insertPagesFrom(source: File, pages: List<Int>, at: Int) = editWith { d, openUntilSaved ->
+    override fun insertPagesFrom(source: File, pages: List<Int>, at: Int, ownerPassword: String?) = editWith { d, openUntilSaved ->
         require(pages.isNotEmpty()) { "No pages chosen." }
         val before = d.numberOfPages
         require(at in 0..before) { "That place is not in this document." }
-        val src = Loader.loadPDF(source); openUntilSaved += src
+        val password = PdfProtect.requireMayCopy(source, ownerPassword)
+        val src = Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadBufferedFile(source), password); openUntilSaved += src
         val keepSet = pages.toSet()
         require(keepSet.all { it in 0 until src.numberOfPages }) { "${source.name} has ${src.numberOfPages} pages, so those pages do not fit." }
         for (p in src.numberOfPages - 1 downTo 0) if (p !in keepSet) src.removePage(p)
@@ -403,7 +432,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         val nextFile = work.newFile()
         val next = Snapshot(nextFile, owned = true)
         try {
-            Loader.loadPDF(base.file).use { d -> TextRuns.edit(d, index, runId, newText, redraw); d.save(nextFile) }
+            loadForEdit(base.file).use { d -> TextRuns.edit(d, index, runId, newText, redraw); saveEdited(d, nextFile) }
             val newView = PdfiumView(nextFile)
             install(next, newView) {
                 if (liveBase == null) {

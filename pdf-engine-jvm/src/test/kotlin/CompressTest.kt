@@ -119,7 +119,7 @@ class CompressTest {
     @Test fun progressRunsFromStartToFinish() {
         val seen = ArrayList<Pair<Int, Int>>()
         val out = tmp("prog")
-        PdfBoxTools.compress(scan, CompressPreset.Balanced, out) { a, b -> seen += a to b }
+        PdfBoxTools.compress(scan, CompressPreset.Balanced, out, onProgress = { a, b -> seen += a to b })
         out.delete()
         assertTrue(seen.isNotEmpty() && seen.last().first == seen.last().second, "ends complete: ${seen.last()}")
         assertTrue(seen.zipWithNext().all { (a, b) -> b.first >= a.first }, "never goes backwards")

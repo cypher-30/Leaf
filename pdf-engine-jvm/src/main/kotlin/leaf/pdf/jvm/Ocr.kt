@@ -105,16 +105,17 @@ internal object PdfOcr {
 
     fun ocr(
         source: File, dataDir: File, languages: List<String>, quality: OcrQuality, skipPagesWithText: Boolean, target: File,
-        onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, onlyPages: Set<Int>? = null,
+        onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, onlyPages: Set<Int>? = null, ownerPassword: String? = null,
     ): OcrResult {
         require(languages.isNotEmpty()) { "Choose at least one language." }
         val folder = OcrData.folder(dataDir)
         val missing = languages.filter { !File(folder, "$it.traineddata").isFile }
         require(missing.isEmpty()) { "Leaf has no language data for ${missing.joinToString()}." }
+        val password = PdfProtect.requireMayCopy(source, ownerPassword)
         val tmp = File(target.path + ".leaf-tmp")
         try {
             var pagesRead = 0; var words = 0; var skipped = 0
-            Loader.loadPDF(RandomAccessReadBufferedFile(source)).use { d ->
+            Loader.loadPDF(RandomAccessReadBufferedFile(source), password).use { d ->
                 val total = d.numberOfPages
                 val stripper = PDFTextStripper()
                 val todo = (0 until total).filter { (onlyPages == null || it in onlyPages) && !(skipPagesWithText && pageHasText(stripper, d, it)) }
@@ -145,6 +146,7 @@ internal object PdfOcr {
                     while (finished < submitted) { if (cancelled()) throw CancellationException("Stopped."); collect() }
                 } finally { pool.shutdownNow() }
                 if (words == 0) return OcrResult(0, skipped, 0, written = false)
+                PdfProtect.keepLimits(d, password)
                 d.save(tmp, CompressParameters.DEFAULT_COMPRESSION)
                 require(Loader.loadPDF(tmp).use { it.numberOfPages } == total) { "The searchable copy lost pages, so Leaf did not keep it." }
             }

@@ -92,12 +92,13 @@ internal object PdfCompressor {
     }
 
     /** Writes a smaller copy of [source] to [target] only if it really is smaller; returns what happened. [onProgress] gets (step, steps). */
-    fun compress(source: File, preset: CompressPreset, target: File, onProgress: (Int, Int) -> Unit): CompressResult {
+    fun compress(source: File, preset: CompressPreset, target: File, onProgress: (Int, Int) -> Unit, ownerPassword: String? = null): CompressResult {
+        val password = PdfProtect.requireMayCopy(source, ownerPassword)
         val before = source.length()
         val tmp = File(target.path + ".leaf-tmp")
         try {
             var changed = 0; var total = 0
-            Loader.loadPDF(RandomAccessReadBufferedFile(source)).use { d ->
+            Loader.loadPDF(RandomAccessReadBufferedFile(source), password).use { d ->
                 val pages = d.numberOfPages
                 // 1. how large each picture is drawn
                 val sizes = IdentityHashMap<COSBase, FloatArray>()
@@ -116,6 +117,7 @@ internal object PdfCompressor {
                     if (n != null) { res.put(name, n); if (changedKeys.put(key, true) == null) changed++ }
                     onProgress(pages + minOf(pages, ++step), pages * 2)
                 }
+                PdfProtect.keepLimits(d, password)
                 d.save(tmp, CompressParameters.DEFAULT_COMPRESSION) // also packs the file's own structure
                 require(Loader.loadPDF(tmp).use { it.numberOfPages } == pages) { "The smaller copy lost pages, so Leaf did not keep it." }
             }
