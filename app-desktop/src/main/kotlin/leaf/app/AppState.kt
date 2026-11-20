@@ -76,6 +76,9 @@ class AppState(
     var activeId by mutableStateOf<Int?>(null)
         private set
     private var nextTabId = 1
+    /** True while a page that covers the window (a tool, Settings) or a question is in front of the reader: the reader is then hidden from screen readers and Tab (B004). */
+    val readerCovered: Boolean get() = mergeOpen || (organiseOpen && doc != null) || splitOpen || printOpen || batchOpen || protectOpen || convertOpen || ocrOpen || compressOpen || settingsOpen ||
+        passwordPrompt != null || ownerPrompt != null || askDiscard != null || askOpenLink != null
     /** Which files limit copying and the owner passwords typed for them (shared by every tool that copies; see [CopyLimits]). */
     val copyLimits = CopyLimits { tools.copyLimited(it) }
     val active: DocTab? get() = tabs.firstOrNull { it.id == activeId }

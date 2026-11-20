@@ -18,6 +18,9 @@ import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.WindowPosition
@@ -305,7 +308,9 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                     target = dropTarget,
                 ),
             ) {
-                Column(Modifier.fillMaxSize()) {
+                // B004: under a full-page tool or a question, the reader (and Home) is still drawn but must not be read out or reached with Tab.
+                val covered = state.readerCovered
+                Column(Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier)) {
                     if (state.tabs.isNotEmpty()) TabStrip(state, onOpen = { pickers.file("Open a PDF", false)?.let { state.open(it) } })
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (state.doc == null) {
