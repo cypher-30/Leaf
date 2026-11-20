@@ -180,6 +180,42 @@ private fun ActionOptions(state: AppState, running: Boolean) {
             LeafCheckbox(state.batchShowPassword, { state.batchShowPassword = it }, "Show the password while I type")
         }
         BatchAction.Workflow -> WorkflowOptions(state, running)
+        BatchAction.Watermark -> Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+            Txt("The words of the watermark", Leaf.type.label)
+            LeafTextInput(state.batchMarkText, { state.batchMarkText = it.replace("|", "") }, Modifier.width(320.dp), placeholder = "For example DRAFT", enabled = !running)
+            LeafCheckbox(state.batchMarkBehind, { state.batchMarkBehind = it }, "Put it behind the page's own words and pictures", enabled = !running)
+            Txt("It goes across the middle of every page, light grey. To choose size, colour and angle, use Watermark, header and footer on one file.", Leaf.type.caption, c.textMuted)
+        }
+        BatchAction.HeaderFooter -> Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+            Txt("The words", Leaf.type.label)
+            LeafTextInput(state.batchMarkText, { state.batchMarkText = it.replace("|", "") }, Modifier.width(420.dp), placeholder = "For example {file} - page {page} of {pages}", enabled = !running)
+            Txt("{page} becomes the page number, {pages} the number of pages, {date} today's date and {file} the file's name.", Leaf.type.caption, c.textMuted)
+            Txt("Where", Leaf.type.label)
+            PlaceChoice(state.batchMarkPlace, running) { state.batchMarkPlace = it }
+        }
+        BatchAction.Bates -> Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+            Txt("How the numbers read", Leaf.type.label)
+            Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                LeafTextInput(state.batchBatesPrefix, { state.batchBatesPrefix = it.replace("|", "").take(20) }, Modifier.width(140.dp), placeholder = "Before, e.g. ACME-", enabled = !running)
+                LeafTextInput(state.batchBatesStart, { state.batchBatesStart = it.filter(Char::isDigit).take(9) }, Modifier.width(100.dp), placeholder = "Start", enabled = !running)
+                LeafTextInput(state.batchBatesDigits, { state.batchBatesDigits = it.filter(Char::isDigit).take(1) }, Modifier.width(80.dp), placeholder = "Digits", enabled = !running)
+                LeafTextInput(state.batchBatesSuffix, { state.batchBatesSuffix = it.replace("|", "").take(20) }, Modifier.width(120.dp), placeholder = "After", enabled = !running)
+            }
+            val sample = MarkOptions.bates(state.batchOption(BatchAction.Bates))
+            Txt(if (MarkOptions.problem(BatchAction.Bates, state.batchOption(BatchAction.Bates)) == null) "The first page will read: ${sample.label(0)}" else "Start, digits (1 to 9) and the words around the number.", Leaf.type.body, c.textMuted)
+            LeafCheckbox(state.batchBatesCarry, { state.batchBatesCarry = it }, "Keep counting from one file to the next, in the order of the list", enabled = !running)
+            Txt("Where", Leaf.type.label)
+            PlaceChoice(state.batchBatesPlace, running) { state.batchBatesPlace = it }
+        }
+        BatchAction.Turn -> Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+            Txt("Which way", Leaf.type.label)
+            LeafSegmented(listOf("Right", "Upside down", "Left"), listOf(90, 180, 270).indexOf(state.batchTurn).coerceAtLeast(0), { if (!running) state.batchTurn = listOf(90, 180, 270)[it] })
+        }
+        BatchAction.ToText -> Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+            Txt("What kind of file?", Leaf.type.label)
+            leaf.pdf.TextFormat.entries.forEach { f -> OptionCard(f.label, f.help, state.batchTextFormat == f, if (f == leaf.pdf.TextFormat.Text) "Simplest" else null) { if (!running) state.batchTextFormat = f } }
+            Txt("Page numbers and repeating headers are left out. Scanned pages have no words: use Scan to text first.", Leaf.type.caption, c.textMuted)
+        }
         BatchAction.ToPictures -> Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             Txt("What kind of picture?", Leaf.type.label)
             PictureFormat.entries.forEach { f -> OptionCard(f.label, f.help, state.batchFormat == f, if (f == PictureFormat.Png) "Recommended" else null) { if (!running) state.batchFormat = f } }
@@ -189,6 +225,15 @@ private fun ActionOptions(state: AppState, running: Boolean) {
     }
 }
 
+
+/** Six places on the page: top or bottom, then left, middle or right. [place] is 0..5 as in [leaf.pdf.MarkPlace]. */
+@Composable
+private fun PlaceChoice(place: Int, running: Boolean, onChange: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+        LeafSegmented(listOf("Top", "Bottom"), place / 3, { if (!running) onChange(it * 3 + place % 3) })
+        LeafSegmented(listOf("Left", "Middle", "Right"), place % 3, { if (!running) onChange(place / 3 * 3 + it) })
+    }
+}
 
 /** The "Run a saved workflow" choices: pick a saved chain, or build and save a new one from the steps above. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -202,7 +247,10 @@ private fun WorkflowOptions(state: AppState, running: Boolean) {
         state.workflows.forEach { w ->
             OptionCard(w.name, w.steps.mapIndexed { i, s -> "${i + 1}. ${s.describe()}" }.joinToString("  "), state.workflowChosen == w.name, null) { if (!running) state.chooseWorkflow(w.name) }
         }
-        if (chosen != null) Row { LeafButton("Delete \"${chosen.name}\"", { state.deleteWorkflow(chosen.name) }, kind = ButtonKind.Quiet, enabled = !running) }
+        if (chosen != null) Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+            LeafButton("Change \"${chosen.name}\"", { state.editWorkflow(chosen.name) }, kind = ButtonKind.Secondary, enabled = !running)
+            LeafButton("Delete \"${chosen.name}\"", { state.deleteWorkflow(chosen.name) }, kind = ButtonKind.Quiet, enabled = !running)
+        }
         if (chosen != null && chosen.steps.any { it.action == BatchAction.ScanToText }) {
             Txt("Languages for the scan step", Leaf.type.label)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
@@ -226,6 +274,8 @@ private fun WorkflowOptions(state: AppState, running: Boolean) {
         state.workflowSteps.forEachIndexed { i, st ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
                 Txt("${i + 1}. ${st.describe()}", Leaf.type.body, modifier = Modifier.weight(1f))
+                LeafIconButton(LeafIcons.ExpandLess, "Move step ${i + 1} up", { state.moveWorkflowStep(i, -1) }, enabled = !running && i > 0)
+                LeafIconButton(LeafIcons.ExpandMore, "Move step ${i + 1} down", { state.moveWorkflowStep(i, 1) }, enabled = !running && i < state.workflowSteps.size - 1)
                 LeafIconButton(LeafIcons.Close, "Remove step ${i + 1}", { state.removeWorkflowStep(i) }, enabled = !running)
             }
         }
@@ -242,7 +292,7 @@ private fun WorkflowOptions(state: AppState, running: Boolean) {
 private fun BatchCopyLimit(state: AppState, running: Boolean) {
     val files = state.batchItems.map { it.file }
     files.forEach { f -> androidx.compose.runtime.LaunchedEffect(f.path, f.lastModified()) { state.copyLimits.load(f) } }
-    if (state.batchAction !in setOf(BatchAction.Compress, BatchAction.ScanToText, BatchAction.ToPictures, BatchAction.Workflow)) return
+    if (state.batchAction == BatchAction.AddPassword || state.batchAction == BatchAction.RemovePassword) return
     val limited = files.filter { state.copyLimits.of(it) == true }
     if (limited.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {

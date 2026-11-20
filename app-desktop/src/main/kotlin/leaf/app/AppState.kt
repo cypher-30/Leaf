@@ -870,8 +870,41 @@ class AppState(
     var workflowError by mutableStateOf<String?>(null)
     fun loadWorkflows() { workflows = workflowStore.list(); if (workflowChosen != null && workflows.none { it.name == workflowChosen }) workflowChosen = null }
     fun chooseWorkflow(name: String?) { if (!batchRunning) { workflowChosen = name; workflowError = null } }
-    fun addWorkflowStep(a: BatchAction) { workflowError = null; workflowSteps += WorkflowStep(a, when (a) { BatchAction.Compress -> batchCompress.name; BatchAction.ScanToText -> ocrQuality.name; BatchAction.ToPictures -> batchFormat.name + "|" + batchDetail.name; else -> "" }) }
+    fun addWorkflowStep(a: BatchAction) { workflowError = null; workflowSteps += WorkflowStep(a, batchOption(a)) }
     fun removeWorkflowStep(i: Int) { workflowError = null; if (i in workflowSteps.indices) workflowSteps.removeAt(i) }
+    /** Moves step [i] one place up ([by] -1) or down (+1). */
+    fun moveWorkflowStep(i: Int, by: Int) { val j = i + by; if (i in workflowSteps.indices && j in workflowSteps.indices) { workflowError = null; val s = workflowSteps.removeAt(i); workflowSteps.add(j, s) } }
+    /** Puts the saved workflow [name] into the "make a workflow" area to change it; saving under the same name replaces it. */
+    fun editWorkflow(name: String) { val w = workflows.firstOrNull { it.name == name } ?: return; workflowSteps.clear(); workflowSteps.addAll(w.steps); workflowName = w.name; workflowError = null }
+
+    // Choices of the page actions (watermark, header or footer, Bates, turn) and Save the words, as typed on the Batch page.
+    var batchMarkText by mutableStateOf("")
+    var batchMarkBehind by mutableStateOf(false)
+    /** 0..5: top left, top middle, top right, bottom left, bottom middle, bottom right. */
+    var batchMarkPlace by mutableStateOf(4)
+    var batchBatesPlace by mutableStateOf(5)
+    var batchBatesPrefix by mutableStateOf("")
+    var batchBatesSuffix by mutableStateOf("")
+    var batchBatesDigits by mutableStateOf("6")
+    var batchBatesStart by mutableStateOf("1")
+    var batchBatesCarry by mutableStateOf(true)
+    var batchTurn by mutableStateOf(90)
+    var batchTextFormat by mutableStateOf(leaf.pdf.TextFormat.Text)
+    /** The choices of [a] as typed above, in the form a saved workflow step keeps (see [MarkOptions]). */
+    fun batchOption(a: BatchAction): String {
+        fun clean(t: String) = t.replace("|", "").trim()
+        return when (a) {
+            BatchAction.Compress -> batchCompress.name
+            BatchAction.ScanToText -> ocrQuality.name
+            BatchAction.ToPictures -> batchFormat.name + "|" + batchDetail.name
+            BatchAction.Watermark -> (if (batchMarkBehind) "1" else "0") + "|" + clean(batchMarkText)
+            BatchAction.HeaderFooter -> leaf.pdf.MarkPlace.entries[batchMarkPlace].name + "|" + clean(batchMarkText)
+            BatchAction.Bates -> listOf(leaf.pdf.MarkPlace.entries[batchBatesPlace].name, batchBatesDigits.trim(), batchBatesStart.trim(), if (batchBatesCarry) "1" else "0", clean(batchBatesPrefix), clean(batchBatesSuffix)).joinToString("|")
+            BatchAction.Turn -> batchTurn.toString()
+            BatchAction.ToText -> batchTextFormat.name
+            else -> ""
+        }
+    }
     fun saveWorkflow() {
         val w = Workflow(workflowName.trim(), workflowSteps.toList())
         try { workflowStore.save(w); loadWorkflows(); workflowChosen = w.name; workflowName = ""; workflowSteps.clear(); workflowError = null }
@@ -928,7 +961,7 @@ class AppState(
         action = batchAction, folder = batchFolder, compress = batchCompress,
         languages = ocrLanguages.map { it.code }.filter { it in ocrChosen }, quality = ocrQuality, skipPagesWithText = ocrSkipText,
         password = batchPassword, format = batchFormat, detail = batchDetail, workflow = workflows.firstOrNull { it.name == workflowChosen },
-        ownerPassword = batchOwnerPassword,
+        ownerPassword = batchOwnerPassword, option = batchOption(batchAction),
     )
 
     /** Why the batch cannot start yet, in plain words, or null. */

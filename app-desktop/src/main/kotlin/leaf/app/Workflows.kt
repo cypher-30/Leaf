@@ -17,7 +17,7 @@ class WorkflowStep(val action: BatchAction, val option: String = "") {
         BatchAction.Compress -> compress().label
         BatchAction.ScanToText -> quality().label
         BatchAction.ToPictures -> picture().let { "${it.first.label}, ${it.second.label}" }
-        else -> null
+        else -> MarkOptions.describe(action, option)
     }
     fun compress(): CompressPreset = CompressPreset.entries.firstOrNull { it.name == option } ?: CompressPreset.Balanced
     fun quality(): OcrQuality = OcrQuality.entries.firstOrNull { it.name == option } ?: OcrQuality.Standard
@@ -36,6 +36,7 @@ class Workflow(val name: String, val steps: List<WorkflowStep>) {
         steps.isEmpty() -> "Add at least one step."
         steps.any { it.action == BatchAction.Workflow } -> "A workflow cannot run another workflow."
         steps.dropLast(1).any { it.action == BatchAction.ToPictures } -> "Turning pages into pictures has to be the last step, because pictures cannot go through the other steps."
+        steps.dropLast(1).any { it.action == BatchAction.ToText } -> "Saving the words has to be the last step, because a text file cannot go through the other steps."
         steps.count { it.action == BatchAction.AddPassword } + steps.count { it.action == BatchAction.RemovePassword } > 1 -> "Use at most one password step."
         else -> null
     }
@@ -88,7 +89,7 @@ object WorkflowRunner {
                 val pic = step.picture()
                 val s = BatchSettings(
                     action = step.action, folder = tmp, compress = step.compress(), languages = base.languages, quality = step.quality(), skipPagesWithText = base.skipPagesWithText,
-                    password = base.password, format = pic.first, detail = pic.second, ownerPassword = base.ownerPassword,
+                    password = base.password, format = pic.first, detail = pic.second, ownerPassword = base.ownerPassword, option = step.option, bates = base.bates,
                 )
                 BatchRunner.problem(s, 1)?.let { item.status = BatchStatus.Failed; item.note = "Step ${i + 1}: $it"; return }
                 inner.progress = null
@@ -104,7 +105,7 @@ object WorkflowRunner {
             }
             if (cur == item.file) { item.status = BatchStatus.Skipped; item.note = "Nothing needed doing, so no copy was made. " + notes.joinToString(" "); return }
             val stem = item.file.name.removeSuffix(".pdf").removeSuffix(".PDF")
-            val target = BatchRunner.freeName(dest, "$stem (${wf.name.trim()})", if (cur.isDirectory) "" else ".pdf")
+            val target = BatchRunner.freeName(dest, "$stem (${wf.name.trim()})", if (cur.isDirectory) "" else "." + cur.extension)
             if (cur.isDirectory) cur.copyRecursively(target) else Files.move(cur.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             item.output = target; item.status = BatchStatus.Done; item.note = notes.joinToString(" ")
         } catch (e: java.util.concurrent.CancellationException) {
