@@ -46,7 +46,7 @@
     "design": "done",
     "build": "in_progress",
     "backend": "skipped",
-    "test": "todo",
+    "test": "in_progress",
     "diff": "todo"
   },
   "acceptance": {
