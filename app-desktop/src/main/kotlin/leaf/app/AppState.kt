@@ -634,6 +634,15 @@ class AppState(
     /** Keys that read the document: Home, End, Space, Shift+Space and the arrows. Returns true when the key was used. */
     fun readingKey(key: androidx.compose.ui.input.key.Key, shift: Boolean): Boolean {
         if (!readingKeysFree) return false
+        // F020: with a picture or text box picked, the arrows move it (1 point, or 10 with Shift) instead of scrolling
+        val step = if (shift) 10f else 1f
+        when (key) {
+            androidx.compose.ui.input.key.Key.DirectionLeft -> if (nudgePicked(-step, 0f)) return true
+            androidx.compose.ui.input.key.Key.DirectionRight -> if (nudgePicked(step, 0f)) return true
+            androidx.compose.ui.input.key.Key.DirectionUp -> if (nudgePicked(0f, -step)) return true
+            androidx.compose.ui.input.key.Key.DirectionDown -> if (nudgePicked(0f, step)) return true
+            else -> {}
+        }
         val n = doc?.view?.pageCount ?: return false
         return when (key) {
             androidx.compose.ui.input.key.Key.MoveHome -> { goToPage(0); true }
@@ -3438,6 +3447,29 @@ class AppState(
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { tab.pictures = emptyList() }
     }
     fun selectPicture(id: String?) { val t = active ?: return; if (t.pictureSelected != id) t.cropKeep = null; t.pictureSelected = id; if (id != null) { t.signChosen = null; t.pictureChosen = null } }
+
+    /** F020: moves the picked picture or text box by [dxPt], [dyPt] points (as shown on the page). False when nothing is picked. */
+    fun nudgePicked(dxPt: Float, dyPt: Float): Boolean {
+        val t = active ?: return false
+        val id = t.pictureSelected ?: t.selectedNote ?: return false
+        val n = t.doc.view.allNotes().firstOrNull { it.id == id } ?: return false
+        if (n.kind != leaf.pdf.NoteKind.Picture && n.kind != leaf.pdf.NoteKind.Text) return false
+        if (busy != null) return true // still moving: the key is used, nothing piles up
+        val size = t.doc.view.pageSize(n.page)
+        val r = n.bounds; val w = r.right - r.left; val h = r.bottom - r.top
+        val left = (r.left + dxPt / size.widthPt).coerceIn(0f, 1f - w); val top = (r.top + dyPt / size.heightPt).coerceIn(0f, 1f - h)
+        val to = leaf.pdf.PageRect(left, top, left + w, top + h)
+        if (n.kind == leaf.pdf.NoteKind.Picture) movePicture(n, to, null) else moveTextBox(n, to)
+        return true
+    }
+
+    /** F020: turns the picked picture by [degrees] (clockwise), at the same size. */
+    fun tiltSelectedPicture(degrees: Float) {
+        val t = active ?: return
+        val id = t.pictureSelected ?: return
+        t.cropKeep = null
+        guarded("turn the picture", "Turning the picture") { it.doc.tiltPicture(id, degrees) }
+    }
 
     /** Moves or resizes a placed picture to [rect] as one undoable edit; its new place is drawn at once, until the new page picture arrives. */
     fun movePicture(n: leaf.pdf.NoteInfo, rect: leaf.pdf.PageRect, png: ByteArray?) {

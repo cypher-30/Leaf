@@ -221,6 +221,36 @@ internal object NoteWriter {
         a.setModifiedDate(Calendar.getInstance())
     }
 
+    /** See [leaf.pdf.PdfDocument.tiltPicture]. */
+    fun tiltPicture(d: PDDocument, id: String, degrees: Float) {
+        require(degrees.isFinite() && degrees in -180f..180f && kotlin.math.abs(degrees) >= 0.1f) { "Type an angle between -180 and 180 degrees (not 0)." }
+        val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
+        require(a is PDAnnotationRubberStamp && a.name == NotePicture.NAME) { "Only pictures can be turned." }
+        val f = PageFrame(page)
+        val png = requireNotNull(NotePicture.upright(a, f.turn)) { "Leaf could not find the picture in this note." }
+        val img = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(png)) ?: throw IllegalArgumentException("Leaf could not read the picture in this note.")
+        val rad = Math.toRadians(degrees.toDouble())
+        val cos = kotlin.math.abs(kotlin.math.cos(rad)); val sin = kotlin.math.abs(kotlin.math.sin(rad))
+        val nwPx = kotlin.math.ceil(img.width * cos + img.height * sin).toInt(); val nhPx = kotlin.math.ceil(img.width * sin + img.height * cos).toInt()
+        require(nwPx.toLong() * nhPx <= 40_000_000L) { "That picture is too big to turn. Make it smaller first." }
+        val out = java.awt.image.BufferedImage(nwPx, nhPx, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        out.createGraphics().apply {
+            setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+            setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+            translate(nwPx / 2.0, nhPx / 2.0); rotate(rad); translate(-img.width / 2.0, -img.height / 2.0)
+            drawImage(img, 0, 0, null); dispose()
+        }
+        val r = a.rectangle.let { f.fractions(it.lowerLeftX, it.lowerLeftY, it.upperRightX, it.upperRightY) }
+        val pageW = f.displayedWidth; val pageH = f.displayedHeight
+        val w0 = (r.right - r.left) * pageW; val h0 = (r.bottom - r.top) * pageH
+        val cx = (r.left + r.right) / 2 * pageW; val cy = (r.top + r.bottom) / 2 * pageH
+        var w = (w0 * cos + h0 * sin).toFloat(); var h = (w0 * sin + h0 * cos).toFloat()
+        val fit = minOf(1f, pageW / w, pageH / h); w *= fit; h *= fit
+        val left = (cx - w / 2).coerceIn(0f, pageW - w); val top = (cy - h / 2).coerceIn(0f, pageH - h)
+        NotePicture.restamp(d, f, a, out, PageRect(left / pageW, top / pageH, (left + w) / pageW, (top + h) / pageH))
+        a.setModifiedDate(Calendar.getInstance())
+    }
+
     private fun copyOf(img: java.awt.image.BufferedImage) = java.awt.image.BufferedImage(img.width, img.height, java.awt.image.BufferedImage.TYPE_INT_ARGB).also { it.createGraphics().apply { drawImage(img, 0, 0, null); dispose() } }
 
     private fun turnClockwise(img: java.awt.image.BufferedImage, turns: Int): java.awt.image.BufferedImage {

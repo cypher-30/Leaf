@@ -1,5 +1,13 @@
 package leaf.app
 
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -358,14 +366,20 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
         if (box.width > 0) for (n in mine) {
             val r = baseRect(n)
             val w = with(density) { ((r.right - r.left) * box.width).toDp() }; val h = with(density) { ((r.bottom - r.top) * box.height).toDp() }
+            val focus = remember(n.id) { androidx.compose.ui.focus.FocusRequester() }
             Box(
                 Modifier.offset { androidx.compose.ui.unit.IntOffset((r.left * box.width).toInt(), (r.top * box.height).toInt()) }.size(w, h)
                     .pointerHoverIcon(PointerIcon.Hand)
-                    .semantics { contentDescription = "Picture on the page. Drag to move it." }
+                    .semantics { contentDescription = "Picture on the page. Drag to move it, or use the arrow keys." }
+                    // F020: once picked, the picture has the keyboard: the arrows move it 1 point, 10 with Shift
+                    .focusRequester(focus)
+                    .onKeyEvent { e -> nudgeKey(state, e) }
+                    .focusable()
                     .pointerInput(n.id, revision) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             state.selectPicture(n.id)
+                            runCatching { focus.requestFocus() }
                             val start = baseRect(n)
                             var moved = false
                             while (true) {
@@ -429,5 +443,18 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
                 )
             }
         }
+    }
+}
+
+/** F020: the arrow keys move the picked picture or text box (1 point, 10 with Shift). True when the key was used. */
+internal fun nudgeKey(state: AppState, e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || e.isCtrlPressed || e.isAltPressed) return false
+    val step = if (e.isShiftPressed) 10f else 1f
+    return when (e.key) {
+        androidx.compose.ui.input.key.Key.DirectionLeft -> state.nudgePicked(-step, 0f)
+        androidx.compose.ui.input.key.Key.DirectionRight -> state.nudgePicked(step, 0f)
+        androidx.compose.ui.input.key.Key.DirectionUp -> state.nudgePicked(0f, -step)
+        androidx.compose.ui.input.key.Key.DirectionDown -> state.nudgePicked(0f, step)
+        else -> false
     }
 }

@@ -1,5 +1,6 @@
 package leaf.app
 
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -279,6 +280,7 @@ private fun NoteMarks(state: AppState, tab: DocTab, index: Int) {
             Box(
                 Modifier.offset { IntOffset((b.left * box.width).toInt(), (b.top * box.height).toInt()) }
                     .size(with(density) { ((b.right - b.left) * box.width).toDp() }, with(density) { ((b.bottom - b.top) * box.height).toDp() })
+                    .onKeyEvent { e -> n.kind == NoteKind.Text && state.active?.selectedNote == n.id && nudgeKey(state, e) } // F020: arrows move a chosen text box
                     .pointerHoverIcon(PointerIcon.Hand).focusVisible().clickable(role = Role.Button) { if (n.kind == NoteKind.Text) state.openTextBox(n) else state.openComment(n) }
                     .then(if (n.kind != NoteKind.Text) Modifier else Modifier.pointerInput(n.id, box) {
                         // dragging a text box moves it; a plain click (no drag) still opens it for typing

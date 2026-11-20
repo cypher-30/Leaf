@@ -52,6 +52,9 @@ fun StampsPanel(state: AppState, modifier: Modifier = Modifier) {
                     LeafButton("Turn left", { state.turnSelectedPicture(false) }, kind = ButtonKind.Secondary, enabled = !busy)
                     LeafButton("Turn right", { state.turnSelectedPicture(true) }, kind = ButtonKind.Secondary, enabled = !busy)
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                    TiltRow(state, !busy)
+                }
                 LeafButton("Delete from the page", { state.deleteSelectedPicture() }, kind = ButtonKind.Quiet, icon = LeafIcons.Delete, enabled = !busy)
             } else if (tab.pictures?.isNotEmpty() == true) Txt("Choose a stamp, then click the page. Or click a picture already on a page to move or resize it.", Leaf.type.caption, c.textMuted)
 

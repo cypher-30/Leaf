@@ -11,6 +11,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.width
+import leaf.ui.components.LeafTextInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import leaf.ui.components.BannerKind
@@ -64,6 +68,8 @@ private fun PickedPicture(state: AppState, tab: DocTab) {
                 LeafButton("Turn left", { state.turnSelectedPicture(false) }, kind = ButtonKind.Secondary, icon = LeafIcons.RotateLeft, enabled = idle)
                 LeafButton("Turn right", { state.turnSelectedPicture(true) }, kind = ButtonKind.Secondary, icon = LeafIcons.RotateRight, enabled = idle)
             }
+            TiltRow(state, idle)
+            Txt("The arrow keys move it 1 point at a time, 10 with Shift.", Leaf.type.caption, c.textMuted)
             LeafButton("Crop...", { state.startCrop() }, kind = ButtonKind.Secondary, icon = LeafIcons.Crop, enabled = idle)
             LeafButton("Delete from the page", { state.deleteSelectedPicture() }, kind = ButtonKind.Quiet, icon = LeafIcons.Delete, enabled = idle)
         } else {
@@ -82,4 +88,16 @@ private fun PickedPicture(state: AppState, tab: DocTab) {
             }
         }
     }
+}
+
+/** F020: turn the picked picture by any angle. */
+@Composable
+internal fun TiltRow(state: AppState, enabled: Boolean) {
+    var angle by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val deg = angle.trim().toFloatOrNull()
+    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        LeafTextInput(angle, { angle = it.filter { ch -> ch.isDigit() || ch == '-' || ch == '.' }.take(6) }, Modifier.width(110.dp), placeholder = "Degrees", enabled = enabled)
+        LeafButton("Turn by this much", { deg?.let { state.tiltSelectedPicture(it) } }, kind = ButtonKind.Secondary, enabled = enabled && deg != null && deg in -180f..180f && kotlin.math.abs(deg) >= 0.1f)
+    }
+    Txt("Clockwise; type a minus sign to turn the other way, for example -5 to straighten a tilted photo.", Leaf.type.caption, Leaf.colors.textMuted)
 }

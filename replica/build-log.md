@@ -685,3 +685,9 @@ Found by a review of the live-preview controller before hand-off; each has a reg
 - Tests: `BatchMarksTest` 3 (Bates across two files and restart when off, watermark/header/turn/words, workflow round trip, describe, last-step rule, a Bates+turn workflow, edit/move/add/save in the app state). Driver `f069_batchmarks.py` T-F069-01/02 and T-F068-02 (a two-file batch runs to the end).
 - Note: Save the words leaves out repeating headers and footers, Bates numbers among them (by design).
 - Gaps: the batch watermark and header use the default size, colour and margin (one file at a time has all the choices); Merge, Split and Redact are still not batch actions.
+
+## Turn a picture by any angle; arrow keys move pictures and text boxes (F020), 2026-11-20
+- `PdfDocument.tiltPicture(id, degrees)` (`NoteWriter.tiltPicture`): the picture is redrawn turned (bicubic) on a see-through canvas; the box keeps its middle and grows to hold the turned corners, shrunk only if it would leave the page; -180..180, not 0; one undo step. "Turn by this much" with a Degrees box in Add picture and Stamps (and Sign's picked picture shares the Add picture panel code). Turning again turns the already-turned picture, so the see-through corners add up (use Undo to go back to straight).
+- Arrow keys: a picked picture takes the keyboard when clicked and the arrows move it 1 point (10 with Shift) as one undo step each (`nudgeKey`, `AppState.nudgePicked`); a chosen text box does the same when it has the focus. The window-wide arrow keys are unchanged, so typing in a box is never taken over.
+- Tests: `PictureTiltTest` (same middle, bigger box, undo, refusal), `NudgeTest`; driver `f020_tilt.py` T-F020-10/11.
+- Still not built in F020: crop by dragging handles (crop stays by percentages in the panel); restyling text that is part of the page (Edit text does the words, not their font).

@@ -498,6 +498,11 @@ interface PdfDocument : AutoCloseable {
      * Other kinds of note are refused in plain words.
      */
     fun changePicture(id: String, quarterTurns: Int, keep: PageRect?)
+    /**
+     * F020: turns a picture note by any angle ([degrees], clockwise, -180..180) about its middle, at the same size; the box grows to hold the
+     * turned corners (the new corners are see-through). Shrunk only if it would no longer fit on the page. One undo step.
+     */
+    fun tiltPicture(id: String, degrees: Float)
     /** The details of the open version (including unsaved changes). Reads the file; blocks, so call off the UI thread. */
     fun properties(): DocProperties
     /**
