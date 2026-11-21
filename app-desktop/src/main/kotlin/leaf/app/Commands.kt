@@ -130,6 +130,8 @@ fun paletteCommands(state: AppState, onOpen: () -> Unit, onSaveCopy: () -> Unit)
         listOf("comment summary", "export comments", "list comments", "export notes", "annotations list", "review comments", "summarize annotations"), idle, busyNote) { if (!state.openSummary()) onOpen() }
     out += PaletteCommand("attachments", "Attached files", "See the files carried inside this PDF, save them out, attach another file or take one out.", LeafIcons.Subject, "Tools", null,
         listOf("attach file", "embedded files", "attachments", "paperclip", "add file to pdf", "extract attachment"), idle, busyNote) { if (!state.openAttach()) onOpen() }
+    out += PaletteCommand("beside", "Show two files side by side", "Show another open PDF next to this one, to read both at once. It can scroll together with this one.", LeafIcons.SwapHoriz, "View", null,
+        listOf("side by side", "split view", "split screen", "two documents", "compare view", "parallel", "dual view", "beside"), idle, busyNote) { if (!state.showBesideNext()) onOpen() }
     out += PaletteCommand("compare", "Compare with another PDF", "Choose a second PDF and see which pages and words are different. Neither file changes.", LeafIcons.Subject, "Tools", null,
         listOf("diff", "compare documents", "what changed", "differences", "compare versions", "spot the difference"), idle, busyNote) { if (!state.openCompare()) onOpen() }
     out += PaletteCommand("readbox", "Read words in a box", "Drag a box over words on a page and Leaf gives you the words to copy. Works on scans and pictures of text too (it reads the picture).", LeafIcons.Subject, "Tools", null,

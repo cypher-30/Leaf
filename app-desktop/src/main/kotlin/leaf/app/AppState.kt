@@ -216,6 +216,41 @@ class AppState(
      * Opens [file] in a new tab, or shows its tab if it is already open (so one file is never open twice, which would let two tabs
      * save over each other). Opening never replaces or closes another tab, so unsaved edits elsewhere are safe.
      */
+    // ---- Side by side (F004) ----
+    /** The tab shown beside the active one (read only), or null. */
+    var sideId by mutableStateOf<Int?>(null)
+    val sideTab: DocTab? get() = sideId?.let { id -> tabs.firstOrNull { it.id == id && it.id != activeId } }
+    /** The side pane follows the main side page for page. */
+    var scrollTogether by mutableStateOf(true)
+    /** Set while a file opened for Compare's "Side by side" should go beside tab [besideAfterOpen] instead of in front. */
+    private var besideAfterOpen: Int? = null
+
+    /** Shows [tab] beside the active file. */
+    fun showBeside(tab: DocTab) {
+        if (active == null || tab.id == activeId || tab !in tabs) return
+        sideId = tab.id; message = null
+    }
+    /** From the palette: the next open file goes beside this one; with only one file open, says what to do. */
+    fun showBesideNext(): Boolean {
+        val a = active ?: return false
+        val others = tabs.filter { it.id != a.id }
+        if (others.isEmpty()) { message = Message("Open a second PDF first", "Side by side shows two open files next to each other. Open another PDF (Ctrl+O), then choose this again, or right-click its tab.", false); return true }
+        showBeside(others.firstOrNull { it.id != sideId } ?: others.first()); return true
+    }
+    fun closeBeside() { sideId = null }
+    /** The side file becomes the one worked on, and the main one goes beside it. */
+    fun swapSides() { val s = sideTab ?: return; show(s) }
+    /** F067 + F004: shows the compared file beside this one, scrolling together; opens it first when it is not open yet. */
+    fun compareSideBySide(wait: Boolean = false) {
+        val t = active ?: return
+        val other = t.compareOther ?: return
+        scrollTogether = true
+        val open = tabs.firstOrNull { sameFile(it.file, other) }
+        if (open != null) { showBeside(open); return }
+        besideAfterOpen = t.id
+        open(other, wait)
+    }
+
     fun open(file: File, wait: Boolean = false) {
         tabs.firstOrNull { sameFile(it.file, file) }?.let { show(it); return }
         if (busy != null) { // a click or drop during another job must say why nothing happened
@@ -231,6 +266,7 @@ class AppState(
             val tab = DocTab(nextTabId++, file, d, defaultZoomState).also { it.refresh() }
             active?.releaseMemory()
             tabs.add(tab); activeId = tab.id; message = null
+            besideAfterOpen?.let { main -> besideAfterOpen = null; if (tabs.any { it.id == main }) { activeId = main; sideId = tab.id; return@background } }
             organiseOpen = organiseAfterOpen; organiseAfterOpen = false // a newly opened file is read first unless Organise was what was asked for
             if (formAfterOpen) { tab.formOpen = true; formAfterOpen = false }
             if (signAfterOpen) { tab.signOpen = true; signAfterOpen = false }
@@ -266,6 +302,7 @@ class AppState(
     /** Shows [tab]; the tab it replaces on screen lets go of its page pictures (they are drawn again when you come back). */
     fun show(tab: DocTab) {
         if (activeId == tab.id) return
+        if (sideId == tab.id) sideId = activeId // the side file comes to the front: the main one takes its place beside it
         flushInk()
         active?.let { keepLiveText(it) }
         organiseOpen = false
@@ -296,6 +333,7 @@ class AppState(
                 if (wasActive) organiseOpen = false
                 tabs.removeAt(i)
                 if (wasActive) activeId = tabs.getOrNull(minOf(i, tabs.size - 1))?.id
+                if (sideId == tab.id || sideId == activeId) sideId = null
                 recoveryStore?.drop(tab.id)
                 tab.close()
             }

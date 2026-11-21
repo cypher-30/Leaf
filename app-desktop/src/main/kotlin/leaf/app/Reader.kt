@@ -442,7 +442,7 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize()) {
                 val panelShown = state.active?.let { it.panel != null && !it.panelHidden } == true && !state.readingView
-                val showPages = !state.fullscreen && !state.readingView && widthDp >= NARROW_DP && !state.pagesPanelHidden && !(panelShown && widthDp < PANEL_ROOMY_DP)
+                val showPages = !state.fullscreen && !state.readingView && widthDp >= NARROW_DP && !state.pagesPanelHidden && !(panelShown && widthDp < PANEL_ROOMY_DP) && state.sideTab == null
                 if (!state.fullscreen && !state.readingView && widthDp >= NARROW_DP && state.pagesPanelHidden) SideStrip(
                     LeafIcons.ChevronRight, "Show the page list and contents", { state.pagesPanelHidden = false }, Modifier.fillMaxHeight(), left = true,
                 )
@@ -457,6 +457,9 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
                     else ContentsPanel(state, Modifier.weight(1f).fillMaxWidth())
                 }
                 PageScroller(state, listState, Modifier.weight(1f).fillMaxHeight())
+                // F004: a second open file beside this one, to read only (not in full screen or the reading view, nor when the window is narrow)
+                val side = state.sideTab
+                if (side != null && !state.fullscreen && !state.readingView && widthDp >= NARROW_DP) SidePane(state, side, Modifier.weight(1f).fillMaxHeight())
                 if (!state.fullscreen && !state.readingView && state.active?.let { it.panel != null && it.panelHidden } == true) SideStrip(
                     LeafIcons.ChevronLeft, "Show the ${state.active?.panel?.label ?: "tool"} panel again", { state.showPanelAgain() }, Modifier.fillMaxHeight(), left = false,
                 )

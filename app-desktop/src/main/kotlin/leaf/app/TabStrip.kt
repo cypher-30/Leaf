@@ -1,5 +1,7 @@
 package leaf.app
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,9 +78,26 @@ fun TabStrip(state: AppState, onOpen: () -> Unit, modifier: Modifier = Modifier)
         Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Bottom) {
             TabChip("Home", LeafIcons.Home, state.activeId == null, false, { state.showHome() }, null, "Home screen")
             for (t in state.tabs) {
-                TabChip(t.name, LeafIcons.PictureAsPdf, t.id == state.activeId, t.doc.dirty, { state.show(t) }, { state.closeTab(t) }, "${t.name}${if (t.doc.dirty) ", has unsaved changes" else ""}")
+                var menuAt by remember(t.id) { mutableStateOf<androidx.compose.ui.unit.IntOffset?>(null) }
+                Box(Modifier.onSecondaryClick(t.id) { menuAt = androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) }) {
+                    TabChip(t.name, LeafIcons.PictureAsPdf, t.id == state.activeId, t.doc.dirty, { state.show(t) }, { state.closeTab(t) },
+                        "${t.name}${if (t.doc.dirty) ", has unsaved changes" else ""}${if (t.id == state.sideTab?.id) ", shown beside" else ""}")
+                    menuAt?.let { ContextMenu(it, tabMenu(state, t), "${t.name} tab menu") { menuAt = null } }
+                }
             }
         }
         Box(Modifier.padding(start = LeafSpace.s2.dp, bottom = LeafSpace.s1.dp)) { LeafIconButton(LeafIcons.Add, "Open another PDF in a new tab (Ctrl+O)", onOpen, enabled = state.busy == null) }
     }
+}
+
+/** The right-click menu of a file's tab (F004: side by side). */
+fun tabMenu(state: AppState, t: DocTab): List<MenuItem> {
+    val isActive = t.id == state.activeId
+    val beside = state.sideTab?.id == t.id
+    return listOf(
+        MenuHeader(t.name),
+        if (beside) MenuEntry("Stop showing it beside") { state.closeBeside() }
+        else MenuEntry("Show beside the open file", LeafIcons.SwapHoriz, enabled = !isActive && state.active != null) { state.showBeside(t) },
+        MenuEntry("Close this tab", LeafIcons.Close) { state.closeTab(t) },
+    )
 }

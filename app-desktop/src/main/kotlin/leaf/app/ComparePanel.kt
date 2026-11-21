@@ -28,6 +28,8 @@ fun ComparePanel(state: AppState, modifier: Modifier = Modifier) {
             Txt(tab.compareOther?.name ?: "None chosen yet", Leaf.type.body, if (tab.compareOther == null) c.textMuted else c.text)
             LeafButton(if (tab.compareOther == null) "Choose the other PDF..." else "Choose a different PDF...", { pickers?.file("Choose the PDF to compare with", save = false)?.let { state.chooseCompareFile(it) } }, kind = ButtonKind.Secondary, enabled = !busy && pickers != null)
             LeafButton("Compare them", { state.runCompare() }, kind = ButtonKind.Primary, icon = LeafIcons.Check, enabled = !busy && tab.compareOther != null)
+            LeafButton("Show them side by side", { state.compareSideBySide() }, kind = ButtonKind.Secondary, icon = LeafIcons.SwapHoriz, enabled = !busy && tab.compareOther != null)
+            Txt("Side by side opens the other PDF beside this one, and both scroll together page by page.", Leaf.type.caption, Leaf.colors.textMuted)
             val r = tab.compareResult
             if (r != null) {
                 val diff = r.different
