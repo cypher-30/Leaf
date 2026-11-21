@@ -324,10 +324,49 @@ class RepairResult(val pagesFound: Int, val pagesKept: Int, val lostPages: List<
 enum class AccessStatus { Pass, Warn, Fail }
 
 /** A change Leaf can make for you to improve accessibility. */
-enum class AccessFix { Language, TitleBar, TabOrder }
+enum class AccessFix { Language, TitleBar, TabOrder, ClaimUa }
 
 /** One line of the accessibility report: [title] says what was looked at, [detail] says what was found in plain words, [fix] is a change Leaf can make, if any. */
-class AccessCheck(val id: String, val title: String, val status: AccessStatus, val detail: String, val fix: AccessFix? = null)
+class AccessCheck(val id: String, val title: String, val status: AccessStatus, val detail: String, val fix: AccessFix? = null, val tag: String? = null)
+
+/**
+ * F072: one part of a file's reading structure (a tag), as listed in the tag editor. [id] is its place in the tree ("0.3.1") and stays
+ * valid until the next change. [text] is what a screen reader would read; [page] and [bounds] say where it is drawn.
+ */
+class TagNode(val id: String, val depth: Int, val type: String, val text: String, val page: Int?, val bounds: PageRect?, val alt: String?, val language: String?, val hasParts: Boolean)
+
+/** The plain words for a tag type. */
+fun tagLabel(type: String): String = when (type) {
+    "Document" -> "Document"; "P" -> "Paragraph"; "L" -> "List"; "LI" -> "List item"; "LBody" -> "List item text"; "Lbl" -> "List mark"
+    "Figure" -> "Picture"; "Caption" -> "Caption"; "Table" -> "Table"; "TR" -> "Table row"; "TH" -> "Header cell"; "TD" -> "Cell"
+    "Link" -> "Link"; "Form" -> "Form field"; "Annot" -> "Note"; "BlockQuote" -> "Quotation"; "Code" -> "Code"; "Formula" -> "Formula"
+    "Span" -> "Part of a line"; "Sect" -> "Section"; "Part" -> "Part"; "Div" -> "Group"; "TOC" -> "Contents list"; "TOCI" -> "Contents entry"
+    else -> if (type.matches(Regex("H[1-6]"))) "Heading ${type.drop(1)}" else if (type == "H") "Heading" else type
+}
+
+/** Types a tag without parts inside can be changed to. */
+val TAG_TYPES = listOf("H1", "H2", "H3", "H4", "H5", "H6", "P", "Figure", "Caption", "BlockQuote", "Code", "Formula")
+
+/** F072: a change to the tags; each is one undo step. */
+sealed class TagEdit {
+    class Retype(val id: String, val type: String) : TagEdit()
+    class Move(val id: String, val up: Boolean) : TagEdit()
+    class JoinNext(val id: String) : TagEdit()
+    class Split(val id: String) : TagEdit()
+    /** The words a screen reader says instead of the picture (alternative text); empty takes it away. */
+    class Describe(val id: String, val text: String) : TagEdit()
+    class Language(val id: String, val language: String) : TagEdit()
+    /** Not read aloud: the content becomes decoration (an artifact) and the tag goes. */
+    class Decoration(val id: String) : TagEdit()
+    /**
+     * The tagged text inside [area] of [page] becomes a table: [rows] and [columns] are the inner edges (fractions of the page),
+     * the first [headerRows] rows and [headerColumns] columns are header cells.
+     */
+    class Table(val page: Int, val area: PageRect, val rows: List<Float>, val columns: List<Float>, val headerRows: Int, val headerColumns: Int) : TagEdit()
+}
+
+/** A suggested grid for a table: inner row and column edges as fractions of the page. */
+class TableGrid(val rows: List<Float>, val columns: List<Float>)
 
 // ---- Attachments (F016) ----
 
@@ -551,6 +590,19 @@ interface PdfDocument : AutoCloseable {
      * the direction their letters run; pages without text (scans) are drawn and read by Tesseract's orientation model. Turns nothing.
      * Blocks; call off the UI thread. [onProgress] gets (pages checked, pages).
      */
+    /**
+     * F072: gives a file with no tags a reading structure: headings (by size), paragraphs, lists, pictures as figures, running heads,
+     * page numbers and lines as decoration; links, fields and notes tagged; the language, a title and the window title set.
+     * Refuses a file that already has tags and one with no text. Pictures still need descriptions (see the tag list). One undo step.
+     * Returns how many parts were tagged.
+     */
+    fun autoTag(language: String): Int
+    /** F072: the reading structure as a flat list in reading order (empty when the file has no tags). Reads the file; call off the UI thread. */
+    fun tags(): List<TagNode>
+    /** F072: changes the tags; one undo step. Refuses what cannot be done with a plain sentence. */
+    fun editTags(edit: TagEdit)
+    /** F072: rows and columns suggested from where the words inside [area] of [page] sit. */
+    fun tableGrid(page: Int, area: PageRect): TableGrid
     fun sidewaysPages(onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): List<PageTurn>
     /** Every clickable link box in the file that is a real link in the file (not a web address Leaf merely spotted in the text). Reads the file; blocks, so call off the UI thread. */
     fun linkSpots(): List<LinkSpot>

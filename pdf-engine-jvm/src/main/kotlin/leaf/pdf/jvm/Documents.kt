@@ -382,6 +382,10 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         for (p in 0 until n) { if (PdfContentBounds.isBlank(view, p)) blank += p; onProgress(p + 1, n) }
         return blank
     }
+    override fun tags(): List<leaf.pdf.TagNode> = Loader.loadPDF(output.file).use { TagEditor.list(it) }
+    override fun editTags(edit: leaf.pdf.TagEdit) = edit { d -> TagEditor.apply(d, edit) }
+    override fun tableGrid(page: Int, area: leaf.pdf.PageRect): leaf.pdf.TableGrid = Loader.loadPDF(output.file).use { TagEditor.grid(it, page, area) }
+    override fun autoTag(language: String): Int { var n = 0; edit { d -> n = PdfTagging.tag(d, language) }; return n }
     override fun sidewaysPages(onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): List<leaf.pdf.PageTurn> =
         Loader.loadPDF(output.file).use { PageOrientation.find(it, view, PdfBoxTools.dataDir, onProgress, cancelled) }
     override fun resetCrop(pages: List<Int>): Int {

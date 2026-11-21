@@ -9,5 +9,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.84")
     implementation(files("../libs/pdfium-jvm-157.0.8100.0.jar"))
     testImplementation(kotlin("test"))
+    // veraPDF (GPL-3.0+ or MPL-2.0): checks PDF/UA and PDF/A output in tests only; never shipped with Leaf
+    testImplementation("org.verapdf:validation-model-jakarta:1.30.2")
 }
 tasks.test { useJUnitPlatform(); jvmArgs("-Xmx1g") }
