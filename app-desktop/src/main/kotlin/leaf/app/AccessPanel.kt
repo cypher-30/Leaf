@@ -26,9 +26,14 @@ fun AccessPanel(state: AppState, modifier: Modifier = Modifier) {
     val idle = state.busy == null
     ToolPanelFrame(LeafIcons.Subject, "Accessibility check", "Close accessibility check", { state.closeAccess() }, modifier, onHide = { state.hidePanel() }) {
         Column(Modifier.fillMaxSize().border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
-            Txt("Checks the basics that people who use a screen reader need. Leaf can see what is in the file, but it cannot judge whether the reading order or the descriptions make sense, so this is a good start and not a certificate.", Leaf.type.caption, c.textMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                LeafTab("Checks", tab.accessTab == 0) { state.showChecks(tab) }
+                LeafTab("Tags", tab.accessTab == 1) { state.showTags(tab) }
+            }
             tab.accessError?.let { LeafBanner("That did not work", it, BannerKind.Warning, Modifier.fillMaxWidth()) }
             tab.accessNote?.let { LeafBanner("Done", it, BannerKind.Info, Modifier.fillMaxWidth()) }
+            if (tab.accessTab == 1) { TagsTab(state, tab); return@Column }
+            Txt("Checks what people who use a screen reader need, including the PDF/UA points a program can check. Leaf cannot judge whether the reading order or the descriptions make sense, so also try the file with a screen reader.", Leaf.type.caption, c.textMuted)
             val list = tab.accessResults
             if (list == null) { if (tab.accessError == null) Txt("Checking the file...", Leaf.type.body, c.textMuted) }
             else {
@@ -48,12 +53,15 @@ fun AccessPanel(state: AppState, modifier: Modifier = Modifier) {
                             }
                             AccessFix.TitleBar -> LeafButton("Show the title in the window", { state.fixAccess(AccessFix.TitleBar) }, kind = ButtonKind.Secondary, enabled = idle)
                             AccessFix.TabOrder -> LeafButton("Tab in reading order", { state.fixAccess(AccessFix.TabOrder) }, kind = ButtonKind.Secondary, enabled = idle)
+                            AccessFix.ClaimUa -> LeafButton("Mark the file as meeting PDF/UA", { state.fixAccess(AccessFix.ClaimUa) }, kind = ButtonKind.Primary, enabled = idle)
                             null -> {}
                         }
+                        if (r.id == "tagged" && r.status != AccessStatus.Pass) LeafButton("Tag this file...", { state.showTags(tab) }, kind = ButtonKind.Secondary, enabled = idle)
+                        r.tag?.let { id -> LeafButton("Show it in the tags", { state.showTag(id) }, kind = ButtonKind.Quiet, enabled = idle) }
                     }
                 }
                 LeafButton("Check again", { state.loadAccess(tab) }, kind = ButtonKind.Quiet, enabled = idle)
-                Txt("Each fix is one undo step. Adding tags and describing pictures is not something Leaf can do yet.", Leaf.type.caption, c.textMuted)
+                Txt("Each fix is one undo step. Tags, picture descriptions and tables are in the Tags tab.", Leaf.type.caption, c.textMuted)
             }
         }
     }

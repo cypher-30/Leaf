@@ -232,6 +232,20 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var accessLanguage by mutableStateOf("en")
     var accessNote by mutableStateOf<String?>(null)
     var accessError by mutableStateOf<String?>(null)
+    // ---- Tags (F072): the second tab of the Accessibility panel ----
+    /** 0: the checks, 1: the list of tags. */
+    var accessTab by mutableStateOf(0)
+    var tagList by mutableStateOf<List<leaf.pdf.TagNode>?>(null)
+    var tagChosen by mutableStateOf<String?>(null)
+    var tagAlt by mutableStateOf("")
+    var tagLang by mutableStateOf("")
+    /** Marking a table: drag a box on the page; then a suggested grid is shown on it. */
+    var tableMarking by mutableStateOf(false)
+    var tablePage by mutableStateOf(-1)
+    var tableArea by mutableStateOf<leaf.pdf.PageRect?>(null)
+    var tableGrid by mutableStateOf<leaf.pdf.TableGrid?>(null)
+    var tableHeaderRows by mutableStateOf(1)
+    var tableHeaderColumns by mutableStateOf(0)
 
     // ---- Snapshot, magnifier and measure (F008), one set per tab ----
     var measureOpen: Boolean

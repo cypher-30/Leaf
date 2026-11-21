@@ -2511,7 +2511,7 @@ class AppState(
         loadAccess(t)
         return true
     }
-    fun closeAccess() { val t = active; if (t != null) { t.accessOpen = false; t.accessNote = null; t.accessError = null; t.accessResults = null }; accessAfterOpen = false }
+    fun closeAccess() { val t = active; if (t != null) { t.accessOpen = false; t.accessNote = null; t.accessError = null; t.accessResults = null; t.tagList = null; t.tagChosen = null; t.tableMarking = false; t.tableArea = null; t.tableGrid = null }; accessAfterOpen = false }
     /** Runs the checks off the UI thread. */
     fun loadAccess(t: DocTab, wait: Boolean = false) {
         t.accessResults = null; t.accessError = null
@@ -2524,6 +2524,82 @@ class AppState(
         }.also { it.isDaemon = true; it.start() }
         if (wait) { th.join(); javax.swing.SwingUtilities.invokeAndWait { } }
     }
+    // ---- Tags (F072) ----
+    /** True while a drag on a page marks a table. */
+    val tableMarking: Boolean get() = active?.let { it.accessOpen && !it.panelHidden && it.accessTab == 1 && it.tableMarking } ?: false
+    fun showTags(tab: DocTab? = active) { val t = tab ?: return; t.accessTab = 1; loadTags(t) }
+    fun showChecks(tab: DocTab? = active) { val t = tab ?: return; t.accessTab = 0; t.tableMarking = false; loadAccess(t) }
+    /** Reads the tags off the UI thread. */
+    fun loadTags(t: DocTab, wait: Boolean = false) {
+        val th = Thread {
+            val r = runCatching { t.doc.tags() }
+            javax.swing.SwingUtilities.invokeLater {
+                r.onSuccess { l -> t.tagList = l; if (t.tagChosen != null && l.none { it.id == t.tagChosen }) t.tagChosen = null; syncChosen(t) }
+                r.onFailure { t.accessError = "Leaf could not read the tags of this file." }
+            }
+        }.also { it.isDaemon = true; it.start() }
+        if (wait) { th.join(); javax.swing.SwingUtilities.invokeAndWait { } }
+    }
+    private fun syncChosen(t: DocTab) { val n = t.tagList?.firstOrNull { it.id == t.tagChosen }; t.tagAlt = n?.alt ?: ""; t.tagLang = n?.language ?: "" }
+    /** Chooses a tag: it is outlined on its page, which is brought into view. */
+    fun chooseTag(id: String?) {
+        val t = active ?: return
+        t.tagChosen = id; syncChosen(t)
+        val n = t.tagList?.firstOrNull { it.id == id } ?: return
+        val p = n.page ?: return
+        goToPage(p); t.scrollFraction = (n.bounds?.top ?: 0f)
+    }
+    /** From a check: show the tag it points at. */
+    fun showTag(id: String) { val t = active ?: return; t.accessTab = 1; t.tagChosen = id; val th = Thread { val l = runCatching { t.doc.tags() }.getOrNull(); javax.swing.SwingUtilities.invokeLater { if (l != null) { t.tagList = l; chooseTag(id) } } }; th.isDaemon = true; th.start() }
+    /** F072: tags the file (one undo step), then shows the list of tags. */
+    fun autoTag(wait: Boolean = false) {
+        val t = active ?: return; t.accessNote = null; t.accessError = null
+        guarded("tag the file", "Adding tags (finding headings, paragraphs, lists and pictures)", tab = t) {
+            try {
+                val n = it.doc.autoTag(it.accessLanguage.trim().ifEmpty { "en" })
+                it.accessNote = "Leaf tagged $n parts. Look through the list: give each picture a description, mark tables, and fix anything Leaf guessed wrong. Undo with Ctrl+Z takes the tags away."
+                it.accessTab = 1; it.tagChosen = null; loadTags(it, wait); loadAccess(it, wait)
+            } catch (e: IllegalArgumentException) { it.accessError = e.message }
+        }
+    }
+    /** One change to the tags; the list and the checks are read again afterwards. */
+    fun editTag(edit: leaf.pdf.TagEdit, wait: Boolean = false) {
+        val t = active ?: return; t.accessNote = null; t.accessError = null
+        val keep = edit is leaf.pdf.TagEdit.Retype || edit is leaf.pdf.TagEdit.Describe || edit is leaf.pdf.TagEdit.Language
+        guarded("change the tags", "Changing the tags", tab = t) {
+            try {
+                it.doc.editTags(edit)
+                if (!keep) it.tagChosen = null
+                it.accessNote = when (edit) {
+                    is leaf.pdf.TagEdit.Describe -> if (edit.text.isBlank()) "The description is taken away." else "The picture now has a description."
+                    is leaf.pdf.TagEdit.Decoration -> "That part is now decoration: a screen reader skips it."
+                    is leaf.pdf.TagEdit.Table -> "The table is tagged with its rows, columns and header cells."
+                    else -> "Done. Undo with Ctrl+Z puts it back."
+                }
+                loadTags(it, wait); loadAccess(it, wait)
+            } catch (e: IllegalArgumentException) { it.accessError = e.message }
+        }
+    }
+    fun startTable() { val t = active ?: return; t.tableMarking = true; t.tableArea = null; t.tableGrid = null; t.tablePage = -1; t.tableHeaderRows = 1; t.tableHeaderColumns = 0 }
+    fun cancelTable() { val t = active ?: return; t.tableMarking = false; t.tableArea = null; t.tableGrid = null; t.tablePage = -1 }
+    /** A box was dragged on page [page]: Leaf suggests the rows and columns from where the words sit. */
+    fun tableBox(page: Int, area: leaf.pdf.PageRect, wait: Boolean = false) {
+        val t = active ?: return
+        t.tablePage = page; t.tableArea = area; t.tableGrid = null
+        val th = Thread {
+            val g = runCatching { t.doc.tableGrid(page, area) }
+            javax.swing.SwingUtilities.invokeLater { g.onSuccess { t.tableGrid = it }; g.onFailure { t.accessError = it.message ?: "Leaf could not read that part of the page." } }
+        }.also { it.isDaemon = true; it.start() }
+        if (wait) { th.join(); javax.swing.SwingUtilities.invokeAndWait { } }
+    }
+    fun confirmTable(wait: Boolean = false) {
+        val t = active ?: return
+        val area = t.tableArea ?: return; val g = t.tableGrid ?: return
+        val edit = leaf.pdf.TagEdit.Table(t.tablePage, area, g.rows, g.columns, t.tableHeaderRows, t.tableHeaderColumns)
+        t.tableMarking = false; t.tableArea = null; t.tableGrid = null
+        editTag(edit, wait)
+    }
+
     fun fixAccess(fix: leaf.pdf.AccessFix, value: String = "") {
         val t = active ?: return; t.accessNote = null; t.accessError = null
         guarded("improve accessibility", "Making the change", tab = t) {
