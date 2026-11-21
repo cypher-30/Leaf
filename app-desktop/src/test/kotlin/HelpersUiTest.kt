@@ -46,7 +46,7 @@ class HelpersUiTest {
         s.makeFastWebCopy(wait = true); waitFor { s.finishDone != null || s.finishError != null }
         assertEquals("leaf-test-1-report (fast web).pdf", s.finishDone!!.first.name); assertTrue(s.finishDone!!.third.contains("first page"))
         s.finishPart = 1; s.makePdfACopy(wait = true); waitFor { s.finishDone!!.first.name.contains("PDF-A") }
-        assertEquals("leaf-test-1-report (PDF-A).pdf", s.finishDone!!.first.name); assertTrue(s.finishDone!!.second.contains("PDF/A-1b")); assertTrue(s.finishDone!!.third.contains("separate PDF/A checker"))
+        assertEquals("leaf-test-1-report (PDF-A).pdf", s.finishDone!!.first.name); assertTrue(s.finishDone!!.second.contains("PDF/A-1b")); assertTrue(s.finishDone!!.third.contains("does not check each copy"))
         s.makeFastWebCopy(wait = true); waitFor { s.finishDone!!.first.name.contains("fast web) 2") || s.finishDone!!.first.name.contains("fast web 2") || s.finishDone!!.first.name.endsWith("2.pdf") }
     }
     @Test fun spellingPointsOutUnknownWordsOnlyForTheNewestTextAndCanBeSwitchedOff() {

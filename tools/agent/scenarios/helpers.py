@@ -46,7 +46,7 @@ with Leaf("helpers: other files, fast web, PDF/A, spelling") as L:
     L.click("Make an archive copy", exact=True); idle(L); L.call("wait", ms=2000)
     pa = os.path.join(work, "leaf-test-1-report (PDF-A).pdf")
     data = open(pa, "rb").read() if os.path.exists(pa) else b""
-    L.check("T-F058-02", "F058", L.has("Archive copy made (PDF/A-2b)") and b"pdfaid:part" in data and b"/OutputIntent" in data and L.has("separate PDF/A checker"), "the PDF/A copy is marked PDF/A-2b with an output intent, and says it was not independently checked", L.shot("f058-done"))
+    L.check("T-F058-02", "F058", L.has("Archive copy made (PDF/A-2b)") and b"pdfaid:part" in data and b"/OutputIntent" in data and L.has("does not check each copy"), "the PDF/A copy is marked PDF/A-2b with an output intent, and says each copy is not checked as it is made", L.shot("f058-done"))
 
     # ---- F026 spelling in Edit text ----
     L.open(os.path.join(work, "leaf-test-1-report.pdf")); L.call("go_to_page", page=3); L.cmd("edittext"); L.call("wait", ms=600)
