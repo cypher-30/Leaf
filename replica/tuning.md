@@ -3,6 +3,22 @@
 Machine: Windows 11, Ryzen 5 7530U, 15.3 GB RAM, default JVM heap (25% of RAM, 3.9 GB). The machine is noisy (other programs running): compare variants only in interleaved runs, never across minutes.
 Method: engine numbers from `:app-desktop:bench -Ppdf=<file>` (one process, 1000 px wide renders, one at a time); app numbers from the packaged `Leaf.exe` launched with a PDF argument and `LEAF_TIMING=<file>` set (the app writes how long after the launcher started the first page appeared), working set and private memory read 6-10 s later. Scripts are kept outside the repo; rerun by launching the exe the same way.
 
+## Run of 2026-11-22: the agreed 1 GB file, frame times, editing one word
+
+New test file: `spikes/testdata/scan840.pdf` (made by `spikes/src/main/kotlin/GenBigScan.kt`): 840 A4 pages at 300 dpi, noisy grey paper with 40 lines of text each, 992,942,439 bytes. Twenty distinct page pictures, each page with its own copy, so every page is decoded on its own. Same machine; Gradle daemon running (indicative); two runs where noted.
+
+| Threshold | Measured | Result |
+| --- | --- | --- |
+| 1 GB / 840-page scan open under 3 s | Engine (`:app-desktop:bench`): open 591-746 ms, first page 286-348 ms; open + first page **0.88-1.10 s** | **Pass in the engine.** From double-click in the packaged exe: measured in the final hand-off run (Phase 9) |
+| Under 1.2 GB with the 1 GB scan | Engine process after opening and rendering 60 pages: **153-166 MB** working set, 128-144 MB private, heap 4 MB | **Pass** (memory does not follow file size) |
+| 60 fps scrolling | `:app-desktop:scrollCheck` now also scrolls smoothly for 4 s (60 px every 16 ms, no input sent) and records the window's frame clock (`FrameProbe`, only with `-Dleaf.frameProbe`). text300: frame time median **5.7 ms**, p95 7.9 ms, 4 of 624 frames over 25 ms (0.6%). scan840: median **5.2 ms**, p95 7.5 ms, 1 of 730 over 25 ms (0.1%). Fast scroll then stop: page ready 192 ms (text300), 724 ms (scan840) | **Pass for the window's frames.** The frame clock is not tied to the screen refresh (it runs above 60 per second), so this shows Leaf never blocks drawing; scan pages still appear about 0.14 s after they come into view (decoding a 300 dpi JPEG). Felt smoothness needs the user's eyes |
+| Edit one word under 1 s | `EditWordTimingTest`: check + change (one undo step) + draw the page again, 5 edits each: report page 3 **209-444 ms**; text300 page 151 **161-258 ms** | **Pass** |
+| OCR under 6 s a page at 300 dpi | `OcrTimingTest`: six dense pages of scan840, Careful (300 dpi), 12 processors: **2.30 s a page** wall time (pages read side by side) | **Pass**; one dense page alone on one core is still about 5 s (spike) |
+| Merge 2x100 under 5 s | 35-53 ms text, 321 ms scanned (2026-10-21, below) | **Pass** |
+| Compress 50 MB scan under 30 s | 12.1 s for a 152 MB scan (below) | **Pass** |
+
+Known gap, not one of the thresholds: **turning one page of the 1 GB scan takes 6.5 s** (19 s in a run while Windows was busy with the new 1 GB files; save a copy 1.0 s and 21 s in the same two runs), because an edit writes the whole file again. It runs in the background, so the window does not freeze, and the busy label shows. Incremental saving (append only the changed objects) would cut it to about the time of a file copy; not done, because PDFBox's change tracking would have to be proven for every kind of edit first.
+
 ## Latest run: 2026-10-20, after memory-mapped files, PDFBox page sizes and handle recycling
 
 | Threshold | Measured | Result |

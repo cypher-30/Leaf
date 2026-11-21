@@ -67,7 +67,7 @@ tasks.register<JavaExec>("scrollCheck") {
     group = "verification"
     mainClass.set("leaf.app.ScrollCheckKt")
     classpath = sourceSets["main"].runtimeClasspath
-    jvmArgs("-Xmx1g")
+    jvmArgs("-Xmx1g", "-Dleaf.frameProbe=1")
     args(rootProject.file((project.findProperty("pdf") as String?) ?: "spikes/testdata/scan120.pdf").absolutePath)
 }
 

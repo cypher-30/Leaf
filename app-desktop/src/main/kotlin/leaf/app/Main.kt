@@ -190,6 +190,8 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         onPreviewKeyEvent = keyHandler,
     ) {
         frameRef[0] = window
+        // Measuring only (scrollCheck sets leaf.frameProbe): the time of every frame the window draws
+        if (FrameProbe.enabled) LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { FrameProbe.frames.add(it) } }
         // Full screen: the window fills the screen; leaving puts it back as it was (floating or maximised).
         var placementBefore by remember { mutableStateOf(androidx.compose.ui.window.WindowPlacement.Floating) }
         LaunchedEffect(state.fullscreen) {
