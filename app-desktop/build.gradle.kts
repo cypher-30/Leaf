@@ -37,7 +37,23 @@ compose.desktop {
             // jdk.unsupported: sun.misc.Unsafe (native render buffer in PdfiumNative). jdk.crypto.ec and jdk.crypto.mscapi: certificate signatures and the Windows list of trusted issuers.
             modules("jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.mscapi", "java.naming", "java.prefs", "java.sql", "java.instrument")
             licenseFile.set(rootProject.file("LICENSE"))
-            windows { iconFile.set(project.file("icons/leaf.ico")) }
+            description = "Leaf - a free PDF reader and editor"
+            vendor = "Alvin Muriuki"
+            copyright = "Free software under the GNU GPL 3.0"
+            windows {
+                iconFile.set(project.file("icons/leaf.ico"))
+                // Installs for this Windows user only (no administrator needed), with a Start-menu entry and the choice of folder.
+                perUserInstall = true
+                menu = true
+                menuGroup = "Leaf"
+                // No desktop shortcut: it would replace the Leaf.lnk testing shortcut that points at the build folder.
+                shortcut = false
+                dirChooser = true
+                // Fixed for good: lets a newer installer replace an older Leaf instead of installing a second copy.
+                upgradeUuid = "bb3a47bb-bda0-48d5-b5a1-9bf05b7c1185"
+            }
+            // F083: offers Leaf for .pdf files (Windows still lets the person choose the default app).
+            fileAssociation(mimeType = "application/pdf", extension = "pdf", description = "PDF document", windowsIconFile = project.file("icons/leaf.ico"))
         }
     }
 }
