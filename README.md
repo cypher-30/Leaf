@@ -70,4 +70,4 @@ Some tools run separate free programs. Leaf works without them and says plainly 
 
 ## Licence
 
-No licence file has been chosen yet, so by default all rights are reserved by the author. Third-party components keep their own licences; see `libs/README.md`. The helper programs above are not part of this repository.
+Leaf is free software under the GNU General Public License, version 3 (`LICENSE`). Third-party components keep their own licences; they are listed in `THIRD-PARTY-NOTICES.txt`, which also ships inside the app (Settings > About). The helper programs above are not part of this repository; how to fetch them and their licences are in `libs/README.md`.

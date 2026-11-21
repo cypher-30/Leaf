@@ -36,6 +36,7 @@ compose.desktop {
             appResourcesRootDir.set(rootProject.layout.projectDirectory.dir("libs/resources"))
             // jdk.unsupported: sun.misc.Unsafe (native render buffer in PdfiumNative). jdk.crypto.ec and jdk.crypto.mscapi: certificate signatures and the Windows list of trusted issuers.
             modules("jdk.unsupported", "jdk.crypto.ec", "jdk.crypto.mscapi", "java.naming", "java.prefs", "java.sql", "java.instrument")
+            licenseFile.set(rootProject.file("LICENSE"))
             windows { iconFile.set(project.file("icons/leaf.ico")) }
         }
     }
@@ -223,4 +224,10 @@ tasks.register("writeAgentLauncher") {
         )
         println("wrote ${File(out, "run-agent.cmd")}")
     }
+}
+
+// The licence and the third-party notices travel inside the app (Settings > About shows them).
+tasks.named<ProcessResources>("processResources") {
+    from(rootProject.file("LICENSE")) { into("legal") }
+    from(rootProject.file("THIRD-PARTY-NOTICES.txt")) { into("legal") }
 }

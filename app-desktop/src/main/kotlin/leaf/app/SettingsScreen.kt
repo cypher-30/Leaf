@@ -1,5 +1,10 @@
 package leaf.app
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -152,12 +157,19 @@ fun SettingsScreen(state: AppState, onShowFolder: () -> Unit, modifier: Modifier
                         else Txt("${state.recentList.size} recent file${if (state.recentList.size == 1) "" else "s"}. Clearing removes the list and the pictures, not the files.", Leaf.type.caption, c.textMuted)
                     }
                     Section("About Leaf") {
-                        Txt("Leaf is a PDF reader and editor made for one person's own use. This is a development build, so some tools on the Home screen are not built yet.", Leaf.type.body)
-                        Txt(
-                            "It is built on open-source parts: PDFium (reading and drawing pages), Apache PDFBox (changing and saving PDFs) and the Atkinson Hyperlegible typeface. " +
-                                "A full list of licences will come with the installer.",
-                            Leaf.type.body, c.textMuted,
-                        )
+                        Txt("Leaf is a free PDF reader and editor. It is free software under the GNU General Public License, version 3: you may use, share and change it, and anyone you give it to gets the same freedoms. It has no accounts, no adverts and sends nothing anywhere.", Leaf.type.body)
+                        Txt("It is built on free parts: PDFium (drawing pages), Apache PDFBox (changing PDFs), Tesseract (reading scans), the Atkinson Hyperlegible typeface, and helper programs such as Ghostscript and qpdf. Each keeps its own licence.", Leaf.type.body, c.textMuted)
+                        var showLegal by remember { mutableStateOf(0) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                            LeafButton("Third-party licences", { showLegal = if (showLegal == 1) 0 else 1 }, kind = ButtonKind.Secondary)
+                            LeafButton("Leaf's licence (GPL 3.0)", { showLegal = if (showLegal == 2) 0 else 2 }, kind = ButtonKind.Quiet)
+                        }
+                        if (showLegal != 0) {
+                            val text = remember(showLegal) { legalText(if (showLegal == 1) "THIRD-PARTY-NOTICES.txt" else "LICENSE") }
+                            Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).border(1.dp, c.border).verticalScroll(rememberScrollState()).padding(LeafSpace.s3.dp)) {
+                                Txt(text, Leaf.type.caption, c.text)
+                            }
+                        }
                     }
                     Spacer(Modifier.padding(bottom = LeafSpace.s8.dp))
                 }
@@ -165,3 +177,8 @@ fun SettingsScreen(state: AppState, onShowFolder: () -> Unit, modifier: Modifier
         }
     }
 }
+
+/** The licence or the third-party notices, as shipped inside the app (copied from the project root at build time). */
+internal fun legalText(name: String): String =
+    Thread.currentThread().contextClassLoader?.getResourceAsStream("legal/$name")?.use { it.readBytes().toString(Charsets.UTF_8) }
+        ?: "The file $name is missing from this build."

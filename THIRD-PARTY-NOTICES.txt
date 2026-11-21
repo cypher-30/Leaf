@@ -1,0 +1,77 @@
+Leaf - third-party notices
+==========================
+
+Leaf itself is free software under the GNU General Public License, version 3 (see LICENSE).
+It is built from, and carries, the free parts listed below. Each keeps its own licence. Where a licence
+needs its full text or a notice to travel with the program, that text is inside the part's own files
+(the jar or the program folder) and is not changed. Licences marked "read from the jar" were read from
+the part's own pom or licence file; the others are as published by the project at the address given.
+
+Libraries inside the app (Java/Kotlin)
+--------------------------------------
+Apache PDFBox 3.0.8 (pdfbox, pdfbox-io, fontbox, pdfbox-tools, pdfbox-debugger)
+    Apache License 2.0 (read from the jar). https://pdfbox.apache.org
+JBIG2 ImageIO plugin 3.0.5 (Apache PDFBox project)       Apache License 2.0 (read from the jar)
+PDFium binding for the JVM 157.0.8100.0 (dev.nucleusframework:pdfium-jvm)
+    MIT. It carries PDFium (pdfium.dll), BSD 3-Clause and Apache License 2.0. https://pdfium.googlesource.com/pdfium
+Tess4J 5.20.0                                            Apache License 2.0 (read from the jar). https://github.com/nguyenq/tess4j
+    It carries Tesseract OCR 5.5 (Apache License 2.0) and Leptonica (BSD 2-Clause) as Windows DLLs.
+Lept4J 1.24.0                                            Apache License 2.0 (read from the jar)
+Java Native Access (JNA) 5.19.1                          Apache License 2.0 or LGPL 2.1 or later (read from the jar; Leaf uses it under Apache 2.0)
+Java Advanced Imaging Image I/O Tools (jai-imageio-core) 1.4.0
+                                                         BSD 3-Clause with nuclear disclaimer (read from the jar)
+JBoss VFS 3.3.2.Final                                    Apache License 2.0 (read from the jar)
+Apache Commons IO 2.22.0, Apache Commons Logging 1.4.0   Apache License 2.0 (read from the jar)
+picocli 4.7.7                                            Apache License 2.0 (https://picocli.info)
+SLF4J API 2.0.18                                         MIT (read from the jar)
+Bouncy Castle 1.84 (bcprov, bcpkix, bcutil, jdk18on)     Bouncy Castle Licence (MIT style). https://www.bouncycastle.org/licence.html
+Kotlin standard library 2.3.20                           Apache License 2.0 (read from the pom). https://kotlinlang.org
+kotlinx.coroutines 1.9.0, kotlinx.serialization 1.7.3, atomicfu 0.28.0
+                                                         Apache License 2.0 (https://github.com/Kotlin)
+Compose Multiplatform 1.12.2 and Skiko 0.150.2 (JetBrains), with AndroidX Compose runtime,
+    collection, annotation, lifecycle, savedstate and navigationevent libraries (Google)
+                                                         Apache License 2.0 (https://github.com/JetBrains/compose-multiplatform, https://developer.android.com/jetpack/androidx)
+    Skiko carries Skia (BSD 3-Clause) inside its Windows library.
+JetBrains annotations 23.0.0                             Apache License 2.0 (read from the pom)
+JetBrains Runtime API 1.9.0 (org.jetbrains.runtime:jbr-api)
+                                                         No licence file inside the jar; published by JetBrains at https://github.com/JetBrains/JetBrainsRuntimeApi
+JSpecify annotations 1.0.0                               Apache License 2.0 (https://jspecify.dev)
+
+The Java runtime packaged with Leaf (a jlink image of the JDK 17 it was built with) keeps its own
+licence and notice files in the runtime's "legal" folder (GPL 2.0 with the Classpath Exception).
+
+Typefaces
+---------
+Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono (Braille Institute of America)
+    SIL Open Font License 1.1. The licence texts travel with the fonts (OFL-AtkinsonHyperlegibleNext.txt,
+    OFL-AtkinsonHyperlegibleMono.txt).
+
+Language data for reading scans
+-------------------------------
+Tesseract "fast" models: English, Swahili, French, German, Spanish, Portuguese, Italian
+    Apache License 2.0 (LICENSE-tessdata.txt beside them). https://github.com/tesseract-ocr/tessdata_fast
+The page-orientation model (osd.traineddata) comes from inside Tess4J, Apache License 2.0.
+
+Separate programs that travel with Leaf (in resources/tools)
+------------------------------------------------------------
+Leaf starts these as separate programs. They are not linked into Leaf's code, and each keeps its
+licence file in its own folder.
+qpdf 12.4.2 (fast web view copies)                       Apache License 2.0. https://qpdf.sourceforge.io
+Ghostscript 10.08.0 (PDF/A archive copies)               GNU Affero General Public License 3.0. https://www.ghostscript.com
+ghostxps 10.08.0 (XPS to PDF)                            GNU Affero General Public License 3.0. https://www.ghostscript.com
+    Source code: the exact source of these two programs is published by Artifex at
+    https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/tag/gs10080 (ghostpdl-10.08.0).
+    Leaf runs the unchanged programs.
+DjVuLibre 3.5.29, ddjvu and its libraries (DjVu to PDF)  GNU General Public License 2.0. Source: https://djvu.sourceforge.net
+Hunspell 1.7.0 (spelling)                                MPL 1.1 / GPL 2.0 / LGPL 2.1 (tri-licence). https://hunspell.github.io
+    Dictionaries: en_US, en_GB, es_ES and fr from LibreOffice's dictionary extensions, each with the
+    licence text in the dict folder beside it.
+
+Programs Leaf can use but does not carry
+----------------------------------------
+LibreOffice (Office files to PDF) and Calibre (e-books to PDF) are used only when they are already
+installed on the computer. Leaf does not include them.
+
+Used only while building and testing Leaf, not included
+-------------------------------------------------------
+veraPDF 1.30.2 (checks PDF/UA and PDF/A in Leaf's tests): GPL 3.0 or later, or MPL 2.0.
