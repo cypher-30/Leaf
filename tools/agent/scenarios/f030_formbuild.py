@@ -11,6 +11,15 @@ def idle(L, secs=60):
         L.call("wait", ms=400)
     return False
 
+def seen_in_panel(L, text, tries=20):
+    """True when [text] is in the panel, scrolling it down to look (the list sits below the box choices), then back to the top."""
+    found = False
+    for _ in range(tries):
+        if L.node(text) is not None: found = True; break
+        L.call("scroll", x=1100, y=640, dy=3); L.call("wait", ms=150)
+    L.call("scroll", x=1100, y=400, dy=-60); L.call("wait", ms=300)
+    return found
+
 def name_box(L):
     """The editable box that holds the field's name (the first editable one in the panel)."""
     for n in L.tree(limit=300):
@@ -32,13 +41,13 @@ with Leaf("F030 form builder") as L:
     L.call("drag", x1=330, y1=760, x2=700, y2=800)
     L.call("wait", ms=1500)
     L.check("T-F030-03", "F030", L.has("Added \"Text 1\"") and L.state()["unsaved"] is True and L.state()["can_undo"] is True, "a dragged box makes the field, unsaved and undoable", L.shot("f030-added"))
-    L.check("T-F030-04", "F030", L.has("Boxes on page 1 (1)"), "the page lists the new box in the tab order")
+    L.check("T-F030-04", "F030", seen_in_panel(L, "Boxes on page 1 (1)"), "the page lists the new box in the tab order")
 
     # a tick box next to it (the tool stays chosen? choose it explicitly)
     L.click("Tick box", exact=True); L.call("wait", ms=400)
     L.call("drag", x1=330, y1=820, x2=360, y2=845)
     L.call("wait", ms=1500)
-    L.check("T-F030-05", "F030", L.has("Boxes on page 1 (2)"), "a tick box is added too", L.shot("f030-tick"))
+    L.check("T-F030-05", "F030", seen_in_panel(L, "Boxes on page 1 (2)"), "a tick box is added too", L.shot("f030-tick"))
 
     # choose the text line by clicking it on the page, rename it, mark it must-be-filled
     L.key("escape"); L.call("wait", ms=300)

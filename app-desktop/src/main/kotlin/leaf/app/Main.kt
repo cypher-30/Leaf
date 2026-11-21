@@ -45,8 +45,12 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
+private val PDFS = listOf(WindowsPicker.Filter("PDF documents", listOf("*.pdf")))
+private val ALL_FILES = WindowsPicker.Filter("All files", listOf("*.*"))
+
 /** Choose several PDFs at once (Merge). Empty when the dialog is cancelled. */
 private fun pickFiles(parent: Frame, title: String): List<File> {
+    WindowsPicker.open(parent, title, PDFS, multiple = true)?.let { return it }
     val d = FileDialog(parent, title, FileDialog.LOAD)
     d.isMultipleMode = true
     d.setFilenameFilter { _, n -> n.endsWith(".pdf", ignoreCase = true) }
@@ -56,12 +60,14 @@ private fun pickFiles(parent: Frame, title: String): List<File> {
 
 /** Choose a folder (Batch). Null when the dialog is cancelled. */
 private fun pickFolder(parent: Frame, title: String): File? {
+    WindowsPicker.open(parent, title, emptyList(), folders = true)?.let { return it.firstOrNull() }
     val d = javax.swing.JFileChooser().apply { dialogTitle = title; fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; isAcceptAllFileFilterUsed = false }
     return if (d.showOpenDialog(parent) == javax.swing.JFileChooser.APPROVE_OPTION) d.selectedFile else null
 }
 
 /** Choose several pictures at once (Convert). Empty when the dialog is cancelled. */
 private fun pickPictures(parent: Frame, title: String): List<File> {
+    WindowsPicker.open(parent, title, listOf(WindowsPicker.Filter("Pictures", leaf.pdf.PICTURE_EXTENSIONS.map { "*.$it" }), ALL_FILES), multiple = true)?.let { return it }
     val d = FileDialog(parent, title, FileDialog.LOAD)
     d.isMultipleMode = true
     d.setFilenameFilter { _, n -> leaf.pdf.PICTURE_EXTENSIONS.any { n.endsWith(".$it", ignoreCase = true) } }
@@ -70,6 +76,11 @@ private fun pickPictures(parent: Frame, title: String): List<File> {
 }
 
 private fun pickFile(parent: Frame, title: String, save: Boolean, suggested: String? = null, folder: File? = null): File? {
+    val modern = if (save) WindowsPicker.save(parent, title, PDFS, suggested, folder, "pdf") else WindowsPicker.open(parent, title, PDFS, startIn = folder)
+    if (modern != null) {
+        val f = modern.firstOrNull() ?: return null
+        return if (save && !f.name.endsWith(".pdf", true)) File(f.path + ".pdf") else f
+    }
     val d = FileDialog(parent, title, if (save) FileDialog.SAVE else FileDialog.LOAD)
     if (folder != null) d.directory = folder.path
     if (!save) d.setFilenameFilter { _, n -> n.endsWith(".pdf", ignoreCase = true) }
@@ -244,10 +255,12 @@ class WindowPickers(private val frame: () -> Frame) : LeafPickers {
     override fun folder(title: String) = pickFolder(frame(), title)
     override fun pictures(title: String) = pickPictures(frame(), title)
     override fun anyFile(title: String): File? {
+        WindowsPicker.open(frame(), title, listOf(ALL_FILES))?.let { return it.firstOrNull() }
         val d = FileDialog(frame(), title, FileDialog.LOAD); d.isVisible = true
         val n = d.file ?: return null; return File(d.directory, n)
     }
     override fun comic(title: String): File? {
+        WindowsPicker.open(frame(), title, listOf(WindowsPicker.Filter("Comic books", listOf("*.cbz", "*.zip")), ALL_FILES))?.let { return it.firstOrNull() }
         val d = FileDialog(frame(), title, FileDialog.LOAD); d.setFilenameFilter { _, n -> n.endsWith(".cbz", true) || n.endsWith(".zip", true) }; d.isVisible = true
         val n = d.file ?: return null; return File(d.directory, n)
     }

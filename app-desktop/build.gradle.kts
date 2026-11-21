@@ -10,6 +10,8 @@ plugins {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    // The modern Windows file chooser (WindowsPicker.kt) is opened through JNA; the same version Tess4J already brings.
+    implementation("net.java.dev.jna:jna:5.19.1")
     implementation(project(":ui-core"))
     implementation(project(":pdf-engine-jvm"))
     testImplementation(kotlin("test"))
@@ -31,7 +33,10 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "Leaf"
-            packageVersion = "0.1.0"
+            // 0.1.<number of commits>: every build gets a higher version, so installing a newer Leaf replaces the installed one.
+            packageVersion = "0.1." + (runCatching {
+                providers.exec { commandLine("git", "rev-list", "--count", "HEAD"); workingDir = rootDir }.standardOutput.asText.get().trim()
+            }.getOrNull()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: "0")
             // Helper programs (qpdf, Ghostscript, ghostxps, hunspell and dictionaries, DjVuLibre) travel with the app: libs/resources/common/tools becomes <app>/resources/tools. See libs/README.md.
             appResourcesRootDir.set(rootProject.layout.projectDirectory.dir("libs/resources"))
             // jdk.unsupported: sun.misc.Unsafe (native render buffer in PdfiumNative). jdk.crypto.ec and jdk.crypto.mscapi: certificate signatures and the Windows list of trusted issuers.
@@ -46,8 +51,8 @@ compose.desktop {
                 perUserInstall = true
                 menu = true
                 menuGroup = "Leaf"
-                // No desktop shortcut: it would replace the Leaf.lnk testing shortcut that points at the build folder.
-                shortcut = false
+                // Desktop shortcut "Leaf" (the user chose the installed app over the old testing shortcut, 2026-11-22).
+                shortcut = true
                 dirChooser = true
                 // Fixed for good: lets a newer installer replace an older Leaf instead of installing a second copy.
                 upgradeUuid = "bb3a47bb-bda0-48d5-b5a1-9bf05b7c1185"
@@ -246,4 +251,11 @@ tasks.register("writeAgentLauncher") {
 tasks.named<ProcessResources>("processResources") {
     from(rootProject.file("LICENSE")) { into("legal") }
     from(rootProject.file("THIRD-PARTY-NOTICES.txt")) { into("legal") }
+}
+
+// Real-window check of the modern Windows file chooser (dialogs appear for about a second each; answered by window messages only).
+tasks.register<JavaExec>("pickerCheck") {
+    group = "verification"
+    mainClass.set("leaf.app.PickerCheckKt")
+    classpath = sourceSets["main"].runtimeClasspath
 }

@@ -8,8 +8,9 @@ import kotlin.test.assertTrue
  */
 class PickerGuardTest {
     @Test fun onlyMainKtOpensFileDialogs() {
-        val bad = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" && it.name != "Main.kt" }
-            .flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if (Regex("""FileDialog|JFileChooser""").containsMatchIn(l)) "${f.name}:${i + 1}" else null } }.toList()
+        // WindowsPicker.kt is the modern Windows chooser itself (it names the COM interfaces); only Main.kt's pickers may call it.
+        val bad = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" && it.name != "Main.kt" && it.name != "WindowsPicker.kt" && it.name != "PickerCheck.kt" }
+            .flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if (Regex("""FileDialog|JFileChooser|WindowsPicker""").containsMatchIn(l)) "${f.name}:${i + 1}" else null } }.toList()
         assertTrue(bad.isEmpty(), "file dialog opened directly at $bad: use LocalPickers.current instead")
     }
 }
