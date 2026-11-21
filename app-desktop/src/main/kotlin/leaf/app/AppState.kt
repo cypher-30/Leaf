@@ -584,7 +584,7 @@ class AppState(
         background("Making an archive copy", wait, onError = { finishError = it.message ?: "Leaf could not make an archive copy." }) {
             val r = tools.makePdfA(src, target, part)
             val dropped = if (r.droppedAnnotations > 0) " ${r.droppedAnnotations} note${if (r.droppedAnnotations == 1) "" else "s"} that PDF/A does not allow ${if (r.droppedAnnotations == 1) "was" else "were"} left out." else ""
-            finishDone = Triple(target, "Archive copy made (PDF/A-${r.part}b)", "Saved as \"${target.name}\" next to the original. Fonts are inside the file and colours are RGB.$dropped Leaf could not check it with a separate PDF/A checker, so use one if a rule requires proof. The original is not changed.")
+            finishDone = Triple(target, "Archive copy made (PDF/A-${r.part}b)", "Saved as \"${target.name}\" next to the original. Fonts are inside the file and colours are RGB.$dropped Copies made this way pass the veraPDF checker in Leaf's own tests, but Leaf does not check each copy, so use a PDF/A checker if a rule asks for proof. The original is not changed.")
         }
     }
 

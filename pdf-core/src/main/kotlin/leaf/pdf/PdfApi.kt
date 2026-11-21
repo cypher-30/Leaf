@@ -934,7 +934,7 @@ interface PdfTools {
     /** Writes a copy of [source] in "fast web view" form (the first page can show before the rest has arrived) to [target] with qpdf. The original is not changed. Plain-words [IllegalArgumentException] on failure. */
     fun makeFastWebCopy(source: java.io.File, target: java.io.File)
 
-    /** Writes a PDF/A archive copy ([part] 1, 2 or 3) of [source] to [target] with Ghostscript. Fonts are embedded and colours become RGB; notes that PDF/A does not allow are left out and counted. Not checked by an independent validator. */
+    /** Writes a PDF/A archive copy ([part] 1, 2 or 3) of [source] to [target] with Ghostscript. Fonts are embedded and colours become RGB; notes that PDF/A does not allow are left out and counted. The copies of the sample files pass veraPDF (PdfAValidationTest); a copy is not validated as it is made. */
     fun makePdfA(source: java.io.File, target: java.io.File, part: Int, cancelled: () -> Boolean = { false }): PdfAResult
 
     /** The families of files [convertDocument] can read and whether each one's program is available now. */

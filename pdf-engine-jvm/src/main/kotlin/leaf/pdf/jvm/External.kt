@@ -65,7 +65,7 @@ internal object PdfLinearize {
     }
 }
 
-/** PDF/A archive copies with Ghostscript's PDF/A mode (F058). Not checked by an independent validator. */
+/** PDF/A archive copies with Ghostscript's PDF/A mode (F058). The samples' copies pass veraPDF for 1b, 2b and 3b (PdfAValidationTest). */
 internal object PdfArchive {
     fun convert(source: File, target: File, part: Int, cancelled: () -> Boolean): PdfAResult {
         require(part in 1..3) { "Choose PDF/A-1, -2 or -3." }
