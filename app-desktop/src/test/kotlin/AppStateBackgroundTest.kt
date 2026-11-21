@@ -137,7 +137,7 @@ class DropTest {
         assertEquals("Drop one PDF at a time", s.message?.title); assertNull(s.doc)
     }
     @Test fun aNonPdfAndAFolderAreRefusedWithAReason() {
-        val s = AppState(); val txt = File.createTempFile("note", ".txt")
+        val s = AppState(); val txt = File.createTempFile("note", ".xyz") // a kind Leaf cannot turn into a PDF (.txt now opens as a converted PDF)
         s.openDropped(listOf(txt)); assertEquals("That is not a PDF", s.message?.title)
         s.message = null; s.openDropped(listOf(txt.parentFile)); assertEquals("That is not a PDF", s.message?.title)
         assertNull(s.doc); txt.delete()
