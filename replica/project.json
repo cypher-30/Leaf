@@ -47,7 +47,7 @@
     "build": "in_progress",
     "backend": "skipped",
     "test": "in_progress",
-    "diff": "todo"
+    "diff": "in_progress"
   },
   "acceptance": {
     "performance_thresholds_agreed": true,
