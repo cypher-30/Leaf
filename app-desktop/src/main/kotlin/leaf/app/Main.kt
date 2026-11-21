@@ -156,7 +156,12 @@ private fun OpenLinkDialog(address: String, onCancel: () -> Unit, onOpen: () -> 
     }
 }
 
-fun main(args: Array<String>) { LeafCursors.warm(); leaf.pdf.jvm.PdfBoxTools.dataDir = RecentFiles.defaultDir(); leafApplication(args) }
+fun main(args: Array<String>) {
+    val dir = RecentFiles.defaultDir()
+    // F083: a Leaf is already running, so hand it the files (it opens them as tabs and comes to the front) and end.
+    if (!SingleInstance.claim(dir)) { SingleInstance.handOver(dir, args.map { File(it) }); return }
+    LeafCursors.warm(); leaf.pdf.jvm.PdfBoxTools.dataDir = dir; leafApplication(args, singleInstanceDir = dir)
+}
 
 /** The keyboard key for a note tool's letter. */
 private fun keyOf(t: NoteTool): Key = when (t.key) {
@@ -166,7 +171,7 @@ private fun keyOf(t: NoteTool): Key = when (t.key) {
 /** The whole app. [onReady] hands the state to a checker (see OpenFlowCheck); the real main passes nothing. */
 @OptIn(ExperimentalComposeUiApi::class)
 fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.default(), splash: Boolean = true,
-    settings: SettingsStore? = if (recent == null) null else SettingsStore.default(), onReady: (AppState) -> Unit = {}) = application {
+    settings: SettingsStore? = if (recent == null) null else SettingsStore.default(), singleInstanceDir: File? = null, onReady: (AppState) -> Unit = {}) = application {
     // remember: the window title reads state.doc, so this scope re-runs after every open. Without remember, a fresh
     // empty AppState replaced the one holding the PDF the user had just chosen, and "nothing happened".
     val state = remember { AppState(recent, settings, SignatureStore.default(), PrintPresetStore.default(), recoveryStore = RecoveryStore.default(), stampStore = StampStore.default(), scanner = RealScanner, speech = RealSpeech).also { s -> s.startRecovery(); args.forEach { s.open(File(it), wait = true) }; onReady(s) } }
@@ -175,6 +180,17 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
     var splashDone by remember { mutableStateOf(!splash || args.isNotEmpty()) }
     remember { if (!splashDone) Thread { leaf.pdf.jvm.Pdf.warmUp() }.apply { isDaemon = true; name = "leaf-warmup" }.start() }
     val frameRef = remember { arrayOfNulls<Frame>(1) }
+    // F083: files from a second launch open here as tabs, and the window comes to the front (restored if minimised).
+    remember {
+        singleInstanceDir?.let { d ->
+            SingleInstance.watch(d) { files ->
+                javax.swing.SwingUtilities.invokeLater {
+                    files.forEach { state.open(it) }
+                    frameRef[0]?.let { f -> if (f.extendedState and Frame.ICONIFIED != 0) f.extendedState = f.extendedState and Frame.ICONIFIED.inv(); f.toFront(); f.requestFocus() }
+                }
+            }
+        }
+    }
     val windowState = rememberWindowState(position = WindowPosition.Aligned(Alignment.Center), size = startSize())
     val pickers = remember { WindowPickers { frameRef[0]!! } }
     val keyHandler = remember { leafKeyHandler(state, pickers) }

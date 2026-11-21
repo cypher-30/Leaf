@@ -958,3 +958,7 @@ test,feature,result,note,evidence,date
 "T-F026-02","F026","pass","a misspelt word is pointed out under the box and not changed","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f026-flagged.png","2026-11-22"
 "T-F009-XPS","F009","pass","opening leaf-test-8.xps shows it as a new PDF in a tab [leaf-test-8.pdf, 1 pages]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f009-open-xps.png","2026-11-22"
 "T-F009-DJVU","F009","pass","opening leaf-test-9.djvu shows it as a new PDF in a tab [leaf-test-9.pdf, 1 pages]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f009-open-djvu.png","2026-11-22"
+"T-F083-10","F083","pass","first window title: 'leaf-test-1-report.pdf - Leaf'","tools/agent/scenarios/f083_single.py (packaged exe, two processes)","2026-11-22"
+"T-F083-11","F083","pass","second launch ended by itself after 0.7 s","tools/agent/scenarios/f083_single.py (packaged exe, two processes)","2026-11-22"
+"T-F083-12","F083","pass","first window now shows: 'leaf-test-2-form.pdf - Leaf'","tools/agent/scenarios/f083_single.py (packaged exe, two processes)","2026-11-22"
+"T-F083-13","F083","pass","Leaf processes running: [15824, 16884] (expected only the first launch and its child [15824, 16884])","tools/agent/scenarios/f083_single.py (packaged exe, two processes)","2026-11-22"

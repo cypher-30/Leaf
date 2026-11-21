@@ -717,3 +717,9 @@ Found by a review of the live-preview controller before hand-off; each has a reg
 
 ## PDF/A copies validated with veraPDF (F058), 2026-11-22
 - `PdfAValidationTest` makes PDF/A-1b, 2b and 3b copies of the report, scan and form samples with Leaf's Ghostscript setup and checks each with veraPDF 1.30.2 (test-only): 9 of 9 compliant, with no change to the Ghostscript setup needed. The finish message now says the copies pass veraPDF in Leaf's tests but each copy is not checked as it is made (veraPDF is not shipped), so a checker is still needed where a rule asks for proof.
+
+## Licence and single instance (F083), 2026-11-22
+- Leaf is GPL-3.0 (`LICENSE`, the standard text from gnu.org). `THIRD-PARTY-NOTICES.txt` lists every library, typeface, language model and helper program with its licence; licences were read from each jar's own pom or licence file where it has one, the rest are named as published (marked so). Both files are copied into the app (`legal/`) and shown in Settings > About; the installer task carries `LICENSE`.
+- One Leaf at a time: the running Leaf holds `instance.lock` in its data folder; a second launch writes its files to `open-requests` and ends, and the running Leaf opens them as tabs and comes to the front (restored if minimised). Files only, no socket. `SingleInstanceTest` (4) and `tools/agent/scenarios/f083_single.py` with the packaged exe: second launch ends in 0.7 s and the first window shows the new file. Found on the way: the packaged launcher runs the app in a child `Leaf.exe`, so checks must stop the launched process with its tree (`taskkill /PID <own pid> /T`), never by name.
+- Not checked: double-clicking a PDF in Explorer (needs the file association from the installer) and a minimised window coming back (needs the user's real window).
+
