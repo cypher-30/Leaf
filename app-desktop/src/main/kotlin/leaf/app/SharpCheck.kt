@@ -43,6 +43,9 @@ fun main(args: Array<String>) {
     }
     repeat(5) { scene.render(t); t += 50_000_000L; Thread.sleep(50) }
     val shot = scene.render(t)
+    // Draw cost: the same view drawn 40 times (an offscreen frame draws everything, so this is what every page costs per frame)
+    val frames = DoubleArray(40) { val s0 = System.nanoTime(); scene.render(t); t += 16_000_000L; (System.nanoTime() - s0) / 1e6 }.sorted()
+    println("draw one frame: median %.1f ms, p90 %.1f ms".format(frames[20], frames[36]))
     File(out, "sharp-${(scale * 100).toInt()}.png").writeBytes(shot.encodeToData(EncodedImageFormat.PNG)!!.bytes)
     val p = PageProbe.pages[0] ?: error("page 1 was not placed; is leaf.pageProbe set?")
     println("page 1 box: x=${p.x} y=${p.y} size=${p.w}x${p.h} px, picture width ${p.picW} px")

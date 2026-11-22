@@ -33,5 +33,6 @@ Leaf's current top, before this round: the plain Windows title bar (white even i
 ## 5. Honest limits
 - **Mica and Acrylic** (Windows 11 materials) are XAML/Windows App SDK features; Compose Desktop on the Microsoft JDK 17 cannot use them. Leaf uses flat token colours instead.
 - **Segoe Fluent Icons** is a Windows font, not licensed for bundling; Leaf keeps its Material path icons (`LeafIcons.kt`). The caption buttons can be drawn as simple lines in the same style.
+- **ClearType text.** Chrome and Word draw their own text with ClearType (coloured edges, crisper on most screens). Compose Desktop 1.12.2 draws text with grey smoothing on Windows, and its window surface never tells Skia the screen's pixel layout (`SkiaLayer` is created with `PixelGeometry.UNKNOWN`), so asking for ClearType has no effect. Checked in the sources on 2026-11-22; Leaf's own text stays grey-smoothed until Compose changes. The pages themselves are PDFium pictures and are not affected.
 - **Chrome's animated wheel scrolling** is a browser feature; Compose scrolls in steps. Not promised here.
 - Everything about the real window (dragging, Snap Layouts, wheel feel, sharpness on the user's screen) can only be judged in the real window, by the user.

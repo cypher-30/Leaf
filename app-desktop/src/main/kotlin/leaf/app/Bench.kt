@@ -32,6 +32,12 @@ fun main(args: Array<String>) {
     println("render %d pages: median %.1f ms, p95 %.1f ms, max %.1f ms, within 16.7 ms: %d%%".format(
         n, sorted[n / 2], sorted[(n * 95 / 100).coerceAtMost(n - 1)], sorted.last(), times.count { it <= 16.7 } * 100 / n))
 
+    // What a page costs before it can be drawn in the reader: PDFium's picture plus the conversion to a screen picture
+    val shown = DoubleArray(n)
+    for (i in 0 until n) { val s = System.nanoTime(); v.render(i, w).toImageBitmap(); shown[i] = (System.nanoTime() - s) / 1e6 }
+    val ss = shown.sorted()
+    println("render + screen picture %d pages: median %.1f ms, p95 %.1f ms, max %.1f ms".format(n, ss[n / 2], ss[(n * 95 / 100).coerceAtMost(n - 1)], ss.last()))
+
     System.gc()
     println("heap in use after: ${usedMb()} MB; process: ${processMemory()}")
 

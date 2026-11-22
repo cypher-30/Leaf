@@ -53,6 +53,7 @@ internal object PdfiumNative {
 
     /** FPDF_ANNOT: draw annotations, which includes form widgets when a form environment is passed. */
     private const val FPDF_ANNOT = 1
+    private const val FPDF_REVERSE_BYTE_ORDER = 0x10
 
     /** A link as PDFium reports it: box in PDF user space (left, bottom, right, top). */
     class RawLink(val left: Float, val bottom: Float, val right: Float, val top: Float, val uri: String?, val destPage: Int, val isWeb: Boolean)
@@ -73,18 +74,18 @@ internal object PdfiumNative {
 
     /**
      * Render with the form environment so form fields are drawn. Returns bytes in R,G,B,A order (the contract of
-     * PageBitmap): PDFium writes BGRA, so red and blue are swapped here once.
+     * PageBitmap), written in that order by PDFium itself.
      */
     fun renderWithForm(p: Long, form: Long, w: Int, h: Int): ByteArray? {
         val size = w.toLong() * h * 4
         val addr = unsafe.allocateMemory(size)
         try {
             unsafe.setMemory(addr, size, 0xFF.toByte()) // white page background
-            if (!(renderAddr.invoke(obj, p, form, addr, w, h, FPDF_ANNOT) as Boolean)) return null
+            // FPDF_REVERSE_BYTE_ORDER: PDFium writes R,G,B,A itself, and one bulk copy moves the picture into Java (a byte-by-byte
+            // copy and a swap loop took a large part of each page's time and made scrolling less smooth).
+            if (!(renderAddr.invoke(obj, p, form, addr, w, h, FPDF_ANNOT or FPDF_REVERSE_BYTE_ORDER) as Boolean)) return null
             val out = ByteArray(size.toInt())
-            for (i in out.indices) out[i] = unsafe.getByte(addr + i)
-            var i = 0
-            while (i < out.size) { val b = out[i]; out[i] = out[i + 2]; out[i + 2] = b; i += 4 }
+            unsafe.copyMemory(null, addr, out, sun.misc.Unsafe.ARRAY_BYTE_BASE_OFFSET.toLong(), size)
             return out
         } finally { unsafe.freeMemory(addr) }
     }

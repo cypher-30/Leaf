@@ -19,10 +19,16 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
 import java.io.File
 
+/**
+ * A page picture ready for the screen. Marked unchangeable: Compose wraps the bitmap in a new Skia image every time it is drawn,
+ * and for a changeable bitmap Skia copies every pixel (about 13 MB for one page at 150%) and uploads it again on each frame,
+ * which made scrolling stutter. Nothing draws into these pictures after they are made.
+ */
 fun PageBitmap.toImageBitmap(): ImageBitmap {
     val bmp = Bitmap()
     bmp.allocPixels(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.OPAQUE))
     bmp.installPixels(bgra)
+    bmp.setImmutable()
     return bmp.asComposeImageBitmap()
 }
 
