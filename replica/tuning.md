@@ -82,3 +82,10 @@ The user's screen is 1920x1080 at 150% (`AppliedDPI 0x90`; Java reports scale 1.
 - **Page pictures marked unchangeable** (`setImmutable`): Compose wraps the bitmap in a new Skia image on every draw; for a changeable bitmap Skia copies it and the GPU path has to upload it again. Offscreen (CPU) frame time showed no difference (15-20 ms either way, 3 interleaved pairs), so the gain, if any, is in the real Direct3D window and is **not measured** (scrollCheck needs a real window; the user's Leaf was open).
 - Not done: gating the 16 page tool layers (they return early; no evidence they cost anything), tiles when zoomed in, smooth (animated) wheel scrolling.
 - **ClearType:** Compose 1.12.2 draws UI text with grey smoothing on Windows and creates its window surface with `PixelGeometry.UNKNOWN`, so ClearType cannot be switched on from Leaf (checked in the sources; tried and reverted). Leaf's own text will look a little softer than Chrome's or Word's UI text; the pages are unaffected.
+
+## Wheel glide and autoscroll, 2026-11-22
+Constants at the top of `app-desktop/src/main/kotlin/leaf/app/ReaderScroll.kt`, chosen to match Chrome on Windows, not yet tuned by the user's hand:
+- `WHEEL_STEP_DP = 100` per notch (Chrome: 100 px at 100% scale). Compose's own Windows rule was a twentieth of the view height per notch.
+- `GLIDE_MS = 65`: each frame moves `1 - e^(-dt/65)` of what is left, so most of a notch is done in about 200 ms and it slows at the end.
+- Autoscroll: still zone 12 dp, 9 dp/s per dp beyond it, cap 7000 dp/s; held-and-dragged threshold 16 dp.
+- Offscreen check only (`wheel_scroll.py`): distances exact (100 / 300 px). Real-window frame rate during a glide is unmeasured.

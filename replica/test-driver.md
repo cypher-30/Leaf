@@ -33,9 +33,9 @@ Rebuild the launcher after changing app code; it runs the compiled classes, not 
 | `scratch_copy` | Copies a file from `testdata/` into the scratch folder and returns the copy. Always work on copies. |
 | `open_file`, `run_command` | Open a PDF in a tab; run a palette command by id (`list_commands` lists them: merge, split, organise, notes, form, sign, stamps, marks, details, sanitise, redact, protect, convert, ocr, compress, batch, links, settings ...). |
 | `ui_tree` | Every control on screen: role, text or description, x, y, size, enabled, editable. Find controls by what they say. |
-| `click_text`, `click`, `drag`, `scroll`, `press_key`, `type_text` | Real pointer and key events (right-click, Ctrl, Shift supported). Keys go through the same handler as the window. |
+| `click_text`, `click`, `drag`, `scroll`, `move`, `press_key`, `type_text` | Real pointer and key events (right-click, middle button, Ctrl, Shift supported; `move` hovers without pressing). Keys go through the same handler as the window. |
 | `answer_dialogs` | Queues the file paths the next file picker will be given (open, save, folder, pictures). `get_state.pickers_asked` shows what was asked and "-> N of M accepted". |
-| `get_state` | Screen, tabs, page, zoom, panel, busy, message, dialogs, layout, theme, reduce motion, scene errors, keys seen, scratch folder. |
+| `get_state` | Screen, tabs, page, zoom, scroll position (`scroll_row`, `scroll_px`), panel, busy, message, dialogs, layout, theme, reduce motion, scene errors, keys seen, scratch folder. |
 | `read_open_document`, `read_pdf` | Read the open document's notes by kind, text, outline, properties; or any PDF file Leaf wrote (pages, text of a page, bookmarks, properties). This is how outputs are checked. |
 | `screenshot`, `set_theme`, `set_window`, `go_to_page`, `wait`, `reset` | Pictures (light and dark), window size, navigation, let Leaf work, and put the app back to a clean state between tests. |
 | `record_result`, `log_bug`, `list_scratch` | Write a numbered result to `replica/test-results.csv`, a bug to `replica/bugs.csv`, list scratch files. |

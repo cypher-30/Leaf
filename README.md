@@ -14,7 +14,7 @@ A free, offline PDF editor for Windows, written in Kotlin with Compose Desktop. 
 
 | Area | Tools |
 |---|---|
-| Read | Continuous and page layouts, zoom, tabs, thumbnails, contents, find, links, reading view, full screen, read aloud with Windows voices |
+| Read | Continuous and page layouts, zoom (opens at a comfortable 68%), smooth wheel scrolling and wheel-click autoscroll, tabs in the title row, thumbnails, contents, find, links, reading view, full screen, read aloud with Windows voices |
 | Mark up | Highlight, underline, strike out, comment, draw, shapes, text boxes, stamps, note summary, measure |
 | Edit | Change words in a line of text, erase or white out, add and edit pictures, links, watermark, header and footer, page numbers, Bates numbers, crop and resize pages |
 | Forms and signing | Fill in forms, build form fields, find fields on a flat PDF, import and export form data, draw/type/picture signatures, certificate signing and checking |
