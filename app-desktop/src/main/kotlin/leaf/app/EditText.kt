@@ -195,7 +195,7 @@ fun TextEditLayer(state: AppState, index: Int) {
         if (tab.panelHidden && pr != null && pr.page == index) OnPageEditor(state, tab, pr, w, h)
         // On the page there is no panel to say what to do or what happened, so a small note at the top of the page does.
         if (tab.panelHidden && pr == null && index == state.currentPage) {
-            val note = tab.editNote ?: if (runs.isEmpty()) "This page has no text Leaf can change. A scanned page is only a picture; use Scan to text on the Home screen first." else "Click a line of text to change it. Lines you can change have a green outline."
+            val note = tab.editNote ?: if (runs.isEmpty()) "This page has no text Leaf can change. A scanned page is only a picture; use Scan to text on the Home screen first." else "Click a line of text to change it. Lines you can change have a green outline. To stop, click T again or press Esc."
             val noteShape = RoundedCornerShape(LeafRadius.lg.dp)
             androidx.compose.foundation.layout.Box(
                 Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = LeafSpace.s4.dp).widthIn(max = ON_PAGE_EDITOR_DP.dp)

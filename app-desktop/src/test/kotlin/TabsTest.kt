@@ -26,7 +26,7 @@ class TabsTest {
     @Test fun eachTabKeepsItsOwnPlaceZoomAndEdits() {
         val s = three()
         s.show(s.tabs[0]); s.zoom = 2f; s.currentPage = 4; s.rotate(); idle(s)
-        s.show(s.tabs[1]); assertEquals(1f, s.zoom); assertEquals(0, s.currentPage); assertEquals(0, s.revision); assertFalse(s.doc!!.dirty)
+        s.show(s.tabs[1]); assertEquals(leaf.app.DEFAULT_ZOOM, s.zoom); assertEquals(0, s.currentPage); assertEquals(0, s.revision); assertFalse(s.doc!!.dirty)
         s.show(s.tabs[0]); assertEquals(2f, s.zoom); assertEquals(4, s.currentPage); assertEquals(1, s.revision); assertTrue(s.doc!!.dirty)
         assertTrue(s.anyDirty)
         done(s)

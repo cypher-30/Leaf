@@ -11,7 +11,7 @@ data class LeafSettings(
     val theme: ThemeChoice = ThemeChoice.System,
     val reduceMotion: Boolean = false,
     /** Zoom a file opens at: 1 = the page fills the window width. */
-    val defaultZoom: Float = 1f,
+    val defaultZoom: Float = DEFAULT_ZOOM,
     /** How pages are laid out when a file opens (see [PageLayout]) and whether two-page views show the first page alone. */
     val pageLayout: PageLayout = PageLayout.Continuous,
     val coverAlone: Boolean = true,
@@ -19,8 +19,14 @@ data class LeafSettings(
     val pagesPanelHidden: Boolean = false,
 )
 
-/** How wide pages are when a file opens, shown in Settings. The first is the plain "fit the window" setting. */
-val DEFAULT_ZOOMS = listOf(1f to "Fit the window", 1.25f to "125%", 1.5f to "150%")
+/** The size a file opens at unless Settings says otherwise: the page at 68% of the window width, with room around it (the user's choice, 2026-11-22). */
+const val DEFAULT_ZOOM = 0.68f
+
+/** How wide pages are when a file opens, shown in Settings. */
+val DEFAULT_ZOOMS = listOf(DEFAULT_ZOOM to "Comfortable (68%)", 1f to "Fit the width", 1.25f to "125%", 1.5f to "150%")
+
+/** Settings files from before version 2 kept "fit the width" as the opening size without anyone choosing it; they move to [DEFAULT_ZOOM] once. */
+private const val SETTINGS_VERSION = 2
 
 /**
  * Settings kept on this PC only: one small text file ([dir]/settings.properties), written beside and swapped in so a crash cannot
@@ -36,7 +42,8 @@ class SettingsStore(private val dir: File) {
             LeafSettings(
                 theme = ThemeChoice.entries.firstOrNull { it.name == p.getProperty("theme") } ?: ThemeChoice.System,
                 reduceMotion = p.getProperty("reduceMotion") == "true",
-                defaultZoom = p.getProperty("defaultZoom")?.toFloatOrNull()?.takeIf { z -> DEFAULT_ZOOMS.any { it.first == z } } ?: 1f,
+                defaultZoom = if ((p.getProperty("version")?.toIntOrNull() ?: 1) < SETTINGS_VERSION) DEFAULT_ZOOM
+                    else p.getProperty("defaultZoom")?.toFloatOrNull()?.takeIf { z -> DEFAULT_ZOOMS.any { it.first == z } } ?: DEFAULT_ZOOM,
                 pageLayout = PageLayout.entries.firstOrNull { it.name == p.getProperty("pageLayout") } ?: PageLayout.Continuous,
                 coverAlone = p.getProperty("coverAlone") != "false",
                 pagesPanelHidden = p.getProperty("pagesPanelHidden") == "true",
@@ -47,7 +54,7 @@ class SettingsStore(private val dir: File) {
     @Synchronized fun save(s: LeafSettings) {
         runCatching {
             dir.mkdirs()
-            val p = Properties().apply { setProperty("theme", s.theme.name); setProperty("reduceMotion", s.reduceMotion.toString()); setProperty("defaultZoom", s.defaultZoom.toString()); setProperty("pageLayout", s.pageLayout.name); setProperty("coverAlone", s.coverAlone.toString()); setProperty("pagesPanelHidden", s.pagesPanelHidden.toString()) }
+            val p = Properties().apply { setProperty("version", SETTINGS_VERSION.toString()); setProperty("theme", s.theme.name); setProperty("reduceMotion", s.reduceMotion.toString()); setProperty("defaultZoom", s.defaultZoom.toString()); setProperty("pageLayout", s.pageLayout.name); setProperty("coverAlone", s.coverAlone.toString()); setProperty("pagesPanelHidden", s.pagesPanelHidden.toString()) }
             val tmp = File(dir, "settings.properties.tmp")
             tmp.outputStream().use { p.store(it, "Leaf settings") }
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

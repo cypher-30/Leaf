@@ -522,9 +522,8 @@ private fun ReaderToolbar(state: AppState, doc: leaf.pdf.PdfDocument, widthDp: F
 }
 
 private fun editTextHint(state: AppState) = when (state.editTextStage) {
-    EditTextStage.Off -> "Edit text: click a line on the page and change its words there. Click again for the panel that explains each change."
-    EditTextStage.OnPage -> "Edit text is on, working on the page. Click to show the panel that explains each change."
-    EditTextStage.Panel -> "Edit text is on, with its panel. Click to turn it off."
+    EditTextStage.Off -> "Edit text: click a line on the page and change its words there"
+    EditTextStage.OnPage, EditTextStage.Panel -> "Stop editing text and go back to reading (or press Esc)"
 }
 
 /** Everything the toolbar does not show. Tools that left the toolbar in a small window come first, so they are easy to find. */

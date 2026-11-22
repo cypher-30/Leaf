@@ -1,4 +1,5 @@
 import leaf.app.AppState
+import leaf.app.DEFAULT_ZOOM
 import leaf.app.LeafSettings
 import leaf.app.RecentFiles
 import leaf.app.SettingsStore
@@ -36,6 +37,15 @@ class SettingsTest {
         a.themeChoice = ThemeChoice.Light; a.reduceMotion = true; a.defaultZoom = 1.5f
         val b = AppState(settings = SettingsStore(d))
         assertEquals(ThemeChoice.Light, b.themeChoice); assertTrue(b.reduceMotion); assertEquals(1.5f, b.defaultZoom); assertEquals(1.5f, b.zoom)
+    }
+
+    @Test fun filesOpenAt68PercentAndOldSettingsMoveToItOnce() {
+        val d = dir()
+        assertEquals(DEFAULT_ZOOM, AppState(settings = SettingsStore(d)).defaultZoom, "a new PC")
+        File(d, "settings.properties").writeText("theme=Dark\ndefaultZoom=1.0\n") // written by an older Leaf, nobody chose it
+        val old = SettingsStore(d).load(); assertEquals(DEFAULT_ZOOM, old.defaultZoom); assertEquals(ThemeChoice.Dark, old.theme, "the rest is kept")
+        val s = AppState(settings = SettingsStore(d)); s.defaultZoom = 1f
+        assertEquals(1f, SettingsStore(d).load().defaultZoom, "a size chosen in Settings now stays")
     }
 
     @Test fun theDefaultZoomIsUsedWhenAFileOpens() {

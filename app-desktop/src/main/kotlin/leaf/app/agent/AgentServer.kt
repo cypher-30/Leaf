@@ -80,7 +80,8 @@ class AgentServer(private val data: File, private val repo: File) {
     private fun newState(): AppState {
         val pretend = DefaultPdfApp(PretendRegistry(), { File("C:\\pretend\\Leaf.exe") }, windows = true, launch = { pickers.asked += "launch ${it.last()}" }, notifyShell = {})
         return AppState(RecentFiles(data), SettingsStore(data), SignatureStore(data), PrintPresetStore.default(), recoveryStore = RecoveryStore.default(), stampStore = StampStore(data), pdfApp = pretend)
-            .also { it.themeChoice = ThemeChoice.Light }
+            // Scenarios were measured with pages at Fit width; the app itself opens files at 68% (DEFAULT_ZOOM) since 2026-11-22.
+            .also { it.themeChoice = ThemeChoice.Light; it.defaultZoom = 1f }
     }
 
     private fun resetAll() {

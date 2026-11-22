@@ -132,7 +132,7 @@ with Leaf("reader and app basics") as L:
         L.key("ctrl+comma"); a = L.state()["reduce_motion"]; L.click("Off", exact=True); b = L.state()["reduce_motion"]; L.click("On", exact=True); L.key("escape"); return a != b, f"{a}->{b}"
     L.t("T-F080-03", "F080", "the Reduce motion switch changes the setting", reduce_motion)
     def default_zoom():
-        L.key("ctrl+comma"); L.click("150%"); z = L.state()["default_zoom"]; L.click("Fit the window"); L.key("escape"); return z == 1.5, str(z)
+        L.key("ctrl+comma"); L.click("150%"); z = L.state()["default_zoom"]; L.click("Comfortable (68%)"); b = L.state()["default_zoom"]; L.key("escape"); return z == 1.5 and abs(b - 0.68) < 0.001, f"{z} then {b}"
     L.t("T-F080-04", "F080", "the default page size setting changes", default_zoom)
 
     # ---- F041 right-click menu ----

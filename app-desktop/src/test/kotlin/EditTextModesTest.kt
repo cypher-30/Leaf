@@ -21,15 +21,15 @@ class EditTextModesTest {
     }
     private fun done(s: AppState) = s.tabs.toList().forEach { it.close() }
 
-    @Test fun theButtonGoesOnThePageThenToThePanelThenOff() {
+    @Test fun theButtonTurnsEditTextOnAndASecondClickGoesBackToReading() {
         val s = ready(); val t = s.active!!
         assertEquals(EditTextStage.Off, s.editTextStage)
         s.cycleEditText()
         assertEquals(EditTextStage.OnPage, s.editTextStage); assertEquals(ToolPanel.EditText, t.panel); assertTrue(t.panelHidden, "no side panel on the first click")
         s.cycleEditText()
-        assertEquals(EditTextStage.Panel, s.editTextStage); assertFalse(t.panelHidden)
-        s.cycleEditText()
-        assertEquals(EditTextStage.Off, s.editTextStage); assertNull(t.panel); assertFalse(s.editTextOpen)
+        assertEquals(EditTextStage.Off, s.editTextStage, "the second click is back to reading"); assertNull(t.panel); assertFalse(s.editTextOpen)
+        s.cycleEditText(); s.showPanelAgain(); assertEquals(EditTextStage.Panel, s.editTextStage, "the strip on the right shows the panel")
+        s.cycleEditText(); assertEquals(EditTextStage.Off, s.editTextStage, "and the button turns it off from the panel too")
         s.cycleEditText(); assertEquals(EditTextStage.OnPage, s.editTextStage, "and round again")
         done(s)
     }
@@ -40,7 +40,7 @@ class EditTextModesTest {
         runBlocking { s.loadRuns(t, 0) }
         s.pickRun(t.textRuns[0]!!.first { it.text == "The Honey Bee" })
         s.typeEditedText("The Bee Honey"); until("the preview") { t.draftOn && t.editCheckFor == "The Bee Honey" }
-        s.cycleEditText() // to the panel
+        s.showPanelAgain() // to the panel
         assertEquals("The Honey Bee", t.pickedRun!!.text); assertEquals("The Bee Honey", t.editedText); assertTrue(t.draftOn, "the page still shows the preview")
         assertNotNull(t.editCheck)
         s.hidePanel() // the panel's own hide arrow goes back to the page
@@ -50,7 +50,7 @@ class EditTextModesTest {
 
     @Test fun theFoldArrowOfThePanelIsTheWayBackToTheOnPageBox() {
         val s = ready(); val t = s.active!!
-        s.cycleEditText(); s.cycleEditText(); assertEquals(EditTextStage.Panel, s.editTextStage)
+        s.cycleEditText(); s.showPanelAgain(); assertEquals(EditTextStage.Panel, s.editTextStage)
         s.hidePanel(); assertEquals(EditTextStage.OnPage, s.editTextStage); assertEquals(ToolPanel.EditText, t.panel)
         s.showPanelAgain(); assertEquals(EditTextStage.Panel, s.editTextStage)
         done(s)

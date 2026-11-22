@@ -2092,11 +2092,9 @@ class AppState(
     /** The toolbar button: first click edits on the page, the second brings the panel (live result and the explanations), the third turns it off. */
     fun cycleEditText() {
         val t = active
-        when {
-            t == null || t.panel != ToolPanel.EditText -> openEditText()
-            t.panelHidden -> showPanelAgain()
-            else -> closeEditText()
-        }
+        // The T button is on and off, like the other tools: a second click goes back to plain reading. The panel that explains
+        // each change is the strip on the right of the page (or the palette).
+        if (t == null || t.panel != ToolPanel.EditText) openEditText() else closeEditText()
     }
 
     /** Which of the three the button is in now, for its tooltip and the screen reader. */
