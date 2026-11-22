@@ -248,10 +248,22 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             LaunchedEffect(density) {
                 kotlinx.coroutines.delay(2000) // after the window is shown and the title bar colours were asked for
                 val t = window.graphicsConfiguration.defaultTransform
-                runCatching { File(out).appendText("compose density=$density awt scaleX=${t.scaleX} scaleY=${t.scaleY} window=${window.width}x${window.height} title bar=${WindowChrome.lastResults}\n") }
+                for (pass in 0 until 2) runCatching {
+                    if (pass == 1) kotlinx.coroutines.delay(4000); File(out).appendText("compose density=$density awt scaleX=${t.scaleX} scaleY=${t.scaleY} window=${window.width}x${window.height} title bar=${WindowChrome.lastResults} own title row=${WindowFrame.active} ${WindowFrame.problem ?: ""} insets=${window.insets} row=${WindowFrame.Hits.rowWidthPx}x${WindowFrame.Hits.rowHeightPx} content=${window.contentPane.width}x${window.contentPane.height} buttons=${WindowFrame.Hits.buttons} max=${WindowFrame.Hits.maxButton}\n") }
             }
         }
-        LeafRoot(state, pickers, splashDone, onSplashDone = { splashDone = true })
+        // Leaf's own title row instead of Windows' title bar, once the window is on screen (stays Windows' bar if that fails)
+        var ownTitleRow by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            for (attempt in 0 until 50) {
+                if (window.isShowing) { ownTitleRow = WindowFrame.install(window); break }
+                kotlinx.coroutines.delay(100)
+            }
+        }
+        LeafRoot(
+            state, pickers, splashDone, onSplashDone = { splashDone = true },
+            windowButtons = ownTitleRow, maximised = windowState.placement == androidx.compose.ui.window.WindowPlacement.Maximized,
+        )
     }
 }
 
@@ -352,7 +364,10 @@ fun leafKeyHandler(state: AppState, pickers: LeafPickers): (androidx.compose.ui.
 /** Everything inside the window: tabs, Home or Reader, the full-page tools, the palette, dialogs. [dragDrop] is off for the offscreen test driver. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplashDone: () -> Unit, dragDrop: Boolean = true) {
+fun LeafRoot(
+    state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplashDone: () -> Unit, dragDrop: Boolean = true,
+    windowButtons: Boolean = false, maximised: Boolean = false,
+) {
     // Take keyboard focus at start so shortcuts such as Ctrl+O work on the Home screen before anything is clicked.
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { rootFocus.requestFocus() }
@@ -374,16 +389,21 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                     }
                 }
             }
-            Box(
+            // The title row (tabs and window buttons) sits above everything else, so a full-page tool or a question never covers
+            // the window buttons. While a question is asked its tabs do nothing.
+            val asking = state.passwordPrompt != null || state.insertAsk != null || state.ownerPrompt != null || state.askOpenLink != null ||
+                state.askSignedEdit != null || state.askDiscard != null
+            Column(
                 Modifier.fillMaxSize().focusRequester(rootFocus).focusable().dragAndDropTarget(
                     shouldStartDragAndDrop = { it.awtTransferable.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor) },
                     target = dropTarget,
                 ),
             ) {
+            if (!state.fullscreen) TitleRow(state, onOpen = { pickers.file("Open a PDF", false)?.let { state.open(it) } }, windowButtons = windowButtons, maximised = maximised, enabled = !asking)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 // B004: under a full-page tool or a question, the reader (and Home) is still drawn but must not be read out or reached with Tab.
                 val covered = state.readerCovered
                 Column(Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier)) {
-                    if (state.tabs.isNotEmpty()) TabStrip(state, onOpen = { pickers.file("Open a PDF", false)?.let { state.open(it) } })
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         if (state.doc == null) {
                             Home(state) { pickers.file("Open a PDF", false)?.let { state.open(it) } }
@@ -479,6 +499,7 @@ fun LeafRoot(state: AppState, pickers: LeafPickers, splashDone: Boolean, onSplas
                 state.askDiscard?.let { go ->
                     DiscardDialog(onKeep = { state.askDiscard = null }, onDiscard = { state.askDiscard = null; go() })
                 }
+            }
             }
         }
         }

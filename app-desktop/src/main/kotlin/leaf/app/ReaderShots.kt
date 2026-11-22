@@ -334,7 +334,8 @@ fun main(args: Array<String>) {
         val scene = ImageComposeScene(sw, sh, Density(1f)) {
             LeafTheme(choice) {
                 androidx.compose.foundation.layout.Column {
-                    if (state.tabs.size > 1) TabStrip(state, onOpen = {})
+                    // LEAF_SHOT_CHROME: draw the window buttons too, as in the real window
+                    if (!state.fullscreen) TitleRow(state, onOpen = {}, windowButtons = System.getenv("LEAF_SHOT_CHROME") != null)
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { Reader(state, onHome = {}, onOpen = {}, onSaveCopy = {}) }
                 }
                 // LEAF_SHOT_PALETTE=words: draw the Ctrl+K window over the reader with those words already typed (use "-" for none).

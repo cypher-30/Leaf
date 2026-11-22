@@ -25,6 +25,7 @@ PAIRS = [
     ["text-muted", "canvas"], ["text", "canvas"],
     ["page-text", "page"], ["page-text-muted", "page"], ["page-dark-text", "page-dark"],
     ["border-input", "bg", "ui"], ["border-input", "surface", "ui"], ["accent", "bg", "ui"],
+    ["on-caption-close", "caption-close"],
 ]
 
 
@@ -37,7 +38,7 @@ def build(mode):
         "font": src["font"],
         "type": {k: {"size": v["size"], "line": v["lineHeight"], "weight": v["weight"]} for k, v in src["type"].items()},
         "space": src["space"], "radius": src["radius"], "shadow": src["shadow"][mode],
-        "motion": src["motion"], "focus": src["focus"],
+        "motion": src["motion"], "focus": src["focus"], "chrome": src["chrome"],
     }
 
 

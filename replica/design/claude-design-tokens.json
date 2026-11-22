@@ -30,7 +30,9 @@
       "page-text-muted": "#6B675E",
       "page-dark": "#1E1F1B",
       "page-dark-text": "#DAD6CB",
-      "scrim": "rgba(34,33,29,0.35)"
+      "scrim": "rgba(34,33,29,0.35)",
+      "caption-close": "#C42B1C",
+      "on-caption-close": "#FFFFFF"
     },
     "dark": {
       "bg": "#171814",
@@ -62,7 +64,9 @@
       "page-text-muted": "#6B675E",
       "page-dark": "#1E1F1B",
       "page-dark-text": "#DAD6CB",
-      "scrim": "rgba(0,0,0,0.55)"
+      "scrim": "rgba(0,0,0,0.55)",
+      "caption-close": "#C42B1C",
+      "on-caption-close": "#FFFFFF"
     }
   },
   "document": {
@@ -107,5 +111,6 @@
       "accelerate": "cubic-bezier(0.3, 0, 1, 1)"
     }
   },
-  "focus": { "width": 2, "offset": 2, "color": "accent" }
+  "focus": { "width": 2, "offset": 2, "color": "accent" },
+  "chrome": { "titleRow": 40, "captionWidth": 46, "captionGlyph": 10, "minDrag": 48 }
 }

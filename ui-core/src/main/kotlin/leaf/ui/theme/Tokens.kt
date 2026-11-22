@@ -36,6 +36,8 @@ class LeafColors(
     val pageDark: Color,
     val pageDarkText: Color,
     val scrim: Color,
+    val captionClose: Color,
+    val onCaptionClose: Color,
     val isDark: Boolean,
 )
 
@@ -70,6 +72,8 @@ val LightColors = LeafColors(
     pageDark = Color(0xFF1E1F1B),
     pageDarkText = Color(0xFFDAD6CB),
     scrim = Color(0x5922211D),
+    captionClose = Color(0xFFC42B1C),
+    onCaptionClose = Color(0xFFFFFFFF),
     isDark = false,
 )
 
@@ -104,6 +108,8 @@ val DarkColors = LeafColors(
     pageDark = Color(0xFF1E1F1B),
     pageDarkText = Color(0xFFDAD6CB),
     scrim = Color(0x8C000000),
+    captionClose = Color(0xFFC42B1C),
+    onCaptionClose = Color(0xFFFFFFFF),
     isDark = true,
 )
 
@@ -152,6 +158,13 @@ object LeafType {
 }
 
 class TypeSpec(val size: Int, val line: Int, val weight: Int)
+
+object LeafChrome {
+    const val titleRow = 40
+    const val captionWidth = 46
+    const val captionGlyph = 10
+    const val minDrag = 48
+}
 
 object LeafFocus {
     const val width = 2

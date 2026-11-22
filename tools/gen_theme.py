@@ -59,6 +59,10 @@ for k, v in light["type"].items():
     w("    val %s = TypeSpec(%d, %d, %d)" % (k, v["size"], v["line"], v["weight"]))
 w("}\n")
 w("class TypeSpec(val size: Int, val line: Int, val weight: Int)\n")
+w("object LeafChrome {")
+for k, v in light["chrome"].items():
+    w("    const val %s = %d" % (k, v))
+w("}\n")
 w("object LeafFocus {\n    const val width = %d\n    const val offset = %d\n}" % (light["focus"]["width"], light["focus"]["offset"]))
 p = os.path.join(root, "ui-core", "src", "main", "kotlin", "leaf", "ui", "theme", "Tokens.kt")
 open(p, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
