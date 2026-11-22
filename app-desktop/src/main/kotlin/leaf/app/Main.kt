@@ -231,6 +231,16 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (!state.fullscreen && windowState.placement == full) windowState.placement = placementBefore
         }
         SideEffect { window.minimumSize = Dimension(MIN_WINDOW_W, MIN_WINDOW_H) }
+        // The Windows title bar takes Leaf's own colours (the tab row's surface), dark when Leaf is dark, and follows every theme change.
+        val darkBar = when (state.themeChoice) {
+            leaf.ui.theme.ThemeChoice.System -> androidx.compose.foundation.isSystemInDarkTheme()
+            leaf.ui.theme.ThemeChoice.Light -> false
+            leaf.ui.theme.ThemeChoice.Dark -> true
+        }
+        LaunchedEffect(darkBar) {
+            val c = if (darkBar) leaf.ui.theme.DarkColors else leaf.ui.theme.LightColors
+            WindowChrome.match(window, c.surface, c.text, darkBar)
+        }
         // Measuring only: LEAF_DPI_LOG names a local file that gets the screen scale Leaf draws at (Compose's and Windows' view of it).
         System.getenv("LEAF_DPI_LOG")?.let { out ->
             val density = androidx.compose.ui.platform.LocalDensity.current.density
