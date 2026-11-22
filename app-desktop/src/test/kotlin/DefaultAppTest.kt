@@ -37,7 +37,7 @@ class DefaultAppTest {
         }
     }
 
-    private fun app(f: Fake, path: File? = exe, windows: Boolean = true, launched: MutableList<List<String>> = ArrayList()) = DefaultPdfApp(f, { path }, windows, { launched += it })
+    private fun app(f: Fake, path: File? = exe, windows: Boolean = true, launched: MutableList<List<String>> = ArrayList()) = DefaultPdfApp(f, { path }, windows, { launched += it }, notifyShell = {})
 
     @Test fun everyWriteStaysUnderTheCurrentUsersOwnSoftwareKey() {
         val writes = app(Fake()).writes(exeName)
@@ -104,6 +104,51 @@ class DefaultAppTest {
         f.choice = "Leaf.PDF"; s.makePdfApp(wait = true); assertEquals(DefaultPdfStatus.Default, s.pdfAppStatus)
         assertTrue(s.pdfAppNote!!.startsWith("Windows already opens"), s.pdfAppNote); assertEquals(1, launched.size, "no page is opened when it is already the default")
         s.forgetPdfApp(wait = true); assertTrue(s.pdfAppNote!!.contains("no longer listed")); assertFalse(s.pdfAppStatus == DefaultPdfStatus.Listed)
+    }
+
+    @Test fun openWithPointsAtThisCopyAndAStaleEntryCountsAsElsewhere() {
+        val f = Fake(); val a = app(f)
+        val writes = a.writes(exeName)
+        assertTrue(writes.any { it[1].endsWith("Applications\\Leaf.exe\\shell\\open\\command") && it.contains("\"$exeName\" \"%1\"") }, "Open with runs this copy")
+        assertTrue(writes.any { it[1].endsWith("Applications\\Leaf.exe\\SupportedTypes") && it.contains(".pdf") })
+        a.register()
+        f.keys.keys.filter { it.contains("Applications\\Leaf.exe\\shell") }.forEach { f.keys[it] = "\"D:\\old build\\Leaf.exe\" \"%1\"" }
+        assertEquals(DefaultPdfStatus.ListedElsewhere, a.status(), "an Open with entry for an old copy is noticed")
+    }
+
+    @Test fun theNewerWindowsChoiceKeyIsReadFirst() {
+        val f = object : RegistryRunner {
+            val inner = Fake()
+            override fun run(args: List<String>) = when {
+                args.getOrNull(1)?.endsWith("UserChoiceLatest\\ProgId") == true -> 0 to "    ProgId    REG_SZ    Leaf.PDF"
+                args.getOrNull(1)?.endsWith("\\UserChoice") == true -> 0 to "    ProgId    REG_SZ    PdfGear.App.1"
+                else -> inner.run(args)
+            }
+        }
+        val a = DefaultPdfApp(f, { exe }, true, {}, notifyShell = {})
+        a.register()
+        assertEquals(DefaultPdfStatus.Default, a.status())
+    }
+
+    @Test fun atStartOnlyTheInstalledCopyListsItselfAndOnlyWhenNeededAndNotAfterBeingTakenOff() {
+        val marker = File(kotlin.io.path.createTempDirectory("leaf-pdfapp").toFile(), "pdf-app-off")
+        val old = DefaultPdfApp.offMarker
+        try {
+            DefaultPdfApp.offMarker = marker
+            assertFalse(DefaultPdfApp.isInstalledCopy(File("C:\\Users\\x\\DEV\\Leaf\\app-desktop\\build\\compose\\binaries\\main\\app\\Leaf\\Leaf.exe")))
+            assertTrue(DefaultPdfApp.isInstalledCopy(File("C:\\Users\\x\\AppData\\Local\\Leaf\\Leaf.exe")))
+            val built = Fake()
+            assertFalse(app(built, path = File("C:\\DEV\\Leaf\\app-desktop\\build\\compose\\binaries\\main\\app\\Leaf\\Leaf.exe")).registerIfNeeded())
+            assertTrue(built.log.isEmpty(), "the build-folder copy never reads or writes the registry: ${built.log}")
+            val f = Fake(); val a = app(f)
+            assertTrue(a.registerIfNeeded(), "not listed: lists itself"); assertEquals(DefaultPdfStatus.Listed, a.status())
+            val writesSoFar = f.log.count { it[0] == "add" }
+            assertFalse(a.registerIfNeeded(), "already listed: nothing written"); assertEquals(writesSoFar, f.log.count { it[0] == "add" })
+            assertTrue(f.log.none { w -> w.any { it.contains("UserChoice") } && w[0] != "query" }, "the default choice is only ever read")
+            a.unregister(); assertTrue(marker.exists(), "taking it off is remembered")
+            assertFalse(a.registerIfNeeded(), "and starting Leaf leaves it off"); assertEquals(DefaultPdfStatus.NotListed, a.status())
+            a.register(); assertFalse(marker.exists(), "the Settings button puts it back on and forgets the choice")
+        } finally { DefaultPdfApp.offMarker = old }
     }
 
     @Test fun aRefusalShowsInTheSettingsNoteNotAPopUp() {

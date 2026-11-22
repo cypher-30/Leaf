@@ -171,7 +171,11 @@ fun main(args: Array<String>) {
     val dir = RecentFiles.defaultDir()
     // F083: a Leaf is already running, so hand it the files (it opens them as tabs and comes to the front) and end.
     if (!SingleInstance.claim(dir)) { SingleInstance.handOver(dir, args.map { File(it) }); return }
-    LeafCursors.warm(); leaf.pdf.jvm.PdfBoxTools.dataDir = dir; leafApplication(args, singleInstanceDir = dir)
+    LeafCursors.warm(); leaf.pdf.jvm.PdfBoxTools.dataDir = dir
+    // F083: the installed Leaf lists itself with Windows as a PDF program (the person still makes it the default in Windows' own page)
+    DefaultPdfApp.offMarker = File(dir, "pdf-app-off")
+    Thread({ runCatching { DefaultPdfApp().registerIfNeeded() } }, "leaf-pdf-app").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    leafApplication(args, singleInstanceDir = dir)
 }
 
 /** The keyboard key for a note tool's letter. */

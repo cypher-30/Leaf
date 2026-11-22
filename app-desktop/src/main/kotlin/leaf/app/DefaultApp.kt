@@ -39,6 +39,8 @@ class DefaultPdfApp(
     private val exe: () -> File? = { packagedExe() },
     private val windows: Boolean = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true),
     private val launch: (List<String>) -> Unit = { cmd -> ProcessBuilder(cmd).start() },
+    /** Tells Explorer that file types changed, so its lists show Leaf at once. A seam so tests do not touch the real shell. */
+    private val notifyShell: () -> Unit = { shellAssociationsChanged() },
 ) {
     companion object {
         const val PROG_ID = "Leaf.PDF"
@@ -46,6 +48,24 @@ class DefaultPdfApp(
         private const val CAPS = "HKCU\\Software\\Leaf\\Capabilities"
         private const val REGISTERED = "HKCU\\Software\\RegisteredApplications"
         private const val USER_CHOICE = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.pdf\\UserChoice"
+        /** Newer Windows 11 keeps the person's choice here (and the older key may still hold an earlier one), so this is read first. */
+        private const val USER_CHOICE_LATEST = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.pdf\\UserChoiceLatest\\ProgId"
+        /** Windows' "Open with" entry for a program file named Leaf.exe: it must point at this copy, not an old one. */
+        private const val APP_KEY = "$CLASSES\\Applications\\Leaf.exe"
+
+        /**
+         * Set by main to a file in Leaf's data folder: it exists while the person has taken Leaf off the list, so starting Leaf does not
+         * add it back. Null in tests and the test driver.
+         */
+        @Volatile var offMarker: File? = null
+
+        /** True for the installed Leaf.exe, false for the copy the build tools make (checks run that one, and it must never be listed). */
+        fun isInstalledCopy(f: File): Boolean = !f.absolutePath.replace('/', '\\').contains("\\build\\compose\\", ignoreCase = true)
+
+        /** SHChangeNotify(SHCNE_ASSOCCHANGED): Explorer reads the file types again. Harmless if it fails. */
+        fun shellAssociationsChanged() {
+            runCatching { com.sun.jna.Function.getFunction("shell32", "SHChangeNotify").invokeVoid(arrayOf(0x08000000, 0, null, null)) }
+        }
 
         /** The Leaf.exe that is running (jpackage tells the program where it was started from), or null when Leaf runs from the build tools. */
         fun packagedExe(): File? = System.getProperty("jpackage.app-path")?.let(::File)?.takeIf { it.isFile && it.name.equals("Leaf.exe", ignoreCase = true) }
@@ -64,8 +84,14 @@ class DefaultPdfApp(
         listOf("add", "$CLASSES\\.pdf\\OpenWithProgids", "/v", PROG_ID, "/t", "REG_NONE", "/f"),
         listOf("add", CAPS, "/v", "ApplicationName", "/d", "Leaf", "/f"),
         listOf("add", CAPS, "/v", "ApplicationDescription", "/d", "Read and edit PDF files", "/f"),
+        listOf("add", CAPS, "/v", "ApplicationIcon", "/d", "\"$exePath\",0", "/f"),
         listOf("add", "$CAPS\\FileAssociations", "/v", ".pdf", "/d", PROG_ID, "/f"),
         listOf("add", REGISTERED, "/v", "Leaf", "/d", "Software\\Leaf\\Capabilities", "/f"),
+        // "Open with" finds programs by file name: point Leaf.exe at this copy (an old entry may name a deleted test build) and say it opens PDFs
+        listOf("add", APP_KEY, "/v", "FriendlyAppName", "/d", "Leaf", "/f"),
+        listOf("add", "$APP_KEY\\SupportedTypes", "/v", ".pdf", "/d", "", "/f"),
+        listOf("add", "$APP_KEY\\DefaultIcon", "/ve", "/d", "\"$exePath\",0", "/f"),
+        listOf("add", "$APP_KEY\\shell\\open\\command", "/ve", "/d", "\"$exePath\" \"%1\"", "/f"),
     )
 
     /** What is true now. Reads the registry; blocks for a moment, so call off the UI thread. */
@@ -76,8 +102,11 @@ class DefaultPdfApp(
         if (listed != 0) return DefaultPdfStatus.NotListed
         val (c, cmd) = registry.run(listOf("query", "$CLASSES\\$PROG_ID\\shell\\open\\command", "/ve"))
         if (c != 0 || !cmd.contains(path.path, ignoreCase = true)) return DefaultPdfStatus.ListedElsewhere
-        val (u, choice) = registry.run(listOf("query", USER_CHOICE, "/v", "ProgId"))
-        return if (u == 0 && choice.contains(PROG_ID)) DefaultPdfStatus.Default else DefaultPdfStatus.Listed
+        val (a, appCmd) = registry.run(listOf("query", "$APP_KEY\\shell\\open\\command", "/ve"))
+        if (a != 0 || !appCmd.contains(path.path, ignoreCase = true)) return DefaultPdfStatus.ListedElsewhere
+        val (l, latest) = registry.run(listOf("query", USER_CHOICE_LATEST, "/v", "ProgId"))
+        val (u, choice) = if (l == 0) l to latest else registry.run(listOf("query", USER_CHOICE, "/v", "ProgId"))
+        return if (u == 0 && Regex("""ProgId\s+REG_SZ\s+${Regex.escape(PROG_ID)}\s*$""", RegexOption.MULTILINE).containsMatchIn(choice)) DefaultPdfStatus.Default else DefaultPdfStatus.Listed
     }
 
     /** Lists Leaf with Windows as a program for PDFs. Throws a plain sentence if it cannot. */
@@ -89,6 +118,22 @@ class DefaultPdfApp(
             val (code, out) = registry.run(w)
             check(code == 0) { "Windows would not let Leaf add itself to the list (${out.trim().ifEmpty { "error $code" }})." }
         }
+        offMarker?.delete()
+        notifyShell()
+    }
+
+    /**
+     * At start, from the installed Leaf.exe only: lists Leaf with Windows (as an installer would) when it is not listed, or is listed for
+     * another copy, unless the person took it off the list. Never touches the default choice itself. Returns true when it wrote anything.
+     * Reads the registry, so call it off the UI thread.
+     */
+    fun registerIfNeeded(): Boolean {
+        val path = exe() ?: return false
+        if (!windows || !isInstalledCopy(path) || offMarker?.exists() == true) return false
+        val now = status()
+        if (now != DefaultPdfStatus.NotListed && now != DefaultPdfStatus.ListedElsewhere) return false
+        register()
+        return true
     }
 
     /** Takes Leaf out of the list again. Anything already gone is fine. Windows keeps its own record of a past default choice; that fades once Leaf is not listed. */
@@ -99,7 +144,10 @@ class DefaultPdfApp(
             listOf("delete", "$CLASSES\\.pdf\\OpenWithProgids", "/v", PROG_ID, "/f"),
             listOf("delete", "HKCU\\Software\\Leaf", "/f"),
             listOf("delete", REGISTERED, "/v", "Leaf", "/f"),
+            listOf("delete", APP_KEY, "/f"),
         )) registry.run(d)
+        offMarker?.let { m -> runCatching { m.parentFile?.mkdirs(); m.writeText("Leaf was taken off Windows' list of PDF programs in Settings; starting Leaf leaves it off.\n") } }
+        notifyShell()
     }
 
     /** Opens Windows' own default-apps page, where "Set default" is pressed. */

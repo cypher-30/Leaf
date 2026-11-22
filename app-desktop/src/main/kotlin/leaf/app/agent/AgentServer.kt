@@ -78,7 +78,7 @@ class AgentServer(private val data: File, private val repo: File) {
     private var settingsNote = ""
 
     private fun newState(): AppState {
-        val pretend = DefaultPdfApp(PretendRegistry(), { File("C:\\pretend\\Leaf.exe") }, windows = true, launch = { pickers.asked += "launch ${it.last()}" })
+        val pretend = DefaultPdfApp(PretendRegistry(), { File("C:\\pretend\\Leaf.exe") }, windows = true, launch = { pickers.asked += "launch ${it.last()}" }, notifyShell = {})
         return AppState(RecentFiles(data), SettingsStore(data), SignatureStore(data), PrintPresetStore.default(), recoveryStore = RecoveryStore.default(), stampStore = StampStore(data), pdfApp = pretend)
             .also { it.themeChoice = ThemeChoice.Light }
     }
