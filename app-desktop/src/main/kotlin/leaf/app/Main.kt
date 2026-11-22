@@ -30,6 +30,7 @@ import java.awt.GraphicsEnvironment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.loadImageBitmap
 import androidx.compose.ui.res.useResource
 import androidx.compose.ui.unit.dp
@@ -394,7 +395,21 @@ fun LeafRoot(
             val asking = state.passwordPrompt != null || state.insertAsk != null || state.ownerPrompt != null || state.askOpenLink != null ||
                 state.askSignedEdit != null || state.askDiscard != null
             Column(
-                Modifier.fillMaxSize().focusRequester(rootFocus).focusable().dragAndDropTarget(
+                Modifier.fillMaxSize()
+                    // Focus rings show after Tab or arrow keys and go away on any mouse press, like other Windows programs
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && (e.key == Key.Tab || e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) leaf.ui.components.FocusVisuals.keyboardUsed()
+                        false
+                    }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                if (ev.type == androidx.compose.ui.input.pointer.PointerEventType.Press) leaf.ui.components.FocusVisuals.pointerUsed()
+                            }
+                        }
+                    }
+                    .focusRequester(rootFocus).focusable().dragAndDropTarget(
                     shouldStartDragAndDrop = { it.awtTransferable.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor) },
                     target = dropTarget,
                 ),

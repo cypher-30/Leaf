@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -76,15 +77,18 @@ class AccessibilityTest {
         val scene = ImageComposeScene(100, 100, Density(1f)) {
             LeafTheme(ThemeChoice.Light) {
                 LaunchedEffect(focus) { }
-                Box(Modifier.size(100.dp).background(Color.White).focusVisible().focusRequester(fr).clickable { })
+                Box(Modifier.size(100.dp).background(Color.White).focusVisible().focusRequester(fr).focusable())
             }
         }
         fun edge() = scene.render(0).let { img -> val bmp = org.jetbrains.skia.Bitmap.makeFromImage(img); bmp.getColor(0, 50) }
         scene.render(0)
         val before = edge()
+        leaf.ui.components.FocusVisuals.keyboardUsed() // the ring is for keyboard use (Tab, arrows), as in other Windows programs
         fr.requestFocus(); scene.render(20_000_000); scene.render(40_000_000)
         val after = edge()
         assertEquals(0xFFFFFFFF.toInt(), before, "no ring without focus"); assertNotEquals(before, after, "a ring is drawn at the edge once it has focus")
+        leaf.ui.components.FocusVisuals.pointerUsed(); scene.render(60_000_000)
+        assertEquals(0xFFFFFFFF.toInt(), edge(), "after a mouse press the ring goes, though the focus stays")
         scene.close()
     }
 

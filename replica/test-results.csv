@@ -2156,3 +2156,6 @@ test,feature,result,note,evidence,date
 "T-F080-03","F080","pass","the Reduce motion switch changes the setting [False->True]","","2026-11-22"
 "T-F080-04","F080","pass","the default page size setting changes [1.5 then 0.68]","","2026-11-22"
 "T-F041-01","F041","pass","right-clicking a page opens a menu of page actions [['Turn left', 'Copy this page', 'Delete this page', 'Print this page... Ctrl+P', 'Find in this document... Ctrl+F', 'Organise pages', 'Crop or resize this page...', 'Document details...']]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f041-menu.png","2026-11-22"
+"T-FOCUS-01","F071","pass","two clicks on T: back to reading, no outline left","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\focus-after-clicks.png","2026-11-22"
+"T-FOCUS-02","F071","pass","Tab shows the focus outline inside the button","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\focus-after-tab.png","2026-11-22"
+"T-FOCUS-03","F071","pass","a click on the page hides the outline again","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\focus-after-click.png","2026-11-22"

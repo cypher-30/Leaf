@@ -80,14 +80,28 @@ fun Txt(
     maxLines: Int = Int.MAX_VALUE, overflow: androidx.compose.ui.text.style.TextOverflow = androidx.compose.ui.text.style.TextOverflow.Clip,
 ) = BasicText(text, modifier, style.copy(color = color), maxLines = maxLines, overflow = overflow)
 
-/** A 2 px accent ring, 2 px outside the control, drawn only for keyboard focus. */
+/**
+ * Whether the focus ring may show: like Windows, only after the keyboard was used to move around (Tab, arrows), and not after a
+ * mouse click. The window sets it ([keyboardUsed] on navigation keys, [pointerUsed] on any press).
+ */
+object FocusVisuals {
+    var fromKeyboard by mutableStateOf(false)
+        private set
+    fun keyboardUsed() { if (!fromKeyboard) fromKeyboard = true }
+    fun pointerUsed() { if (fromKeyboard) fromKeyboard = false }
+}
+
+/**
+ * A 2 px accent ring just inside the control's edge, drawn only for keyboard focus. Inside, so it never runs into the next button
+ * in a tight toolbar (it used to sit 2 px outside and overlapped its neighbours).
+ */
 fun Modifier.focusRing(focused: Boolean, color: Color, radius: Int): Modifier = if (!focused) this else
-    drawBehind {
-        val o = LeafFocus.offset.dp.toPx() + LeafFocus.width.dp.toPx() / 2
-        drawRoundRect(
-            color, Offset(-o, -o), androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
-            CornerRadius((radius.dp.toPx() + o)), Stroke(LeafFocus.width.dp.toPx()),
-        )
+    drawWithContent {
+        drawContent()
+        if (FocusVisuals.fromKeyboard) {
+            val w = LeafFocus.width.dp.toPx()
+            drawRoundRect(color, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), CornerRadius(radius.dp.toPx() - w / 2), Stroke(w))
+        }
     }
 
 /**
@@ -99,7 +113,7 @@ fun Modifier.focusVisible(radius: Int = LeafRadius.sm): Modifier = composed {
     val ring = Leaf.colors.accent
     Modifier.onFocusChanged { focused = it.hasFocus }.drawWithContent {
         drawContent()
-        if (focused) {
+        if (focused && FocusVisuals.fromKeyboard) {
             val w = LeafFocus.width.dp.toPx()
             drawRoundRect(ring, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), CornerRadius(radius.dp.toPx()), Stroke(w))
         }
