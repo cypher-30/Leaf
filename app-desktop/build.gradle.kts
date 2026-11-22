@@ -259,3 +259,13 @@ tasks.register<JavaExec>("pickerCheck") {
     mainClass.set("leaf.app.PickerCheckKt")
     classpath = sourceSets["main"].runtimeClasspath
 }
+
+// Sharpness check: the reader at 150% offscreen, page 1 on screen compared with PDFium's own picture (0 difference = drawn 1:1).
+tasks.register<JavaExec>("sharpCheck") {
+    group = "verification"
+    mainClass.set("leaf.app.SharpCheckKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    jvmArgs("-Xmx1g", "-Dleaf.pageProbe=1")
+    environment("LEAF_SHOT_SCALE", System.getenv("LEAF_SHOT_SCALE") ?: "1.5")
+    args(layout.projectDirectory.dir("../replica/clone-screens").asFile.absolutePath, (project.findProperty("pdf") as String?) ?: rootProject.file("testdata/leaf-test-1-report.pdf").absolutePath)
+}

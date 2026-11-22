@@ -26,6 +26,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -95,13 +97,16 @@ fun PageImage(
     }
 }
 
+/** A page box width in whole screen pixels: the size its picture is rendered at. Rounded, never cut, so the box and the picture agree. */
+internal fun pagePx(w: Dp, density: Float): Int = Math.round(w.value * density).coerceAtLeast(1)
+
 /** What every layout needs to place a page: the rows, and the size of each page in a row. */
 private class LayoutEnv(
     val rows: List<List<Int>>, val sizes: (Int) -> List<Pair<Dp, Dp>>, val density: Float,
     val pad: Dp, val gap: Dp, val maxWidth: Dp, val maxHeight: Dp, val contentW: Dp,
 ) {
     fun sizeOf(page: Int): Pair<Dp, Dp> { val r = rows[rowOfPage(rows, page)]; return sizes(rowOfPage(rows, page))[r.indexOf(page).coerceAtLeast(0)] }
-    fun widthPx(page: Int) = (sizeOf(page).first.value * density).toInt().coerceAtLeast(1)
+    fun widthPx(page: Int) = pagePx(sizeOf(page).first, density)
 }
 
 /** One page of the reader with its right-click menu. */
@@ -112,7 +117,8 @@ private fun ReaderPage(state: AppState, i: Int, w: Dp, h: Dp, widthPx: Int) {
     Box(Modifier.onSecondaryClick(i) { menuAt = it.round() }) {
         PageImage(
             state, i, widthPx,
-            Modifier.width(w).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp)).border(1.dp, Leaf.colors.border),
+            (if (PageProbe.enabled) Modifier.onGloballyPositioned { c -> val o = c.positionInRoot(); PageProbe.pages[i] = PageProbe.Placed(o.x, o.y, c.size.width, c.size.height, widthPx) } else Modifier)
+                .width(w).height(h).shadow(if (Leaf.colors.isDark) 0.dp else 3.dp, RoundedCornerShape(2.dp)).border(1.dp, Leaf.colors.border),
             links = true,
         )
         menuAt?.let { ContextMenu(it, readerPageMenu(state, i), "Page ${i + 1} menu") { menuAt = null } }
@@ -141,9 +147,17 @@ fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier =
         val availW = (maxWidth - pad * 2).coerceAtLeast(120.dp)
         val availH = (maxHeight - pad * 2).coerceAtLeast(120.dp)
         val zoom = state.zoom
+        // Each page box is a whole number of screen pixels, and exactly the size of the picture PDFium makes for it (same rounding
+        // as the engine), so the picture is drawn 1:1 and text stays as sharp as in a browser. A box one pixel off stretched every page.
+        val px = density.density
         val sizes = { r: Int ->
             rowSizes(rows[r].map { val s = view.pageSize(it); s.widthPt / s.heightPt }, layout.columns, availW.value, if (layout.paged) availH.value else null, zoom, gap.value)
-                .map { it.first.dp to it.second.dp }
+                .mapIndexed { k, (w, _) ->
+                    val s = view.pageSize(rows[r][k])
+                    val wPx = Math.round(w * px).coerceAtLeast(1)
+                    val hPx = maxOf(1, (wPx * s.heightPt / s.widthPt).toInt())
+                    (wPx / px).dp to (hPx / px).dp
+                }
         }
         val env = LayoutEnv(rows, sizes, density.density, pad, gap, maxWidth, maxHeight, maxOf(maxWidth, availW * zoom + pad * 2))
         // Pages ahead of time: once the pages on screen are done, the next ones. Skipped when zoomed in far: those bitmaps are huge.
@@ -184,7 +198,7 @@ private fun ScrollingRows(state: AppState, listState: LazyListState, env: Layout
             itemsIndexed(rows) { r, row ->
                 val sz = env.sizes(r)
                 Row(horizontalArrangement = Arrangement.spacedBy(env.gap), verticalAlignment = Alignment.CenterVertically) {
-                    row.forEachIndexed { k, p -> ReaderPage(state, p, sz[k].first, sz[k].second, (sz[k].first.value * env.density).toInt().coerceAtLeast(1)) }
+                    row.forEachIndexed { k, p -> ReaderPage(state, p, sz[k].first, sz[k].second, pagePx(sz[k].first, env.density)) }
                 }
             }
         }
@@ -245,7 +259,7 @@ private fun PagedRows(state: AppState, env: LayoutEnv, r: Int) {
     ) {
         Box(Modifier.defaultMinSize(minWidth = env.maxWidth, minHeight = env.maxHeight).padding(env.pad), contentAlignment = Alignment.Center) {
             Row(horizontalArrangement = Arrangement.spacedBy(env.gap), verticalAlignment = Alignment.CenterVertically) {
-                env.rows[r].forEachIndexed { k, p -> ReaderPage(state, p, sz[k].first, sz[k].second, (sz[k].first.value * env.density).toInt().coerceAtLeast(1)) }
+                env.rows[r].forEachIndexed { k, p -> ReaderPage(state, p, sz[k].first, sz[k].second, pagePx(sz[k].first, env.density)) }
             }
         }
     }
@@ -265,9 +279,10 @@ fun ThumbnailPanel(state: AppState, modifier: Modifier = Modifier) {
             val s = view.pageSize(i)
             val w = 140.dp
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                val wPx = pagePx(w, density.density)
                 PageImage(
-                    state, i, (w.value * density.density).toInt(),
-                    Modifier.width(w).height(w * (s.heightPt / s.widthPt))
+                    state, i, wPx,
+                    Modifier.width(w).height((maxOf(1, (wPx * s.heightPt / s.widthPt).toInt()) / density.density).dp)
                         .border(if (sel) 2.dp else 1.dp, if (sel) Leaf.colors.accent else Leaf.colors.border, RoundedCornerShape(LeafRadius.xs.dp))
                         .clickable { state.goToPage(i) },
                     priority = RenderPriority.Thumbnail,

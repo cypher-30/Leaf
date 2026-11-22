@@ -231,6 +231,14 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
             else if (!state.fullscreen && windowState.placement == full) windowState.placement = placementBefore
         }
         SideEffect { window.minimumSize = Dimension(MIN_WINDOW_W, MIN_WINDOW_H) }
+        // Measuring only: LEAF_DPI_LOG names a local file that gets the screen scale Leaf draws at (Compose's and Windows' view of it).
+        System.getenv("LEAF_DPI_LOG")?.let { out ->
+            val density = androidx.compose.ui.platform.LocalDensity.current.density
+            LaunchedEffect(density) {
+                val t = window.graphicsConfiguration.defaultTransform
+                runCatching { File(out).appendText("compose density=$density awt scaleX=${t.scaleX} scaleY=${t.scaleY} window=${window.width}x${window.height}\n") }
+            }
+        }
         LeafRoot(state, pickers, splashDone, onSplashDone = { splashDone = true })
     }
 }
