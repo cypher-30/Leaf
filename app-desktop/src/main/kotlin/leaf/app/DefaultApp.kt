@@ -19,12 +19,37 @@ enum class DefaultPdfStatus {
 /** Runs the Windows `reg` tool. A seam so tests can watch exactly what would be written. Returns the exit code and what it printed. */
 fun interface RegistryRunner { fun run(args: List<String>): Pair<Int, String> }
 
+/**
+ * The real registry. Reading and deleting run the `reg` tool; adding a value goes straight to Windows (RegSetKeyValueW), because the values hold
+ * quote marks (`"C:\...\Leaf.exe" "%1"`) and Java's process start on Windows does not pass quote marks inside an argument through to `reg`
+ * intact (found 2026-11-22: the writes stopped at the first quoted value, so Leaf was never listed). Only HKCU keys are written.
+ */
 object RealRegistry : RegistryRunner {
     override fun run(args: List<String>): Pair<Int, String> = try {
-        val p = ProcessBuilder(listOf("reg") + args).redirectErrorStream(true).start()
-        val out = p.inputStream.readBytes().toString(Charsets.UTF_8)
-        p.waitFor() to out
+        if (args.firstOrNull() == "add") add(args) else {
+            val p = ProcessBuilder(listOf("reg") + args).redirectErrorStream(true).start()
+            val out = p.inputStream.readBytes().toString(Charsets.UTF_8)
+            p.waitFor() to out
+        }
     } catch (e: Exception) { -1 to (e.message ?: "") }
+
+    /** `add <HKCU\key> (/ve | /v <name>) [/t REG_SZ|REG_NONE] [/d <data>] /f`, written with RegSetKeyValueW. */
+    private fun add(args: List<String>): Pair<Int, String> {
+        val key = args.getOrNull(1) ?: return 87 to "No key named."
+        if (!key.startsWith("HKCU\\")) return 5 to "Leaf only writes under HKEY_CURRENT_USER."
+        fun after(flag: String) = args.indexOf(flag).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        val name = if ("/ve" in args) null else after("/v")
+        val none = after("/t") == "REG_NONE"
+        val data = after("/d") ?: ""
+        val hkcu = com.sun.jna.Pointer.createConstant(0x80000001.toInt().toLong())
+        val fn = com.sun.jna.Function.getFunction("advapi32", "RegSetKeyValueW")
+        val code = if (none) fn.invokeInt(arrayOf(hkcu, com.sun.jna.WString(key.removePrefix("HKCU\\")), name?.let { com.sun.jna.WString(it) }, 0, null, 0))
+        else {
+            val mem = com.sun.jna.Memory((data.length + 1L) * 2).also { it.setWideString(0, data) }
+            fn.invokeInt(arrayOf(hkcu, com.sun.jna.WString(key.removePrefix("HKCU\\")), name?.let { com.sun.jna.WString(it) }, 1 /* REG_SZ */, mem, ((data.length + 1) * 2)))
+        }
+        return code to (if (code == 0) "" else "Windows error $code")
+    }
 }
 
 /**
