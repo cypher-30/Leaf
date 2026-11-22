@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from leafdrive import Leaf
 
 SKIP = ("Home", "Open", "Save (", "Save a copy", "Undo", "Redo", "Turn this", "Organise pages:", "Delete this", "Zoom", "Fit", "Reading", "Page layout", "Print (", "Find in",
-        "Add notes:", "Fill in a", "Sign:", "Add picture:", "Redact:", "Edit text:", "Ctrl K", "Settings (", "Hide the", "Close leaf", "Back", "Choose another")
+        "Add notes:", "Fill in a", "Sign:", "Add picture:", "Redact:", "Edit text:", "Ctrl K", "Settings (", "Hide the", "Close leaf", "Back", "Choose another", "More:", "Show the page")
 
 def wait_idle(L, secs=120):
     end = time.time() + secs

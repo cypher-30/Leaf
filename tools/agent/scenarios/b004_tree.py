@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from leafdrive import Leaf
 
 # B004: under a full-page tool (or a question), the reader's controls must not be in the accessibility tree.
-READER_ONLY = ("Zoom in", "Zoom out", "Add notes", "Find in this document", "Page layout")
+READER_ONLY = ("Zoom in", "Zoom out", "Add notes", "Find in this document", "More:")
 
 def reader_controls(L):
     return [n["text"] or n["description"] for n in L.tree(limit=800)

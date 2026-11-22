@@ -14,7 +14,7 @@ with Leaf("F063 read words in a box") as L:
     L.open(L.copy("leaf-test-1-report.pdf"))
     L.cmd("readbox"); L.call("wait", ms=800)
     L.check("T-F063-01", "F063", L.state()["panel"] == "Read words in a box" and L.has("Drag a box on the page to begin."), "palette command opens the panel and asks for a drag", L.shot("f063-open"))
-    L.call("drag", x1=430, y1=470, x2=730, y2=520); idle(L); L.call("wait", ms=800)
+    L.call("drag", x1=430, y1=424, x2=730, y2=474); idle(L); L.call("wait", ms=800)  # 46 px higher: one-line toolbar
     L.check("T-F063-02", "F063", L.has("The Honey Bee") and L.has("the page's own words") and L.state()["unsaved"] is False, "a box over the title gives its words from the page's own text, and changes nothing", L.shot("f063-words"))
     L.click("Copy the words", exact=True); L.call("wait", ms=500)
     L.check("T-F063-03", "F063", L.has("Copied."), "Copy the words says it copied", L.shot("f063-copied"))

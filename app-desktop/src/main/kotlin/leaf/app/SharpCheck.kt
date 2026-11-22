@@ -30,9 +30,10 @@ fun main(args: Array<String>) {
     val pdf = File(args[1])
     val scale = (System.getenv("LEAF_SHOT_SCALE") ?: "1.5").toFloat()
     val (w, h) = (System.getenv("LEAF_SHOT_SIZE") ?: "1920x1080").split("x").map { it.toInt() }
-    val state = AppState().also { it.themeChoice = ThemeChoice.Light; it.open(pdf, wait = true) }
+    val theme = if (System.getenv("LEAF_SHOT_THEME") == "dark") ThemeChoice.Dark else ThemeChoice.Light
+    val state = AppState().also { it.themeChoice = theme; it.open(pdf, wait = true) }
     val scene = ImageComposeScene(w, h, Density(scale)) {
-        LeafTheme(ThemeChoice.Light, state.reduceMotion) { Box(Modifier.fillMaxSize()) { Reader(state, onHome = {}, onOpen = {}, onSaveCopy = {}) } }
+        LeafTheme(theme, state.reduceMotion) { Box(Modifier.fillMaxSize()) { Reader(state, onHome = {}, onOpen = {}, onSaveCopy = {}) } }
     }
     // Frames until page 1 is placed and its picture is in the cache (the render runs on its own thread), then a few more to draw it.
     var t = 0L
@@ -46,7 +47,7 @@ fun main(args: Array<String>) {
     // Draw cost: the same view drawn 40 times (an offscreen frame draws everything, so this is what every page costs per frame)
     val frames = DoubleArray(40) { val s0 = System.nanoTime(); scene.render(t); t += 16_000_000L; (System.nanoTime() - s0) / 1e6 }.sorted()
     println("draw one frame: median %.1f ms, p90 %.1f ms".format(frames[20], frames[36]))
-    File(out, "sharp-${(scale * 100).toInt()}.png").writeBytes(shot.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    File(out, (System.getenv("LEAF_SHOT_NAME") ?: "sharp-${(scale * 100).toInt()}") + ".png").writeBytes(shot.encodeToData(EncodedImageFormat.PNG)!!.bytes)
     val p = PageProbe.pages[0] ?: error("page 1 was not placed; is leaf.pageProbe set?")
     println("page 1 box: x=${p.x} y=${p.y} size=${p.w}x${p.h} px, picture width ${p.picW} px")
     // PDFium's picture at the size Leaf asked for, and at exactly the box size

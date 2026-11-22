@@ -39,7 +39,7 @@ with Leaf("reader and app basics") as L:
     def layouts():
         out = []
         for name in ["Single page", "Two pages", "Two pages, continuous", "Continuous"]:
-            L.click("Page layout");
+            L.click("More: open, save a copy");  # page layouts now live in the toolbar's More menu
             n = L.node(name, exact=True)
             if not n:
                 return False, f"no menu entry {name}: {[x['text'] or x['description'] for x in L.tree(limit=60)][-12:]}"
@@ -52,7 +52,7 @@ with Leaf("reader and app basics") as L:
 
     # ---- F003 thumbnails / contents ----
     def thumb():
-        tn = [n for n in L.tree(limit=300) if n["clickable"] and n["text"] == "" and n["description"] == "" and n["x"] < 220 and n["y"] > 250]
+        tn = [n for n in L.tree(limit=300) if n["clickable"] and n["text"] == "" and n["description"] == "" and n["x"] < 220 and n["y"] > 110]  # below the one-line toolbar and the Pages tabs
         if len(tn) < 3: return False, f"thumbs {len(tn)}"
         L.call("click", x=tn[2]["x"], y=tn[2]["y"]); L.call("wait", ms=800); p = L.state()["page"]; return p == 3, f"page {p}"
     L.t("T-F003-01", "F003", "clicking the 3rd thumbnail goes to page 3", thumb)
@@ -76,7 +76,8 @@ with Leaf("reader and app basics") as L:
 
     # ---- F006 dark mode ----
     def dark():
-        L.click("Dark", exact=True); L.call("wait", ms=500); a = L.state()["theme"]; L.click("Light", exact=True); b = L.state()["theme"]; return a == "Dark" and b == "Light", f"{a},{b}"
+        # the colour buttons left the toolbar (2026-11-22); they are in Settings
+        L.key("ctrl+comma"); L.click("Dark", exact=True); L.call("wait", ms=500); a = L.state()["theme"]; L.click("Light", exact=True); b = L.state()["theme"]; L.key("escape"); return a == "Dark" and b == "Light", f"{a},{b}"
     L.t("T-F006-01", "F006", "the Dark and Light buttons switch colours", dark)
     L.call("set_theme", theme="dark"); L.call("wait", ms=500)
     L.t("T-F006-02", "F006", "the reader looks right in dark", lambda: True, "f006-dark-reader")
@@ -99,7 +100,7 @@ with Leaf("reader and app basics") as L:
     def save_copy():
         L.click("Turn this page right")
         target = os.path.join(os.path.dirname(L.state()["file"]), "copy-out.pdf")
-        L.call("answer_dialogs", paths=[target]); L.click("Save a copy"); L.call("wait", ms=1000)
+        L.call("answer_dialogs", paths=[target]); L.click("More: open, save a copy"); L.click("Save a copy..."); L.call("wait", ms=1000)
         ok = os.path.exists(target); st = L.state()
         return ok and st["unsaved"], f"exists={ok} unsaved_still={st['unsaved']}"
     L.t("T-F077-02", "F077", "Save a copy writes a new file and leaves this one unsaved", save_copy)

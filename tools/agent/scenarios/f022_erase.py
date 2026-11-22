@@ -15,7 +15,7 @@ with Leaf("F022 erase") as L:
     L.check("T-F022-02", "F022", "Honey" in text(L), "the title words are in the page before erasing")
 
     # drag over "Honey" in the title of page 1 (the title is at about y 490 once the tab strip is counted in a 1280x860 window)
-    L.call("drag", x1=515, y1=468, x2=645, y2=515)
+    L.call("drag", x1=515, y1=422, x2=645, y2=469)  # 46 px higher since the toolbar became one line (2026-11-22)
     L.call("wait", ms=1500)
     st = L.state()
     t = text(L)
@@ -35,7 +35,7 @@ with Leaf("F022 erase") as L:
     # cover with a box: the words stay in the file
     L.click("Cover with a box"); L.call("wait", ms=400)
     L.check("T-F022-08", "F022", L.has("Open Redact instead") and L.has("still in the file"), "cover mode explains that the words stay in the file and points to Redact", L.shot("f022-cover"))
-    L.call("drag", x1=515, y1=468, x2=645, y2=515)
+    L.call("drag", x1=515, y1=422, x2=645, y2=469)  # 46 px higher since the toolbar became one line (2026-11-22)
     L.call("wait", ms=1500)
     L.check("T-F022-09", "F022", "Honey" in text(L) and L.has("Covered a box"), "a box covers the words but they are still in the file")
 

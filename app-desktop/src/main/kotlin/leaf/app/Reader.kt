@@ -392,66 +392,16 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
     val listState = rememberLazyListState(docTab.scrollIndex, docTab.scrollOffset)
     LaunchedEffect(listState) { snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { (i, o) -> docTab.scrollIndex = i; docTab.scrollOffset = o } }
     var tab by remember { mutableStateOf(0) }
-    var layoutMenu by remember { mutableStateOf(false) }
-    // The file name is also in the window title, so it only shows when there is plenty of room.
     val widthDp = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density
-    val wide = widthDp >= 1320
-    val veryWide = widthDp >= 1500
     // While Leaf works in the background the buttons that change the document are off; the notice only appears if it takes a while.
     val idle = state.busy == null
     var showBusy by remember { mutableStateOf(false) }
     LaunchedEffect(state.busy) { showBusy = false; if (state.busy != null) { delay(300); showBusy = true } }
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        // FlowRow: in a small window the toolbar wraps onto a second line instead of running off the right edge.
+        // One calm toolbar, like a browser's PDF viewer: the file on the left, page and zoom in the middle, the tools people use
+        // most on the right, and everything else in More (and in Ctrl+K). It stays on one line from the smallest window up.
         if (state.readingView && !state.fullscreen) ReadingBar(state, onHome)
-        else if (!state.fullscreen) FlowRow(
-            Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
-            horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            LeafButton("Home", onHome, kind = ButtonKind.Quiet, icon = LeafIcons.ArrowBack, enabled = idle)
-            LeafIconButton(LeafIcons.FolderOpen, "Open a PDF (Ctrl+O)", onOpen, enabled = idle)
-            LeafIconButton(LeafIcons.Save, "Save (Ctrl+S)", { state.save() }, enabled = doc.dirty && idle)
-            LeafButton("Save a copy", onSaveCopy, kind = ButtonKind.Secondary, enabled = idle)
-            Spacer(Modifier.width(LeafSpace.s4.dp))
-            LeafIconButton(LeafIcons.Undo, "Undo (Ctrl+Z)", { state.undo() }, enabled = doc.canUndo && idle)
-            LeafIconButton(LeafIcons.Redo, "Redo (Ctrl+Y)", { state.redo() }, enabled = doc.canRedo && idle)
-            Spacer(Modifier.width(LeafSpace.s4.dp))
-            LeafIconButton(LeafIcons.RotateRight, "Turn this page right", { state.rotate() }, enabled = idle)
-            LeafIconButton(LeafIcons.GridView, "Organise pages: move, copy, delete and add pages", { state.openOrganise() })
-            LeafIconButton(LeafIcons.Delete, "Delete this page", { state.deletePage() }, enabled = doc.view.pageCount > 1 && idle)
-            Spacer(Modifier.width(LeafSpace.s4.dp))
-            LeafIconButton(LeafIcons.ZoomOut, "Zoom out (Ctrl+scroll)", { state.zoom = (state.zoom / 1.2f).coerceAtLeast(0.25f) })
-            Txt("${(state.zoom * 100).toInt()}%", Leaf.type.label, c.textMuted, Modifier.width(44.dp))
-            LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
-            LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
-            LeafIconButton(LeafIcons.MenuBook, "Reading view: hide the side panels and tools for a bigger page (Ctrl+Shift+R, Esc to come back)", { state.toggleReadingView() }, selected = state.readingView)
-            Box {
-                LeafIconButton(LeafIcons.PageLayout, "Page layout: ${state.pageLayout.label}. Also full screen (F11)", { layoutMenu = true })
-                if (layoutMenu) ContextMenu(IntOffset(0, 44), layoutMenuItems(state), "Page layout menu") { layoutMenu = false }
-            }
-            Spacer(Modifier.width(LeafSpace.s4.dp))
-            LeafIconButton(LeafIcons.Print, "Print (Ctrl+P)", { state.openPrint() })
-            LeafIconButton(LeafIcons.Search, "Find in this document (Ctrl+F)", { if (state.searchOpen) state.closeSearch() else state.openSearch() }, selected = state.searchOpen)
-            LeafIconButton(LeafIcons.Highlighter, "Add notes: highlight, underline, comment and draw", { if (state.notesOpen) state.closeNotes() else state.openNotes() }, selected = state.notesOpen)
-            LeafIconButton(LeafIcons.Edit, "Fill in a form: type in fields, tick boxes, choose answers", { if (state.formOpen) state.closeForm() else state.openForm() }, selected = state.formOpen)
-            LeafIconButton(LeafIcons.Signature, "Sign: add a picture of your signature", { if (state.signOpen) state.closeSign() else state.openSign() }, selected = state.signOpen)
-            LeafIconButton(LeafIcons.Image, "Add picture: put a picture from a file on a page, then move, resize, turn or crop it", { if (state.addPictureOpen) state.closeAddPicture() else state.openAddPicture() }, selected = state.addPictureOpen)
-            LeafIconButton(LeafIcons.Redact, "Redact: black out private details for good", { if (state.redactOpen) state.closeRedact() else state.openRedact() }, selected = state.redactOpen)
-            LeafIconButton(LeafIcons.Title, when (state.editTextStage) {
-                EditTextStage.Off -> "Edit text: click a line on the page and change its words there. Click again for the panel that explains each change."
-                EditTextStage.OnPage -> "Edit text is on, working on the page. Click to show the panel that explains each change."
-                EditTextStage.Panel -> "Edit text is on, with its panel. Click to turn it off."
-            }, { state.cycleEditText() }, selected = state.editTextOpen)
-            Spacer(Modifier.weight(1f))
-            if (wide) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.widthIn(max = 220.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
-            Txt("Page ${state.currentPage + 1} of ${doc.view.pageCount}", Leaf.type.caption, c.textMuted)
-            Spacer(Modifier.width(LeafSpace.s4.dp))
-            PaletteButton(state, if (veryWide) Modifier.width(220.dp) else Modifier, compact = !veryWide)
-            LeafIconButton(LeafIcons.Settings, "Settings (Ctrl+,)", { state.settingsOpen = true })
-            ThemeSwitch(state)
-        }
+        else if (!state.fullscreen) ReaderToolbar(state, doc, widthDp, idle, onOpen, onSaveCopy)
         if (!state.fullscreen) state.message?.let { m ->
             LeafBanner(m.title, m.body, if (m.danger) BannerKind.Danger else BannerKind.Info, Modifier.fillMaxWidth().padding(LeafSpace.s4.dp))
         }
@@ -516,4 +466,93 @@ fun Reader(state: AppState, onHome: () -> Unit, onOpen: () -> Unit, onSaveCopy: 
             }
         }
     }
+}
+
+/** Window widths (dp) at which the toolbar hands things to More so it never wraps: under ROOMY the less used tools, under NARROW also Fit and Turn. */
+private const val TOOLBAR_ROOMY_DP = 1000
+private const val TOOLBAR_NARROW_DP = 760
+
+@Composable
+private fun ReaderToolbar(state: AppState, doc: leaf.pdf.PdfDocument, widthDp: Float, idle: Boolean, onOpen: () -> Unit, onSaveCopy: () -> Unit) {
+    val c = Leaf.colors
+    val roomy = widthDp >= TOOLBAR_ROOMY_DP
+    val narrow = widthDp < TOOLBAR_NARROW_DP
+    var moreOpen by remember { mutableStateOf(System.getenv("LEAF_SHOT_MORE") != null) } // the env opens it for a screenshot only
+    Row(
+        Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp),
+    ) {
+        // Left: the page list and the file
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+            if (widthDp >= NARROW_DP) LeafIconButton(
+                LeafIcons.Menu, if (state.pagesPanelHidden) "Show the page list and contents" else "Hide the page list to see more of the page",
+                { state.pagesPanelHidden = !state.pagesPanelHidden }, selected = !state.pagesPanelHidden,
+            )
+            if (roomy) Txt(doc.sourceName, Leaf.type.label, modifier = Modifier.weight(1f, fill = false).widthIn(max = 260.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (doc.dirty) LeafBadge("Not saved", BadgeKind.Warning)
+        }
+        // Middle: where you are and how big
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
+            Txt(if (narrow) "${state.currentPage + 1} / ${doc.view.pageCount}" else "Page ${state.currentPage + 1} of ${doc.view.pageCount}", Leaf.type.caption, c.textMuted, Modifier.padding(end = LeafSpace.s3.dp))
+            LeafIconButton(LeafIcons.ZoomOut, "Zoom out (Ctrl+scroll)", { state.zoom = (state.zoom / 1.2f).coerceAtLeast(0.25f) })
+            Txt("${(state.zoom * 100).toInt()}%", Leaf.type.label, c.textMuted, Modifier.width(44.dp))
+            LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })
+            if (!narrow) LeafButton("Fit width", { state.zoom = 1f }, kind = ButtonKind.Quiet)
+            if (!narrow) LeafIconButton(LeafIcons.RotateRight, "Turn this page right", { state.rotate() }, enabled = idle)
+        }
+        // Right: the tools used most, then More
+        Spacer(Modifier.width(LeafSpace.s5.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
+            LeafIconButton(LeafIcons.Undo, "Undo (Ctrl+Z)", { state.undo() }, enabled = doc.canUndo && idle)
+            LeafIconButton(LeafIcons.Redo, "Redo (Ctrl+Y)", { state.redo() }, enabled = doc.canRedo && idle)
+            Spacer(Modifier.width(LeafSpace.s3.dp))
+            LeafIconButton(LeafIcons.Search, "Find in this document (Ctrl+F)", { if (state.searchOpen) state.closeSearch() else state.openSearch() }, selected = state.searchOpen)
+            LeafIconButton(LeafIcons.Highlighter, "Add notes: highlight, underline, comment and draw", { if (state.notesOpen) state.closeNotes() else state.openNotes() }, selected = state.notesOpen)
+            if (roomy) LeafIconButton(LeafIcons.Signature, "Sign: add a picture of your signature", { if (state.signOpen) state.closeSign() else state.openSign() }, selected = state.signOpen)
+            if (roomy) LeafIconButton(LeafIcons.Title, editTextHint(state), { state.cycleEditText() }, selected = state.editTextOpen)
+            if (roomy) LeafIconButton(LeafIcons.Print, "Print (Ctrl+P)", { state.openPrint() })
+            LeafIconButton(LeafIcons.Save, "Save (Ctrl+S)", { state.save() }, enabled = doc.dirty && idle)
+            Box {
+                LeafIconButton(LeafIcons.MoreHoriz, "More: open, save a copy, other tools, page layout, settings", { moreOpen = true }, selected = moreOpen)
+                if (moreOpen) ContextMenu(IntOffset(0, 44), moreMenuItems(state, doc, idle, roomy, narrow, onOpen, onSaveCopy), "More menu") { moreOpen = false }
+            }
+            if (!narrow) PaletteButton(state, compact = true)
+        }
+    }
+}
+
+private fun editTextHint(state: AppState) = when (state.editTextStage) {
+    EditTextStage.Off -> "Edit text: click a line on the page and change its words there. Click again for the panel that explains each change."
+    EditTextStage.OnPage -> "Edit text is on, working on the page. Click to show the panel that explains each change."
+    EditTextStage.Panel -> "Edit text is on, with its panel. Click to turn it off."
+}
+
+/** Everything the toolbar does not show. Tools that left the toolbar in a small window come first, so they are easy to find. */
+internal fun moreMenuItems(
+    state: AppState, doc: leaf.pdf.PdfDocument, idle: Boolean, roomy: Boolean, narrow: Boolean, onOpen: () -> Unit, onSaveCopy: () -> Unit,
+): List<MenuItem> = buildList {
+    if (!roomy) {
+        add(MenuEntry("Sign", LeafIcons.Signature) { if (state.signOpen) state.closeSign() else state.openSign() })
+        add(MenuEntry("Edit text", LeafIcons.Title) { state.cycleEditText() })
+        add(MenuEntry("Print", LeafIcons.Print, "Ctrl+P") { state.openPrint() })
+    }
+    if (narrow) {
+        add(MenuEntry("Fit width") { state.zoom = 1f })
+        add(MenuEntry("Turn this page right", LeafIcons.RotateRight, enabled = idle) { state.rotate() })
+    }
+    if (!roomy || narrow) add(MenuDivider)
+    add(MenuEntry("Open a PDF...", LeafIcons.FolderOpen, "Ctrl+O", enabled = idle) { onOpen() })
+    add(MenuEntry("Save a copy...", LeafIcons.ContentCopy, "Ctrl+Shift+S", enabled = idle) { onSaveCopy() })
+    add(MenuDivider)
+    add(MenuEntry("Fill in a form", LeafIcons.Edit) { if (state.formOpen) state.closeForm() else state.openForm() })
+    add(MenuEntry("Add picture", LeafIcons.Image) { if (state.addPictureOpen) state.closeAddPicture() else state.openAddPicture() })
+    add(MenuEntry("Redact: black out private details", LeafIcons.Redact) { if (state.redactOpen) state.closeRedact() else state.openRedact() })
+    add(MenuEntry("Organise pages", LeafIcons.GridView) { state.openOrganise() })
+    add(MenuEntry("Delete this page", LeafIcons.Delete, enabled = doc.view.pageCount > 1 && idle, danger = true) { state.deletePage() })
+    add(MenuDivider)
+    add(MenuEntry("Reading view", LeafIcons.MenuBook, "Ctrl+Shift+R") { state.toggleReadingView() })
+    addAll(layoutMenuItems(state))
+    add(MenuDivider)
+    add(MenuEntry("All tools and commands", LeafIcons.Search, "Ctrl+K") { state.openPalette() })
+    add(MenuEntry("Settings", LeafIcons.Settings, "Ctrl+,") { state.settingsOpen = true })
 }
