@@ -75,7 +75,8 @@ enum class NoteKind { Highlight, Underline, Strike, Comment, Drawing, Line, Arro
  * A note found in a PDF (made by Leaf or by another program). [id] stays valid for one document version and is what delete and edit take.
  * [text] is the comment, or for a highlight/underline/strikethrough the words it covers. [bounds] is where to jump to.
  */
-class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: Int, val text: String, val bounds: PageRect, val sizePt: Float = 0f)
+/** [turn]: for a text box, how far its words are turned clockwise as shown (0, 90, 180 or 270); 0 for other notes. */
+class NoteInfo(val id: String, val page: Int, val kind: NoteKind, val colour: Int, val text: String, val bounds: PageRect, val sizePt: Float = 0f, val turn: Int = 0)
 
 /** The words used for a kind of note in a summary. */
 fun NoteKind.summaryLabel(): String = when (this) {
@@ -530,6 +531,11 @@ interface PdfDocument : AutoCloseable {
     fun moveNote(id: String, rect: PageRect)
     /** Changes the size ([sizePt], in points) and/or colour (0xRRGGBB) of text box note [id] in one undoable step; null leaves that as it is. */
     fun styleTextBox(id: String, sizePt: Float?, colour: Int?)
+    /**
+     * F020: turns text box note [id] [quarterTurns] quarter turns clockwise (negative turns the other way) about its middle, in one undoable step.
+     * The box swaps width and height and stays on the page; its words, size and colour stay. Moving, resizing and restyling keep the turn.
+     */
+    fun turnTextBox(id: String, quarterTurns: Int)
     /**
      * Turns and/or crops picture note [id] in one undoable step. [keep] is the part of the picture to keep, in fractions of the picture
      * (null keeps all of it); the kept part stays where it was on the page, at the same size. Then the picture is turned [quarterTurns]

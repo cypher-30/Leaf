@@ -180,7 +180,16 @@ fun NotesPanel(state: AppState, modifier: Modifier = Modifier) {
                     Txt("Colour", Leaf.type.label, modifier = Modifier.padding(end = LeafSpace.s2.dp))
                     NoteColours.pens.forEachIndexed { i, rgb -> Swatch(rgb, pickedText.colour == rgb, penNames[i]) { state.styleTextBox(pickedText, null, rgb) } }
                 }
-                Txt("Drag the box to move it, drag a corner to make it wider or narrower, or click it to change the words. The box grows downwards when the words need more room.", Leaf.type.caption, c.textMuted)
+                val idle = state.busy == null
+                Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                    LeafButton("Turn left", { state.turnTextBox(pickedText, false) }, kind = ButtonKind.Secondary, icon = LeafIcons.RotateLeft, enabled = idle)
+                    LeafButton("Turn right", { state.turnTextBox(pickedText, true) }, kind = ButtonKind.Secondary, icon = LeafIcons.RotateRight, enabled = idle)
+                }
+                Txt(
+                    if (pickedText.turn == 0) "Drag the box to move it, drag a corner to make it wider or narrower, or click it to change the words. The box grows downwards when the words need more room."
+                    else "This box is turned ${turnWords(pickedText.turn)}. Drag it to move it, drag a corner to resize it, or click it to change the words (you type them the right way up). Turn it back with the buttons above.",
+                    Leaf.type.caption, c.textMuted,
+                )
             }
             if (tool == NoteTool.Draw || tool == NoteTool.Shapes) ThicknessControl(tab)
             if (tool != null && tool.built) {
@@ -308,3 +317,6 @@ private fun NoteRow(n: NoteInfo, selected: Boolean, busy: Boolean, onClick: () -
         }
     }
 }
+
+/** How a turned text box is described: a quarter turn right, upside down, or a quarter turn left. */
+internal fun turnWords(turn: Int): String = when (turn) { 90 -> "a quarter turn to the right"; 180 -> "upside down"; 270 -> "a quarter turn to the left"; else -> "the right way up" }

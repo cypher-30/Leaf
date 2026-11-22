@@ -42,6 +42,18 @@ class TextBoxMoveUiTest {
         done(s)
     }
 
+    @Test fun turningAPickedBoxIsOneUndoAndKeepsItPicked() {
+        val s = ready(); val n = withBox(s)
+        s.turnTextBox(n, true); idle(s)
+        assertEquals(90, box(s).turn); assertEquals(n.id, s.active!!.selectedNote)
+        s.turnTextBox(box(s), false); idle(s); s.turnTextBox(box(s), false); idle(s)
+        assertEquals(270, box(s).turn)
+        s.undo(); idle(s)
+        assertEquals(0, box(s).turn, "Undo takes back one turn")
+        assertEquals("a quarter turn to the left", leaf.app.turnWords(270))
+        done(s)
+    }
+
     @Test fun sizeAndColourOfAPlacedBoxChangeAndAreRead() {
         val s = ready(); val n = withBox(s)
         assertEquals(14f, n.sizePt)

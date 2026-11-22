@@ -1344,3 +1344,5 @@ test,feature,result,note,evidence,date
 "T-F004-02","F004","pass","clicking the first tab shows the report again [13 pages after clicking the first tab (13 after the earlier add)]","","2026-11-22"
 "T-F004-03","F004","pass","the tab's close button closes it","","2026-11-22"
 "T-F004-04","F004","pass","closing a tab with unsaved changes asks first [dialogs ['discard-changes']; screen text: ['You have changes that are not saved', 'If you continue, these changes are lost. Use Save or Save a copy first to keep them.', 'Discard changes']]","","2026-11-22"
+"T-F020-12","F020","pass","Turn right stands a picked text box on end as one step [revision 1 -> 2, panel says turned: True]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f020-box-turned.png","2026-11-22"
+"T-F020-13","F020","pass","Turn left puts the text box back the right way up [revision 2 -> 3, upright again: True]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f020-box-back.png","2026-11-22"

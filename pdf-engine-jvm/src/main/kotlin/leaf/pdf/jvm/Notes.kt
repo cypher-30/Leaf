@@ -190,6 +190,16 @@ internal object NoteWriter {
         a.setModifiedDate(Calendar.getInstance())
     }
 
+    /** Turns a text box a quarter turn at a time; see [leaf.pdf.PdfDocument.turnTextBox]. */
+    fun turnTextBox(d: PDDocument, id: String, quarterTurns: Int) {
+        val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
+        require(a is PDAnnotationFreeText) { "Only text boxes can be turned here. Pictures have their own Turn buttons under Add picture." }
+        val q = ((quarterTurns % 4) + 4) % 4
+        if (q == 0) return
+        NoteText.turn(d, page, a, q)
+        a.setModifiedDate(Calendar.getInstance())
+    }
+
     /** Turns and/or crops a picture note; see [leaf.pdf.PdfDocument.changePicture]. */
     fun changePicture(d: PDDocument, id: String, quarterTurns: Int, keep: PageRect?) {
         val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
@@ -312,7 +322,8 @@ internal object NoteReader {
                 floatArrayOf(xs.min(), ys.min(), xs.max(), ys.max())
             } ?: emptyList()
             val info = NoteInfo(id(pageIndex, i, a), pageIndex, kind(a), colour, a.contents ?: "",
-                f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY), if (a is PDAnnotationFreeText) NoteText.sizeOf(a) else 0f)
+                f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY), if (a is PDAnnotationFreeText) NoteText.sizeOf(a) else 0f,
+                if (a is PDAnnotationFreeText) NoteText.turnOf(a, f) else 0)
             out += Raw(info, quads)
         }
         return out
@@ -474,11 +485,7 @@ internal object NoteText {
         a.cosObject.setInt(org.apache.pdfbox.cos.COSName.ROTATE, f.turn) // the text turns with the page
         val font = fontFor(d, n.text)
         // The box grows downwards when the text needs more room than was asked for, and stops at the page edge.
-        val widthPt = (n.rect.right - n.rect.left) * f.displayedWidth
-        val need = neededHeight(font, n.text, n.sizePt, widthPt)
-        val bottom = maxOf(n.rect.bottom, n.rect.top + need / f.displayedHeight).coerceAtMost(1f)
-        val (x1, y1) = f.point(n.rect.left, n.rect.top); val (x2, y2) = f.point(n.rect.right, bottom)
-        a.rectangle = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+        a.rectangle = rectOf(f, fit(f, font, n.text, n.sizePt, n.rect, 0))
         build(d, a, font, n.sizePt, n.colour)
         return a
     }
@@ -498,10 +505,11 @@ internal object NoteText {
 
     /** Gives a text box a new place and width (page fractions as displayed) and draws it again there; it grows downwards if its words need more room. */
     fun moveTo(d: PDDocument, page: PDPage, a: PDAnnotationFreeText, rect: PageRect) {
-        require(rect.right - rect.left > 0.02f && rect.bottom - rect.top > 0.005f) { "The text box is too small." }
+        require(rect.right - rect.left > 0.005f && rect.bottom - rect.top > 0.005f) { "The text box is too small." }
         val f = PageFrame(page)
-        val (x1, y1) = f.point(rect.left, rect.top); val (x2, y2) = f.point(rect.right, rect.bottom)
-        a.rectangle = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+        val sideways = turnOf(a, f) % 180 != 0
+        require(if (sideways) rect.bottom - rect.top > 0.02f else rect.right - rect.left > 0.02f) { "The text box is too small." }
+        a.rectangle = rectOf(f, rect)
         rebuild(d, page, a, a.contents ?: "")
     }
 
@@ -514,11 +522,55 @@ internal object NoteText {
         val f = PageFrame(page)
         val r = a.rectangle
         val shown = f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY)
-        val need = neededHeight(font, text, size, (shown.right - shown.left) * f.displayedWidth)
-        val bottom = maxOf(shown.bottom, shown.top + need / f.displayedHeight).coerceAtMost(1f)
-        val (x1, y1) = f.point(shown.left, shown.top); val (x2, y2) = f.point(shown.right, bottom)
-        a.rectangle = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
+        a.rectangle = rectOf(f, fit(f, font, text, size, shown, turnOf(a, f)))
         build(d, a, font, size, rgb)
+    }
+
+    /**
+     * How far the words of [a] are turned clockwise as shown on screen: 0, 90, 180 or 270. The box's /Rotate (an Acrobat key that PDFBox's
+     * drawing honours) turns its words counter-clockwise on the unturned page, and the page's own turn then turns everything clockwise.
+     */
+    fun turnOf(a: PDAnnotationFreeText, f: PageFrame): Int = (((f.turn - a.cosObject.getInt(org.apache.pdfbox.cos.COSName.ROTATE, 0)) % 360) + 360) % 360 / 90 * 90
+
+    /** Turns the box [quarterTurns] quarter turns clockwise about its middle: the box swaps width and height, stays on the page, and is drawn again. */
+    fun turn(d: PDDocument, page: PDPage, a: PDAnnotationFreeText, quarterTurns: Int) {
+        val f = PageFrame(page)
+        val now = turnOf(a, f)
+        val next = (now + quarterTurns * 90) % 360
+        a.cosObject.setInt(org.apache.pdfbox.cos.COSName.ROTATE, ((f.turn - next) % 360 + 360) % 360)
+        if (quarterTurns % 2 == 1) {
+            val r = a.rectangle
+            val shown = f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY)
+            val pw = f.displayedWidth; val ph = f.displayedHeight
+            val wPt = (shown.right - shown.left) * pw; val hPt = (shown.bottom - shown.top) * ph
+            val cx = (shown.left + shown.right) / 2 * pw; val cy = (shown.top + shown.bottom) / 2 * ph
+            val nw = minOf(hPt, pw); val nh = minOf(wPt, ph)
+            val left = (cx - nw / 2).coerceIn(0f, pw - nw); val top = (cy - nh / 2).coerceIn(0f, ph - nh)
+            a.rectangle = rectOf(f, PageRect(left / pw, top / ph, (left + nw) / pw, (top + nh) / ph))
+        }
+        rebuild(d, page, a, a.contents ?: "")
+    }
+
+    /**
+     * The box [shown] made big enough for [text]: the lines run along its width (upright or upside down) or its height (turned a quarter), and
+     * the box grows in the direction new lines are added: down when upright, left when turned clockwise, up when upside down, right when turned
+     * the other way. It stops at the page edge.
+     */
+    private fun fit(f: PageFrame, font: PDFont, text: String, sizePt: Float, shown: PageRect, turn: Int): PageRect {
+        val pw = f.displayedWidth; val ph = f.displayedHeight
+        val sideways = turn == 90 || turn == 270
+        val need = neededHeight(font, text, sizePt, if (sideways) (shown.bottom - shown.top) * ph else (shown.right - shown.left) * pw)
+        return when (turn) {
+            90 -> PageRect(minOf(shown.left, shown.right - need / pw).coerceAtLeast(0f), shown.top, shown.right, shown.bottom)
+            180 -> PageRect(shown.left, minOf(shown.top, shown.bottom - need / ph).coerceAtLeast(0f), shown.right, shown.bottom)
+            270 -> PageRect(shown.left, shown.top, maxOf(shown.right, shown.left + need / pw).coerceAtMost(1f), shown.bottom)
+            else -> PageRect(shown.left, shown.top, shown.right, maxOf(shown.bottom, shown.top + need / ph).coerceAtMost(1f))
+        }
+    }
+
+    private fun rectOf(f: PageFrame, shown: PageRect): PDRectangle {
+        val (x1, y1) = f.point(shown.left, shown.top); val (x2, y2) = f.point(shown.right, shown.bottom)
+        return PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
     }
 
     /**

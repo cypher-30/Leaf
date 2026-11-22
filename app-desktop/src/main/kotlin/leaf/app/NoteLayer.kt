@@ -404,6 +404,7 @@ private fun TextBoxEditor(state: AppState, tab: DocTab, edit: TextEdit, box: and
     val focus = remember { FocusRequester() }
     LaunchedEffect(edit) { focus.requestFocus() }
     val px = tab.textSize * box.width / pageWidthPt // one point of the page in screen pixels, times the size
+    val sideways = (edit.note?.turn ?: 0) % 180 != 0
     val shape = RoundedCornerShape(2.dp)
     androidx.compose.foundation.text.BasicTextField(
         text, { text = it },
@@ -411,8 +412,9 @@ private fun TextBoxEditor(state: AppState, tab: DocTab, edit: TextEdit, box: and
         cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
         modifier = Modifier
             .offset { IntOffset((edit.rect.left * box.width).toInt(), (edit.rect.top * box.height).toInt()) }
-            .width(with(density) { ((edit.rect.right - edit.rect.left) * box.width).toDp() })
-            .heightIn(min = with(density) { ((edit.rect.bottom - edit.rect.top) * box.height).toDp() })
+            // a turned box is typed in the right way up: the lines are as long as the box is tall
+            .width(with(density) { (if (sideways) (edit.rect.bottom - edit.rect.top) * box.height else (edit.rect.right - edit.rect.left) * box.width).toDp() })
+            .heightIn(min = with(density) { (if (sideways) (edit.rect.right - edit.rect.left) * box.width else (edit.rect.bottom - edit.rect.top) * box.height).toDp() })
             .background(c.page, shape).border(1.5.dp, c.accent, shape).padding(with(density) { (2f * box.width / pageWidthPt).toDp() })
             .focusRequester(focus)
             .onFocusChanged { if (it.isFocused) seenFocus = true else if (seenFocus) state.saveTextBox(edit, text) }

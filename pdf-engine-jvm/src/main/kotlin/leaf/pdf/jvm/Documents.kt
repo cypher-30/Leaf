@@ -296,6 +296,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     override fun moveNote(id: String, rect: leaf.pdf.PageRect) = edit { d -> NoteWriter.setRect(d, id, rect) }
     override fun styleTextBox(id: String, sizePt: Float?, colour: Int?) = edit { d -> NoteWriter.styleTextBox(d, id, sizePt, colour) }
+    override fun turnTextBox(id: String, quarterTurns: Int) = edit { d -> NoteWriter.turnTextBox(d, id, quarterTurns) }
     override fun changePicture(id: String, quarterTurns: Int, keep: leaf.pdf.PageRect?) = edit { d -> NoteWriter.changePicture(d, id, quarterTurns, keep) }
     override fun tiltPicture(id: String, degrees: Float) = edit { d -> NoteWriter.tiltPicture(d, id, degrees) }
 

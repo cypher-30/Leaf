@@ -4073,6 +4073,14 @@ class AppState(
         guarded("change the text box", "Changing the text box", soft = true) { it.doc.styleTextBox(n.id, sizePt, colour) }
     }
 
+    /** F020: turns a text box that is on the page a quarter turn, right (clockwise) or left, as one undoable edit. */
+    fun turnTextBox(n: leaf.pdf.NoteInfo, right: Boolean) {
+        val t = active ?: return
+        if (busy != null) { message = Message("Leaf is busy", "Leaf is still ${(busy ?: "working").replaceFirstChar { it.lowercase() }}. Try again in a moment.", false); return }
+        t.selectedNote = n.id
+        guarded("turn the text box", "Turning the text box", soft = true) { it.doc.turnTextBox(n.id, if (right) 1 else -1) }
+    }
+
     /** Removes a note; Undo brings it back. */
     fun deleteNote(n: leaf.pdf.NoteInfo) {
         val t = active ?: return
