@@ -142,7 +142,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
             items((0 until n).toList(), key = { it }) { i ->
                 val chosen = i in sel
                 val s = doc.view.pageSize(i)
-                val wPx = with(density) { CELL_W.toPx() }.toInt()
+                val wPx = pagePx(CELL_W, density.density)
                 DisposableEffect(i) { onDispose { rects.remove(i) } }
                 var accum by remember(i) { mutableStateOf(Offset.Zero) }
                 var menuAt by remember(i) { mutableStateOf<androidx.compose.ui.unit.IntOffset?>(null) }
@@ -158,7 +158,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                         menuAt?.let { ContextMenu(it, organisePageMenu(state, onExtract), "Page ${i + 1} menu") { menuAt = null } }
                         PageImage(
                             state, i, wPx,
-                            Modifier.width(CELL_W).height(CELL_W * (s.heightPt / s.widthPt))
+                            Modifier.width(CELL_W).height((maxOf(1, (wPx * s.heightPt / s.widthPt).toInt()) / density.density).dp)
                                 .clip(RoundedCornerShape(LeafRadius.xs.dp))
                                 .border(if (chosen) 3.dp else 1.dp, if (chosen) c.accent else c.border, RoundedCornerShape(LeafRadius.xs.dp))
                                 .pointerHoverIcon(PointerIcon.Hand)

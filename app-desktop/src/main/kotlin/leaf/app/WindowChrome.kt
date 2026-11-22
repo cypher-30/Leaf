@@ -27,10 +27,14 @@ object WindowChrome {
     @Volatile var lastResults: List<Int> = emptyList()
         private set
 
-    /** Paints the title bar of [window]: [bar] behind, [text] for the title, dark controls when [dark]. */
-    fun match(window: Window, bar: Color, text: Color, dark: Boolean) {
-        val f = setAttribute ?: return
-        val hwnd = runCatching { Native.getComponentPointer(window) }.getOrNull() ?: return
+    /**
+     * Paints the title bar of [window]: [bar] behind, [text] for the title, dark controls when [dark]. False when it could not be
+     * tried yet (the window has no Windows handle until it is shown), so the caller tries again; true once Windows was asked.
+     */
+    fun match(window: Window, bar: Color, text: Color, dark: Boolean): Boolean {
+        val f = setAttribute ?: return true // not Windows, or too old: nothing to do
+        if (!window.isDisplayable) return false
+        val hwnd = runCatching { Native.getComponentPointer(window) }.getOrNull() ?: return false
         fun set(attr: Int, value: Int): Int {
             val m = Memory(4).apply { setInt(0, value) }
             return runCatching { f.invokeInt(arrayOf(hwnd, attr, m, 4)) }.getOrDefault(-1)
@@ -41,6 +45,7 @@ object WindowChrome {
             set(DWMWA_BORDER_COLOR, colorRef(bar)),
             set(DWMWA_TEXT_COLOR, colorRef(text)),
         )
+        return true
     }
 
     /** Windows wants 0x00BBGGRR. */

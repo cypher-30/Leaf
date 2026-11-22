@@ -104,7 +104,8 @@ private fun <T> Grid(items: List<T>, cols: Int, gap: Dp, cell: @Composable (T) -
 @Composable
 fun Home(state: AppState, onOpen: () -> Unit) {
     val c = Leaf.colors
-    val logo = remember { BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap)) }
+    // High filtering: the 256 px logo is drawn at 24 dp, and plain filtering makes that much shrinking look jagged
+    val logo = remember { BitmapPainter(useResource("leaf-icon.png", ::loadImageBitmap), filterQuality = androidx.compose.ui.graphics.FilterQuality.High) }
     androidx.compose.runtime.LaunchedEffect(Unit) { state.noteHomeShown() }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Row(

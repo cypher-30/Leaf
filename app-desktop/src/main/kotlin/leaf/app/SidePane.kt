@@ -80,8 +80,10 @@ fun SidePane(state: AppState, tab: DocTab, modifier: Modifier = Modifier) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(pad), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 items(n) { i ->
                     val s = view.pageSize(i)
-                    val h = w * (s.heightPt / s.widthPt)
-                    SidePage(tab, revision, i, with(density) { w.roundToPx() }, Modifier.width(w).height(h).border(1.dp, c.border))
+                    // whole pixels, the same size as the picture, so it is drawn 1:1 (see pagePx in Reader.kt)
+                    val wPx = pagePx(w, density.density)
+                    val hPx = maxOf(1, (wPx * s.heightPt / s.widthPt).toInt())
+                    SidePage(tab, revision, i, wPx, Modifier.width((wPx / density.density).dp).height((hPx / density.density).dp).border(1.dp, c.border))
                 }
             }
         }

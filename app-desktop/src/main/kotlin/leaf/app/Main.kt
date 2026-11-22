@@ -239,14 +239,16 @@ fun leafApplication(args: Array<String>, recent: RecentFiles? = RecentFiles.defa
         }
         LaunchedEffect(darkBar) {
             val c = if (darkBar) leaf.ui.theme.DarkColors else leaf.ui.theme.LightColors
-            WindowChrome.match(window, c.surface, c.text, darkBar)
+            // the first run can come before Windows has made the window: try again for a few seconds
+            for (attempt in 0 until 50) { if (WindowChrome.match(window, c.surface, c.text, darkBar)) break; kotlinx.coroutines.delay(100) }
         }
         // Measuring only: LEAF_DPI_LOG names a local file that gets the screen scale Leaf draws at (Compose's and Windows' view of it).
         System.getenv("LEAF_DPI_LOG")?.let { out ->
             val density = androidx.compose.ui.platform.LocalDensity.current.density
             LaunchedEffect(density) {
+                kotlinx.coroutines.delay(2000) // after the window is shown and the title bar colours were asked for
                 val t = window.graphicsConfiguration.defaultTransform
-                runCatching { File(out).appendText("compose density=$density awt scaleX=${t.scaleX} scaleY=${t.scaleY} window=${window.width}x${window.height}\n") }
+                runCatching { File(out).appendText("compose density=$density awt scaleX=${t.scaleX} scaleY=${t.scaleY} window=${window.width}x${window.height} title bar=${WindowChrome.lastResults}\n") }
             }
         }
         LeafRoot(state, pickers, splashDone, onSplashDone = { splashDone = true })
