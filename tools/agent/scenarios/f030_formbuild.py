@@ -28,6 +28,7 @@ def name_box(L):
     return None
 
 with Leaf("F030 form builder") as L:
+    L.try_call("set_window", width=1280, height=1700)  # the panel grew with Find blanks; keep its buttons on screen
     rep = L.copy("leaf-test-1-report.pdf")
     L.open(rep)
     L.cmd("formbuild")

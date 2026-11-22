@@ -57,6 +57,7 @@ with Leaf("organise 2 and tabs") as L:
     L.open(rep); L.cmd("organise"); L.call("wait", ms=800)
     def add_from():
         L.call("answer_dialogs", paths=[frm]); L.click("Add pages from another PDF"); L.call("wait", ms=1500)
+        L.click("Add the pages"); L.call("wait", ms=1500)  # since F047 Leaf asks which pages and where; the default is all of them
         n = L.state()["pages"]; shot = L.shot("t-f040-addfrom")
         return n == 13, f"{n} pages"
     L.t("T-F040-03", "F040", "Add pages from another PDF brings in the form's pages", add_from)
