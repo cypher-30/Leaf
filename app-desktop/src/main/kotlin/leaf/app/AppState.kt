@@ -2090,6 +2090,9 @@ class AppState(
     }
 
     /** The toolbar button: first click edits on the page, the second brings the panel (live result and the explanations), the third turns it off. */
+    /** Set while middle-button autoscroll runs in the reader: Esc calls it to stop (see ReaderScroll.kt). Not saved. */
+    var stopAutoScroll: (() -> Unit)? = null
+
     fun cycleEditText() {
         val t = active
         // The T button is on and off, like the other tools: a second click goes back to plain reading. The panel that explains

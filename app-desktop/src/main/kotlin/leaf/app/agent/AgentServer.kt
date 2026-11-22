@@ -108,7 +108,7 @@ class AgentServer(private val data: File, private val repo: File) {
             "message" to state.message?.let { mapOf("title" to it.title, "body" to it.body, "danger" to it.danger) },
             "dialogs" to listOfNotNull(if (state.askDiscard != null) "discard-changes" else null, state.askOpenLink?.let { "open-link:$it" }, state.passwordPrompt?.let { "password:${it.file.name}" }, state.ownerPrompt?.let { "owner-password:${it.file.name}" }, state.askSignedEdit?.let { "signed-edit:${it.name}" }, state.insertAsk?.let { "insert:${it.file.name}" }),
             "tabs" to state.tabs.map { mapOf("id" to it.id, "name" to it.doc.sourceName, "unsaved" to it.doc.dirty, "active" to (it.id == state.activeId), "beside" to (it.id == state.sideTab?.id)) },
-            "file" to t?.file?.path, "page" to t?.currentPage?.plus(1), "pages" to state.doc?.view?.pageCount, "zoom" to t?.zoom,
+            "file" to t?.file?.path, "page" to t?.currentPage?.plus(1), "pages" to state.doc?.view?.pageCount, "zoom" to t?.zoom, "scroll_row" to t?.scrollIndex, "scroll_px" to t?.scrollOffset,
             "panel" to t?.panel?.label, "panel_folded" to t?.panelHidden,
             "can_undo" to state.doc?.canUndo, "can_redo" to state.doc?.canRedo, "unsaved" to state.doc?.dirty, "revision" to state.revision,
             "theme" to state.themeChoice.name, "layout" to runCatching { state.pageLayout.name }.getOrNull(), "default_zoom" to state.defaultZoom, "reduce_motion" to state.reduceMotion, "reading_view" to state.readingView, "full_screen" to state.fullscreen,
@@ -193,8 +193,11 @@ class AgentServer(private val data: File, private val repo: File) {
         Tool("click_text", "Click the control whose text or description matches (prefers clickable ones). nth picks among several matches (0 = first).", mapOf("text" to ("string" to "Words on or describing the control"), "exact" to ("boolean" to "Match the whole text, not part"), "nth" to ("integer" to "Which match, from 0"), "right" to ("boolean" to "Right-click"), "ctrl" to ("boolean" to "Hold Ctrl"), "shift" to ("boolean" to "Hold Shift")), listOf("text")) { a ->
             val n = findNode(a); host.click(n.cx, n.cy, a.bool("right") ?: false, 1, a.bool("ctrl") ?: false, a.bool("shift") ?: false); host.settle(extraMs = 300); mapOf("clicked" to n.toMap(), "state" to stateMap())
         },
-        Tool("click", "Click at window coordinates (pixels, from ui_tree or a screenshot).", mapOf("x" to ("number" to "x"), "y" to ("number" to "y"), "right" to ("boolean" to "Right-click"), "double" to ("boolean" to "Double-click"), "ctrl" to ("boolean" to "Hold Ctrl"), "shift" to ("boolean" to "Hold Shift")), listOf("x", "y")) { a ->
-            host.click(a.dbl("x")!!.toFloat(), a.dbl("y")!!.toFloat(), a.bool("right") ?: false, if (a.bool("double") == true) 2 else 1, a.bool("ctrl") ?: false, a.bool("shift") ?: false); host.settle(extraMs = 300); stateMap()
+        Tool("click", "Click at window coordinates (pixels, from ui_tree or a screenshot).", mapOf("x" to ("number" to "x"), "y" to ("number" to "y"), "right" to ("boolean" to "Right-click"), "double" to ("boolean" to "Double-click"), "ctrl" to ("boolean" to "Hold Ctrl"), "shift" to ("boolean" to "Hold Shift"), "middle" to ("boolean" to "Middle button (the wheel)")), listOf("x", "y")) { a ->
+            host.click(a.dbl("x")!!.toFloat(), a.dbl("y")!!.toFloat(), a.bool("right") ?: false, if (a.bool("double") == true) 2 else 1, a.bool("ctrl") ?: false, a.bool("shift") ?: false, a.bool("middle") ?: false); host.settle(extraMs = 300); stateMap()
+        },
+        Tool("move", "Move the pointer to window coordinates without pressing anything (hover, autoscroll).", mapOf("x" to ("number" to "x"), "y" to ("number" to "y")), listOf("x", "y")) { a ->
+            host.move(a.dbl("x")!!.toFloat(), a.dbl("y")!!.toFloat()); host.settle(extraMs = 100); stateMap()
         },
         Tool("drag", "Press at (x1,y1), move to (x2,y2) in steps, release. For drawing boxes, moving and resizing things, selecting words.", mapOf("x1" to ("number" to "start x"), "y1" to ("number" to "start y"), "x2" to ("number" to "end x"), "y2" to ("number" to "end y")), listOf("x1", "y1", "x2", "y2")) { a ->
             host.drag(a.dbl("x1")!!.toFloat(), a.dbl("y1")!!.toFloat(), a.dbl("x2")!!.toFloat(), a.dbl("y2")!!.toFloat()); host.settle(extraMs = 300); stateMap()

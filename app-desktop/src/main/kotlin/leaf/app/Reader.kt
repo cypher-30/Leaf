@@ -188,6 +188,9 @@ fun PageScroller(state: AppState, listState: LazyListState, modifier: Modifier =
 private fun ScrollingRows(state: AppState, listState: LazyListState, env: LayoutEnv) {
     val rows = env.rows
     val hs = rememberScrollState()
+    // Wheel glides and middle-button autoscroll, like a browser (ReaderScroll.kt)
+    val scroller = rememberReaderScroller(listState, hs, state.reduceMotion) { state.stopAutoScroll = it }
+    Box(Modifier.fillMaxSize().readerScrolling(scroller).autoScrollPointer(scroller)) {
     Box(Modifier.fillMaxSize().horizontalScroll(hs)) {
         LazyColumn(
             Modifier.width(env.contentW).fillMaxHeight(), state = listState,
@@ -202,6 +205,8 @@ private fun ScrollingRows(state: AppState, listState: LazyListState, env: Layout
                 }
             }
         }
+    }
+    AutoScrollMark(scroller)
     }
     LaunchedEffect(state.scrollNudge) { state.scrollNudge?.let { listState.scrollBy(it); state.scrollNudge = null } }
     LaunchedEffect(listState, rows) {

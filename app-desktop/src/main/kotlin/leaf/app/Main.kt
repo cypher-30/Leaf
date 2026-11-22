@@ -398,6 +398,7 @@ fun LeafRoot(
                 Modifier.fillMaxSize()
                     // Focus rings show after Tab or arrow keys and go away on any mouse press, like other Windows programs
                     .onPreviewKeyEvent { e ->
+                        state.stopAutoScroll?.let { stop -> if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) { stop(); return@onPreviewKeyEvent true } }
                         if (e.type == KeyEventType.KeyDown && (e.key == Key.Tab || e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) leaf.ui.components.FocusVisuals.keyboardUsed()
                         false
                     }

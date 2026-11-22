@@ -181,13 +181,13 @@ class SceneHost(val state: AppState, private val pickers: LeafPickers, var width
 
     fun move(x: Float, y: Float) { pointer(PointerEventType.Move, x, y); renderOne() }
 
-    fun click(x: Float, y: Float, right: Boolean = false, count: Int = 1, ctrl: Boolean = false, shift: Boolean = false) {
+    fun click(x: Float, y: Float, right: Boolean = false, count: Int = 1, ctrl: Boolean = false, shift: Boolean = false, middle: Boolean = false) {
         heldCtrl = ctrl; heldShift = shift
-        try { click0(x, y, right, count) } finally { heldCtrl = false; heldShift = false }
+        try { click0(x, y, right, count, middle) } finally { heldCtrl = false; heldShift = false }
     }
 
-    private fun click0(x: Float, y: Float, right: Boolean, count: Int) {
-        val btn = if (right) PointerButton.Secondary else PointerButton.Primary
+    private fun click0(x: Float, y: Float, right: Boolean, count: Int, middle: Boolean = false) {
+        val btn = if (middle) PointerButton.Tertiary else if (right) PointerButton.Secondary else PointerButton.Primary
         pointer(PointerEventType.Enter, x, y); pointer(PointerEventType.Move, x, y); renderOne()
         repeat(count) { pointer(PointerEventType.Press, x, y, btn); renderOne(); pointer(PointerEventType.Release, x, y, btn); renderOne() }
         pump(80)
