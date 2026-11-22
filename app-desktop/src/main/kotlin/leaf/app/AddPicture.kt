@@ -61,8 +61,8 @@ private fun PickedPicture(state: AppState, tab: DocTab) {
     val c = Leaf.colors
     val idle = state.busy == null
     Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
-        Txt("A picture on the page is picked. Drag it to move it, or drag a corner to make it bigger or smaller. Esc lets go.", Leaf.type.label, c.accent)
         val keep = tab.cropKeep
+        Txt(if (keep == null) "A picture on the page is picked. Drag it to move it, or drag a corner to make it bigger or smaller. Esc lets go." else "Cropping the picked picture. Esc stops without cutting anything.", Leaf.type.label, c.accent)
         if (keep == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
                 LeafButton("Turn left", { state.turnSelectedPicture(false) }, kind = ButtonKind.Secondary, icon = LeafIcons.RotateLeft, enabled = idle)
@@ -73,7 +73,7 @@ private fun PickedPicture(state: AppState, tab: DocTab) {
             LeafButton("Crop...", { state.startCrop() }, kind = ButtonKind.Secondary, icon = LeafIcons.Crop, enabled = idle)
             LeafButton("Delete from the page", { state.deleteSelectedPicture() }, kind = ButtonKind.Quiet, icon = LeafIcons.Delete, enabled = idle)
         } else {
-            Txt("Crop: cut away the edges you do not want. The shaded part on the page is what will be removed.", Leaf.type.caption, c.textMuted)
+            Txt("Crop: cut away the edges you do not want. Drag the handles on the picture, or use the sliders below. The shaded part on the page is what will be removed.", Leaf.type.caption, c.textMuted)
             for ((side, label, now) in listOf(
                 Triple(CropSide.Left, "From the left", keep.left), Triple(CropSide.Right, "From the right", 1f - keep.right),
                 Triple(CropSide.Top, "From the top", keep.top), Triple(CropSide.Bottom, "From the bottom", 1f - keep.bottom),

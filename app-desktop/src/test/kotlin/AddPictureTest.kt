@@ -105,6 +105,24 @@ class AddPictureTest {
         done(s)
     }
 
+    @Test fun cropHandlesMoveTheirEdgesWithTheSameLimitsAsTheSliders() {
+        val full = PageRect(0f, 0f, 1f, 1f)
+        assertTrue(same(PageRect(0.3f, 0f, 1f, 1f), leaf.app.CropHandle.moved(full, leaf.app.CropHandle.Left, 0.3f, 0.5f)), "an edge moves only its own side")
+        assertTrue(same(PageRect(0f, 0f, 0.7f, 0.6f), leaf.app.CropHandle.moved(full, leaf.app.CropHandle.BottomRight, -0.3f, -0.4f)), "a corner moves two sides")
+        assertTrue(same(PageRect(0.8f, 0f, 1f, 1f), leaf.app.CropHandle.moved(full, leaf.app.CropHandle.Left, 2f, 0f)), "at most 80 per cent from a side")
+        val narrow = leaf.app.CropHandle.moved(PageRect(0.5f, 0f, 1f, 1f), leaf.app.CropHandle.Right, -0.9f, 0f)
+        assertTrue(narrow.right - narrow.left >= 0.099f, "always keeps a tenth: $narrow")
+        assertTrue(same(full, leaf.app.CropHandle.moved(full, leaf.app.CropHandle.TopLeft, -0.2f, -0.2f)), "cannot keep more than the picture")
+        val s = ready(); val t = s.active!!
+        place(s)
+        s.dragCrop(full, leaf.app.CropHandle.Top, 0f, 0.25f); assertNull(t.cropKeep, "nothing happens before Crop... is pressed")
+        s.startCrop(); s.dragCrop(t.cropKeep!!, leaf.app.CropHandle.Top, 0.1f, 0.25f)
+        assertTrue(same(PageRect(0f, 0.25f, 1f, 1f), t.cropKeep!!), "the panel sliders read the same numbers: ${t.cropKeep}")
+        s.applyCrop(); idle(s)
+        assertEquals(1, pictures(s).size)
+        done(s)
+    }
+
     @Test fun escStepsBackOneThingAtATimeAndAnotherToolClosesThePanel() {
         val s = ready(); val t = s.active!!
         s.openAddPicture(); s.chooseAddPicture(picture(100, 100, "a"))

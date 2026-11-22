@@ -356,14 +356,19 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
                     drawRect(c.accent, Offset(kl * size.width, kt * size.height), Size((kr - kl) * size.width, (kb - kt) * size.height), style = Stroke(2.dp.toPx()))
                 }
                 drawRect(c.accent, Offset(r.left * size.width, r.top * size.height), Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height), style = Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 6f))))
-                for (cx in listOf(r.left, r.right)) for (cy in listOf(r.top, r.bottom)) {
+                val k = tab.cropKeep
+                // resize corners on the picture, or (while cropping) a handle on each edge and corner of the part that stays
+                val spots = if (k == null) listOf(r.left, r.right).flatMap { cx -> listOf(r.top, r.bottom).map { cy -> cx to cy } }
+                    else CropHandle.entries.map { h -> (r.left + h.x(k) * (r.right - r.left)) to (r.top + h.y(k) * (r.bottom - r.top)) }
+                for ((cx, cy) in spots) {
                     val o = Offset(cx * size.width - 7.dp.toPx(), cy * size.height - 7.dp.toPx())
                     drawRoundRect(c.surface, o, Size(14.dp.toPx(), 14.dp.toPx()), CornerRadius(3.dp.toPx()))
                     drawRoundRect(c.accent, o, Size(14.dp.toPx(), 14.dp.toPx()), CornerRadius(3.dp.toPx()), style = Stroke(2.dp.toPx()))
                 }
             }
         }
-        if (box.width > 0) for (n in mine) {
+        val cropping = tab.cropKeep != null
+        if (box.width > 0 && !cropping) for (n in mine) {
             val r = baseRect(n)
             val w = with(density) { ((r.right - r.left) * box.width).toDp() }; val h = with(density) { ((r.bottom - r.top) * box.height).toDp() }
             val focus = remember(n.id) { androidx.compose.ui.focus.FocusRequester() }
@@ -402,7 +407,8 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
                     },
             )
         }
-        if (box.width > 0 && picked != null) {
+        if (box.width > 0 && picked != null && cropping) CropHandles(state, tab, baseRect(picked), box)
+        if (box.width > 0 && picked != null && !cropping) {
             val r = baseRect(picked)
             for (corner in Corner.entries) {
                 val cx = if (corner == Corner.TopLeft || corner == Corner.BottomLeft) r.left else r.right
@@ -443,6 +449,48 @@ fun PictureEditLayer(state: AppState, index: Int, fresh: Boolean) {
                 )
             }
         }
+    }
+}
+
+/**
+ * F020: while cropping a picked picture ([r], page fractions), a handle on each edge and corner of the part that stays. Dragging one moves
+ * that edge (or both edges of a corner); the shading follows, and the sliders in the panel show the same numbers. Nothing is cut until Crop.
+ */
+@Composable
+private fun CropHandles(state: AppState, tab: DocTab, r: leaf.pdf.PageRect, box: androidx.compose.ui.unit.IntSize) {
+    val keep = tab.cropKeep ?: return
+    val picW = (r.right - r.left) * box.width; val picH = (r.bottom - r.top) * box.height
+    if (picW < 1f || picH < 1f) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val margin = with(density) { 12.dp.toPx() }
+    // One layer over the picture (it does not move while dragging, so the drag is measured in one place); a press near a handle takes it.
+    Box(
+        Modifier.offset { androidx.compose.ui.unit.IntOffset((r.left * box.width - margin).toInt(), (r.top * box.height - margin).toInt()) }
+            .size(with(density) { (picW + 2 * margin).toDp() }, with(density) { (picH + 2 * margin).toDp() })
+            .pointerInput(r, box) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val start = tab.cropKeep ?: return@awaitEachGesture
+                    val px = down.position.x - margin; val py = down.position.y - margin
+                    val h = CropHandle.entries.minByOrNull { (it.x(start) * picW - px).let { d -> d * d } + (it.y(start) * picH - py).let { d -> d * d } }
+                        ?.takeIf { kotlin.math.hypot(it.x(start) * picW - px, it.y(start) * picH - py) <= margin } ?: return@awaitEachGesture
+                    down.consume()
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val p = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!p.pressed) break
+                        state.dragCrop(start, h, (p.position.x - down.position.x) / picW, (p.position.y - down.position.y) / picH)
+                        p.consume()
+                    }
+                }
+            },
+    ) {
+        // where each handle is, for screen readers and the test driver (the drawing is done with the picture outline)
+        for (h in CropHandle.entries) Box(
+            Modifier.offset { androidx.compose.ui.unit.IntOffset((margin + h.x(keep) * picW - 9.dp.toPx()).toInt(), (margin + h.y(keep) * picH - 9.dp.toPx()).toInt()) }.size(18.dp)
+                .pointerHoverIcon(LeafCursors.cross)
+                .semantics { contentDescription = "Crop from the ${h.words}" },
+        )
     }
 }
 

@@ -60,6 +60,33 @@ enum class EditTextStage { Off, OnPage, Panel }
 /** One side of a picture, for cropping. */
 enum class CropSide { Left, Top, Right, Bottom }
 
+/** F020: a handle on the crop outline of a picture: an edge or a corner, and which sides of the kept part it moves. */
+enum class CropHandle(val left: Boolean, val top: Boolean, val right: Boolean, val bottom: Boolean, val words: String) {
+    Left(true, false, false, false, "left edge"), Top(false, true, false, false, "top edge"),
+    Right(false, false, true, false, "right edge"), Bottom(false, false, false, true, "bottom edge"),
+    TopLeft(true, true, false, false, "top left corner"), TopRight(false, true, true, false, "top right corner"),
+    BottomLeft(true, false, false, true, "bottom left corner"), BottomRight(false, false, true, true, "bottom right corner");
+
+    /** Where the handle sits on the kept part [k] (fractions of the picture). */
+    fun x(k: leaf.pdf.PageRect) = if (left) k.left else if (right) k.right else (k.left + k.right) / 2
+    fun y(k: leaf.pdf.PageRect) = if (top) k.top else if (bottom) k.bottom else (k.top + k.bottom) / 2
+
+    companion object {
+        /**
+         * The kept part after dragging handle [h] by [dx], [dy] (fractions of the picture) from [start], with the same limits as the sliders:
+         * at most 80 per cent cut from any side, and at least a tenth of the picture kept each way.
+         */
+        fun moved(start: leaf.pdf.PageRect, h: CropHandle, dx: Float, dy: Float): leaf.pdf.PageRect {
+            var l = start.left; var t = start.top; var r = start.right; var b = start.bottom
+            if (h.left) l = (l + dx).coerceIn(0f, minOf(0.8f, r - 0.1f))
+            if (h.right) r = (r + dx).coerceIn(maxOf(0.2f, l + 0.1f), 1f)
+            if (h.top) t = (t + dy).coerceIn(0f, minOf(0.8f, b - 0.1f))
+            if (h.bottom) b = (b + dy).coerceIn(maxOf(0.2f, t + 0.1f), 1f)
+            return leaf.pdf.PageRect(l, t, r, b)
+        }
+    }
+}
+
 class AppState(
     private val recent: RecentFiles? = null, private val settings: SettingsStore? = null, private val signStore: SignatureStore? = null,
     private val printStore: PrintPresetStore? = null, private val tools: leaf.pdf.PdfTools = leaf.pdf.jvm.PdfBoxTools,
@@ -3762,6 +3789,13 @@ class AppState(
             CropSide.Top -> leaf.pdf.PageRect(k.left, f.coerceAtMost(k.bottom - 0.1f), k.right, k.bottom)
             CropSide.Bottom -> leaf.pdf.PageRect(k.left, k.top, k.right, (1f - f).coerceAtLeast(k.top + 0.1f))
         }
+    }
+
+    /** F020: the crop outline after dragging [handle] by [dx], [dy] (fractions of the picture) from where it was when the drag began ([start]). */
+    fun dragCrop(start: leaf.pdf.PageRect, handle: CropHandle, dx: Float, dy: Float) {
+        val t = active ?: return
+        if (t.cropKeep == null) return
+        t.cropKeep = CropHandle.moved(start, handle, dx, dy)
     }
 
     /** Cuts the picked picture down to the part chosen, as one undoable step. */
