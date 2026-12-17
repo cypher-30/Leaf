@@ -138,6 +138,14 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     private fun edit(change: (PDDocument) -> Unit) = editWith { d, _ -> change(d) }
 
+    /**
+     * An edit that only adds or rearranges (turn or move pages, add notes, marks, links, form boxes, the contents list, crop boxes): on a big
+     * file its new version is the old bytes with the changed objects appended (an incremental update), not a whole new file. Edits that take
+     * something away or replace it (delete, redact, erase, edit text, form answers, document details...) use [edit]: an appended version keeps
+     * the old objects inside the file, and those must really be gone.
+     */
+    private fun add(change: (PDDocument) -> Unit) = editWith(appendable = true) { d, _ -> change(d) }
+
     /** True when the file has limits (it is encrypted, opened without its owner password): PDFBox cannot write it back without them. */
     private val hasLimits: Boolean by lazy { runCatching { Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadBufferedFile(initial.file), "").use { it.isEncrypted } }.getOrDefault(false) }
     @Volatile private var ownerPassword: String? = null
@@ -163,24 +171,65 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         d.save(f)
     }
 
-    /** Like [edit], for changes that read from other documents: whatever is added to the list stays open until the new version is saved, then is closed. */
-    private fun editWith(change: (PDDocument, MutableList<AutoCloseable>) -> Unit) {
-        val nextFile = work.newFile()
-        val next = Snapshot(nextFile, owned = true)
+    /** Whether an [appendable] edit of [before] is written as an incremental update: big files only (small ones are rewritten as always), never a file with limits. */
+    private fun appends(before: Snapshot): Boolean = !hasLimits && before.size() >= appendFrom()
+
+    /**
+     * Like [edit], for changes that read from other documents: whatever is added to the list stays open until the new version is saved, then is closed.
+     * [appendable]: see [add]. If appending fails (PDFBox cannot write the update, or PDFium cannot read the result), the same change is made again and
+     * the whole file written, so an edit never fails just because appending did.
+     */
+    private fun editWith(appendable: Boolean = false, change: (PDDocument, MutableList<AutoCloseable>) -> Unit) {
         synchronized(lock) { liveBase = null } // a change on top of a draft keeps the draft as the step before it
         val before = current
-        try {
-            val openUntilSaved = ArrayList<AutoCloseable>()
+        var append = appendable && appends(before)
+        while (true) {
+            val nextFile = work.newFile()
+            val next = Snapshot(nextFile, owned = true)
+            var newView: PdfiumView? = null
             try {
-                loadForEdit(before.file).use { d -> change(d, openUntilSaved); saveEdited(d, nextFile) }
-            } finally { openUntilSaved.forEach { runCatching { it.close() } } }
-            val newView = PdfiumView(nextFile) // open first: if the edit produced something unreadable we keep the old state
-            install(next, newView) {
-                undoStack.addLast(before)
-                redoStack.forEach { it.dispose() }; redoStack.clear()
-                trimHistory()
-            }
-        } catch (t: Throwable) { next.dispose(); throw t }
+                val openUntilSaved = ArrayList<AutoCloseable>()
+                try {
+                    (if (append) Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadMemoryMappedFile(before.file)) else loadForEdit(before.file)).use { d ->
+                        change(d, openUntilSaved)
+                        if (append) {
+                            try { Files.copy(before.file.toPath(), nextFile.toPath(), StandardCopyOption.REPLACE_EXISTING); TailOnly(before.size(), java.io.BufferedOutputStream(java.io.FileOutputStream(nextFile, true), 1 shl 16)).use { d.saveIncremental(it) } }
+                            catch (e: java.io.IOException) { lastAppendFailure = e; append = false; saveEdited(d, nextFile) }
+                            catch (e: IllegalStateException) { lastAppendFailure = e; append = false; saveEdited(d, nextFile) }
+                        } else saveEdited(d, nextFile)
+                    }
+                } finally { openUntilSaved.forEach { runCatching { it.close() } } }
+                newView = try { PdfiumView(nextFile) } // open first: if the edit produced something unreadable we keep the old state
+                catch (t: Throwable) { if (!append) throw t; lastAppendFailure = t; next.dispose(); append = false; continue } // write it whole instead
+                lastEditAppended = append
+                install(next, newView) {
+                    undoStack.addLast(before)
+                    redoStack.forEach { it.dispose() }; redoStack.clear()
+                    trimHistory()
+                }
+                return
+            } catch (t: Throwable) { newView?.let { runCatching { it.close() } }; next.dispose(); throw t }
+        }
+    }
+
+    /** For tests and timing: whether the last edit was appended, and why appending last fell back to a whole write. */
+    @Volatile internal var lastEditAppended = false
+    @Volatile internal var lastAppendFailure: Throwable? = null
+        set(v) { field = v; if (v != null) System.err.println("leaf: appending an edit failed, the whole file was written instead: ${v.javaClass.simpleName}: ${v.message}") }
+
+    /**
+     * PDFBox writes an appended version as the old bytes followed by the update. The old bytes are already in place (copied by Windows, which
+     * is much faster), so this passes on only what follows the first [skip] bytes.
+     */
+    private class TailOnly(private var skip: Long, private val out: java.io.OutputStream) : java.io.OutputStream() {
+        override fun write(b: Int) { if (skip > 0) skip-- else out.write(b) }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (skip >= len) { skip -= len; return }
+            val s = skip.toInt(); skip = 0
+            out.write(b, off + s, len - s)
+        }
+        override fun flush() = out.flush()
+        override fun close() { out.close(); check(skip == 0L) { "PDFBox wrote less than the old file" } }
     }
 
     /** Call with [lock] held. */
@@ -189,7 +238,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         while (undoStack.size > MAX_HISTORY || (undoStack.isNotEmpty() && bytes() > HISTORY_BUDGET)) undoStack.removeFirst().dispose()
     }
 
-    override fun rotatePage(index: Int, degrees: Int) = edit { d ->
+    override fun rotatePage(index: Int, degrees: Int) = add { d ->
         val p = d.getPage(index)
         p.rotation = ((p.rotation + degrees) % 360 + 360) % 360
     }
@@ -199,8 +248,8 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         edit { it.removePage(index) }
     }
 
-    override fun movePage(from: Int, to: Int) = edit { d ->
-        if (from == to) return@edit
+    override fun movePage(from: Int, to: Int) = add { d ->
+        if (from == to) return@add
         val page = d.getPage(from)
         d.removePage(from)
         if (to >= d.numberOfPages) d.pages.add(page) else d.pages.insertBefore(page, d.getPage(to))
@@ -247,7 +296,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         } finally { tmp.delete() }
     }
 
-    override fun insertPagesFrom(source: File, pages: List<Int>, at: Int, ownerPassword: String?) = editWith { d, openUntilSaved ->
+    override fun insertPagesFrom(source: File, pages: List<Int>, at: Int, ownerPassword: String?) = editWith(appendable = true) { d, openUntilSaved ->
         require(pages.isNotEmpty()) { "No pages chosen." }
         val before = d.numberOfPages
         require(at in 0..before) { "That place is not in this document." }
@@ -265,7 +314,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         }
     }
 
-    override fun insertPagesAt(source: File, pages: List<Int>, places: List<Int>, ownerPassword: String?) = editWith { d, openUntilSaved ->
+    override fun insertPagesAt(source: File, pages: List<Int>, places: List<Int>, ownerPassword: String?) = editWith(appendable = true) { d, openUntilSaved ->
         require(pages.isNotEmpty()) { "No pages chosen." }
         require(places.isNotEmpty()) { "No place chosen." }
         val before = d.numberOfPages
@@ -285,7 +334,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         }
     }
 
-    override fun addNotes(notes: List<leaf.pdf.Note>) = edit { d ->
+    override fun addNotes(notes: List<leaf.pdf.Note>) = add { d ->
         require(notes.isNotEmpty()) { "No notes to add." }
         notes.forEach { NoteWriter.add(d, it) }
     }
@@ -294,11 +343,11 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     override fun deleteNote(id: String) = edit { d -> NoteWriter.delete(d, id) }
 
-    override fun moveNote(id: String, rect: leaf.pdf.PageRect) = edit { d -> NoteWriter.setRect(d, id, rect) }
-    override fun styleTextBox(id: String, sizePt: Float?, colour: Int?) = edit { d -> NoteWriter.styleTextBox(d, id, sizePt, colour) }
-    override fun turnTextBox(id: String, quarterTurns: Int) = edit { d -> NoteWriter.turnTextBox(d, id, quarterTurns) }
+    override fun moveNote(id: String, rect: leaf.pdf.PageRect) = add { d -> NoteWriter.setRect(d, id, rect) }
+    override fun styleTextBox(id: String, sizePt: Float?, colour: Int?) = add { d -> NoteWriter.styleTextBox(d, id, sizePt, colour) }
+    override fun turnTextBox(id: String, quarterTurns: Int) = add { d -> NoteWriter.turnTextBox(d, id, quarterTurns) }
     override fun changePicture(id: String, quarterTurns: Int, keep: leaf.pdf.PageRect?) = edit { d -> NoteWriter.changePicture(d, id, quarterTurns, keep) }
-    override fun tiltPicture(id: String, degrees: Float) = edit { d -> NoteWriter.tiltPicture(d, id, degrees) }
+    override fun tiltPicture(id: String, degrees: Float) = add { d -> NoteWriter.tiltPicture(d, id, degrees) }
 
     override fun properties(): leaf.pdf.DocProperties {
         val snap = output
@@ -311,15 +360,15 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return note
     }
 
-    override fun addWatermark(spec: leaf.pdf.WatermarkSpec, pages: List<Int>) = edit { d -> PdfMarks.watermark(d, spec, pages) }
-    override fun addHeaderFooter(spec: leaf.pdf.HeaderFooterSpec, pages: List<Int>) = edit { d -> PdfMarks.headerFooter(d, spec, pages, sourceName) }
+    override fun addWatermark(spec: leaf.pdf.WatermarkSpec, pages: List<Int>) = add { d -> PdfMarks.watermark(d, spec, pages) }
+    override fun addHeaderFooter(spec: leaf.pdf.HeaderFooterSpec, pages: List<Int>) = add { d -> PdfMarks.headerFooter(d, spec, pages, sourceName) }
     override fun arrangeSheets(spec: leaf.pdf.SheetSpec) = edit { d -> PdfSheets.nup(d, spec) }
     override fun makeBooklet(paper: leaf.pdf.SheetPaper) = edit { d -> PdfSheets.booklet(d, paper) }
     override fun joinIntoOnePage(gapPt: Float) = edit { d -> PdfSheets.onePage(d, gapPt) }
     override fun overlayPdf(other: java.io.File, behind: Boolean, pages: List<Int>, repeat: Boolean) = edit { d -> PdfSheets.overlay(d, other, behind, pages, repeat) }
     override fun changeColours(change: leaf.pdf.ColourChange, pages: List<Int>) = edit { d -> PdfMarks.colour(d, change, pages) }
-    override fun addBatesNumbers(spec: leaf.pdf.BatesSpec, pages: List<Int>) = edit { d -> PdfMarks.bates(d, spec, pages) }
-    override fun addPageNumbers(spec: leaf.pdf.NumberSpec, pages: List<Int>) = edit { d -> PdfMarks.numbers(d, spec, pages) }
+    override fun addBatesNumbers(spec: leaf.pdf.BatesSpec, pages: List<Int>) = add { d -> PdfMarks.bates(d, spec, pages) }
+    override fun addPageNumbers(spec: leaf.pdf.NumberSpec, pages: List<Int>) = add { d -> PdfMarks.numbers(d, spec, pages) }
     override fun pageMarks(): leaf.pdf.PageMarkSurvey {
         val snap = output
         return Loader.loadPDF(snap.file).use { PdfMarks.survey(it) }
@@ -344,19 +393,19 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         edit { d -> PdfErase.whiteout(d, page, rect, c) }
     }
     override fun linkSpots(): List<leaf.pdf.LinkSpot> = Loader.loadPDF(output.file).use { LinkEdit.read(it) }
-    override fun addLink(page: Int, rect: leaf.pdf.PageRect, uri: String?, destPage: Int?) = edit { d -> LinkEdit.add(d, page, rect, uri, destPage) }
+    override fun addLink(page: Int, rect: leaf.pdf.PageRect, uri: String?, destPage: Int?) = add { d -> LinkEdit.add(d, page, rect, uri, destPage) }
     override fun changeLink(id: String, uri: String?, destPage: Int?) = edit { d -> LinkEdit.change(d, id, uri, destPage) }
     override fun deleteLink(id: String) = edit { d -> LinkEdit.delete(d, id) }
 
-    override fun cropPages(margins: leaf.pdf.PageMargins, pages: List<Int>) = edit { d -> PdfCrop.crop(d, pages, pages.map { margins }) }
+    override fun cropPages(margins: leaf.pdf.PageMargins, pages: List<Int>) = add { d -> PdfCrop.crop(d, pages, pages.map { margins }) }
     override fun cropToContent(pages: List<Int>, paddingPt: Float): Int {
         require(pages.isNotEmpty()) { "Choose at least one page." }
         val found = ArrayList<Pair<Int, leaf.pdf.PageMargins>>()
         for (p in pages.distinct().sorted()) PdfContentBounds.margins(view, p, paddingPt)?.let { found += p to it }
-        if (found.isNotEmpty()) edit { d -> PdfCrop.crop(d, found.map { it.first }, found.map { it.second }) }
+        if (found.isNotEmpty()) add { d -> PdfCrop.crop(d, found.map { it.first }, found.map { it.second }) }
         return found.size
     }
-    override fun setOutline(items: List<leaf.pdf.OutlineItem>) = edit { d ->
+    override fun setOutline(items: List<leaf.pdf.OutlineItem>) = add { d ->
         val n = d.numberOfPages
         fun check(list: List<leaf.pdf.OutlineItem>) { for (i in list) { require(i.pageIndex == null || i.pageIndex!! in 0 until n) { "\"${i.title}\" points at page ${i.pageIndex!! + 1}, but this file has only $n page${if (n == 1) "" else "s"}." }; check(i.children) } }
         check(items)
@@ -384,21 +433,21 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return blank
     }
     override fun tags(): List<leaf.pdf.TagNode> = Loader.loadPDF(output.file).use { TagEditor.list(it) }
-    override fun editTags(edit: leaf.pdf.TagEdit) = edit { d -> TagEditor.apply(d, edit) }
+    override fun editTags(edit: leaf.pdf.TagEdit) = add { d -> TagEditor.apply(d, edit) }
     override fun tableGrid(page: Int, area: leaf.pdf.PageRect): leaf.pdf.TableGrid = Loader.loadPDF(output.file).use { TagEditor.grid(it, page, area) }
-    override fun autoTag(language: String): Int { var n = 0; edit { d -> n = PdfTagging.tag(d, language) }; return n }
+    override fun autoTag(language: String): Int { var n = 0; add { d -> n = PdfTagging.tag(d, language) }; return n }
     override fun sidewaysPages(onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): List<leaf.pdf.PageTurn> =
         Loader.loadPDF(output.file).use { PageOrientation.find(it, view, PdfBoxTools.dataDir, onProgress, cancelled) }
     override fun resetCrop(pages: List<Int>): Int {
         var n = 0
-        edit { d -> n = PdfCrop.reset(d, pages) }
+        add { d -> n = PdfCrop.reset(d, pages) }
         return n
     }
     override fun croppedPages(): List<Int> {
         val snap = output
         return Loader.loadPDF(snap.file).use { PdfCrop.cropped(it) }
     }
-    override fun resizePages(spec: leaf.pdf.ResizeSpec, pages: List<Int>) = edit { d -> PdfCrop.resize(d, spec, pages) }
+    override fun resizePages(spec: leaf.pdf.ResizeSpec, pages: List<Int>) = add { d -> PdfCrop.resize(d, spec, pages) }
 
     override fun flattenSurvey(): leaf.pdf.FlattenSurvey {
         val snap = output
@@ -428,18 +477,18 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         try { FormFiller.check(name, values); null } catch (e: IllegalArgumentException) { e.message }
 
     override fun setFormValue(name: String, values: List<String>) = edit { d -> FormFiller.set(d, name, values) }
-    override fun addFormField(spec: leaf.pdf.FieldSpec) = edit { d -> PdfFormBuild.add(d, spec) }
+    override fun addFormField(spec: leaf.pdf.FieldSpec) = add { d -> PdfFormBuild.add(d, spec) }
     override fun changeFormField(name: String, change: leaf.pdf.FieldChange) = edit { d -> PdfFormBuild.change(d, name, change) }
-    override fun moveFormField(name: String, spot: Int, rect: leaf.pdf.PageRect) = edit { d -> PdfFormBuild.move(d, name, spot, rect) }
+    override fun moveFormField(name: String, spot: Int, rect: leaf.pdf.PageRect) = add { d -> PdfFormBuild.move(d, name, spot, rect) }
     override fun checkAccessibility(): List<leaf.pdf.AccessCheck> = Loader.loadPDF(output.file).use { PdfAccess.check(it) }
-    override fun fixAccessibility(fix: leaf.pdf.AccessFix, value: String) = edit { d -> PdfAccess.fix(d, fix, value) }
+    override fun fixAccessibility(fix: leaf.pdf.AccessFix, value: String) = add { d -> PdfAccess.fix(d, fix, value) }
     override fun attachments(): List<leaf.pdf.AttachmentInfo> = Loader.loadPDF(output.file).use { PdfAttachments.list(it) }
     override fun attachmentBytes(key: String): ByteArray = Loader.loadPDF(output.file).use { PdfAttachments.bytes(it, key) }
-    override fun addAttachment(name: String, data: ByteArray, description: String) = edit { d -> PdfAttachments.add(d, name, data, description) }
-    override fun pinAttachment(page: Int, x: Float, y: Float, name: String, data: ByteArray, description: String) = edit { d -> PdfAttachments.pin(d, page, x, y, name, data, description) }
+    override fun addAttachment(name: String, data: ByteArray, description: String) = add { d -> PdfAttachments.add(d, name, data, description) }
+    override fun pinAttachment(page: Int, x: Float, y: Float, name: String, data: ByteArray, description: String) = add { d -> PdfAttachments.pin(d, page, x, y, name, data, description) }
     override fun removeAttachment(key: String) = edit { d -> PdfAttachments.remove(d, key) }
     override fun detectFormFields(): List<leaf.pdf.FieldSpec> = Loader.loadPDF(output.file).use { PdfFieldDetect.findAll(it) }
-    override fun addFormFields(fields: List<leaf.pdf.FieldSpec>) = edit { d -> fields.forEach { PdfFormBuild.add(d, it) } }
+    override fun addFormFields(fields: List<leaf.pdf.FieldSpec>) = add { d -> fields.forEach { PdfFormBuild.add(d, it) } }
     override fun deleteFormField(name: String) = edit { d -> PdfFormBuild.delete(d, name) }
     override fun formTabOrder(page: Int): List<String> = Loader.loadPDF(output.file).use { PdfFormBuild.tabNames(it, page) }
     override fun exportFormData(target: java.io.File, format: leaf.pdf.FormDataFormat) { Loader.loadPDF(output.file).use { PdfFormData.export(it, target, format) } }
@@ -448,7 +497,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         edit { d -> result = PdfFormData.import(d, source) }
         return result!!
     }
-    override fun setFormTabOrder(page: Int, names: List<String>) = edit { d -> PdfFormBuild.tabOrder(d, page, names) }
+    override fun setFormTabOrder(page: Int, names: List<String>) = add { d -> PdfFormBuild.tabOrder(d, page, names) }
 
     override fun editText(index: Int, runId: String, newText: String, redraw: Boolean) = edit { d -> TextRuns.edit(d, index, runId, newText, redraw) }
 
@@ -563,6 +612,8 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     private companion object {
         const val MAX_HISTORY = 20
+        /** Files at least this big get appended versions ([add]); smaller ones are always written whole. The system property leaf.appendFrom (bytes) changes it, for tests. */
+        fun appendFrom(): Long = System.getProperty("leaf.appendFrom")?.toLongOrNull() ?: (50L shl 20)
         const val HISTORY_BUDGET = 2L * 1024 * 1024 * 1024
     }
 }

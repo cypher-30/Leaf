@@ -3,6 +3,19 @@
 Machine: Windows 11, Ryzen 5 7530U, 15.3 GB RAM, default JVM heap (25% of RAM, 3.9 GB). The machine is noisy (other programs running): compare variants only in interleaved runs, never across minutes.
 Method: engine numbers from `:app-desktop:bench -Ppdf=<file>` (one process, 1000 px wide renders, one at a time); app numbers from the packaged `Leaf.exe` launched with a PDF argument and `LEAF_TIMING=<file>` set (the app writes how long after the launcher started the first page appeared), working set and private memory read 6-10 s later. Scripts are kept outside the repo; rerun by launching the exe the same way.
 
+## Run of 2026-12-17: appended (incremental) versions for big files
+
+`:app-desktop:bench -Ppdf=spikes/testdata/scan840.pdf` (992,942,439 bytes), Gradle daemon stopped before each series, same machine.
+
+| Step | Before (whole file written) | After (appended) |
+| --- | --- | --- |
+| Turn one page (one undo step, ready to show) | 4710, 4688 ms | 1194, 1403 ms (first tries while tuning: 2545-3090 ms with PDFBox copying the old bytes itself, 1531-1910 ms reading them memory-mapped) |
+| Undo / redo | 34-41 ms / - | 39-48 ms / 35-36 ms |
+| Save a copy | 693, 837 ms | 514, 531 ms |
+
+Where the remaining time goes (one run with timing lines, since removed): load and change 46-63 ms; writing 1.0-1.6 s, of which a Windows file copy of the 1 GB is about 0.45 s and the rest is PDFBox reading the old bytes it then hands over (`TailOnly` drops them); reopening the new version 50-70 ms. Getting under 1 s would mean giving PDFBox a pretend input, which was not done.
+Only adding edits append, and only on files of 50 MB or more (`LeafDocument.appendFrom`); edits that remove or replace (delete pages, edit text, redact, erase, form answers, document details, flatten, remove hidden details...) still write the whole file, so they cost what they did before.
+
 ## Run of 2026-11-22: the agreed 1 GB file, frame times, editing one word
 
 New test file: `spikes/testdata/scan840.pdf` (made by `spikes/src/main/kotlin/GenBigScan.kt`): 840 A4 pages at 300 dpi, noisy grey paper with 40 lines of text each, 992,942,439 bytes. Twenty distinct page pictures, each page with its own copy, so every page is decoded on its own. Same machine; Gradle daemon running (indicative); two runs where noted.
@@ -17,7 +30,7 @@ New test file: `spikes/testdata/scan840.pdf` (made by `spikes/src/main/kotlin/Ge
 | Merge 2x100 under 5 s | 35-53 ms text, 321 ms scanned (2026-10-21, below) | **Pass** |
 | Compress 50 MB scan under 30 s | 12.1 s for a 152 MB scan (below) | **Pass** |
 
-Known gap, not one of the thresholds: **turning one page of the 1 GB scan takes 6.5 s** (19 s in a run while Windows was busy with the new 1 GB files; save a copy 1.0 s and 21 s in the same two runs), because an edit writes the whole file again. It runs in the background, so the window does not freeze, and the busy label shows. Incremental saving (append only the changed objects) would cut it to about the time of a file copy; not done, because PDFBox's change tracking would have to be proven for every kind of edit first.
+Known gap, not one of the thresholds: **turning one page of the 1 GB scan takes 6.5 s** (19 s in a run while Windows was busy with the new 1 GB files; save a copy 1.0 s and 21 s in the same two runs), because an edit writes the whole file again. It runs in the background, so the window does not freeze, and the busy label shows. Incremental saving (append only the changed objects) would cut it to about the time of a file copy; not done, because PDFBox's change tracking would have to be proven for every kind of edit first. **Done 2026-12-17 for adding edits: 1.2-1.4 s, see above.**
 
 ## Latest run: 2026-10-20, after memory-mapped files, PDFBox page sizes and handle recycling
 

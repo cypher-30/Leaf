@@ -12,4 +12,8 @@ dependencies {
     // veraPDF (GPL-3.0+ or MPL-2.0): checks PDF/UA and PDF/A output in tests only; never shipped with Leaf
     testImplementation("org.verapdf:validation-model-jakarta:1.30.2")
 }
-tasks.test { useJUnitPlatform(); jvmArgs("-Xmx1g") }
+tasks.test {
+    useJUnitPlatform(); jvmArgs("-Xmx1g")
+    // -PleafAppendFrom=0 makes every adding edit an appended (incremental) version, to prove PDFBox records each kind of change
+    providers.gradleProperty("leafAppendFrom").orNull?.let { systemProperty("leaf.appendFrom", it) }
+}

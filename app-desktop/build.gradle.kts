@@ -17,7 +17,11 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    // -PleafAppendFrom=0 makes every adding edit an appended (incremental) version (see pdf-engine-jvm)
+    providers.gradleProperty("leafAppendFrom").orNull?.let { systemProperty("leaf.appendFrom", it) }
+}
 
 compose.desktop {
     application {
