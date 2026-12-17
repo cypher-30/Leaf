@@ -122,12 +122,12 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
     }
 }
 
-/** A one-line text box with Leaf's border; [onDone] runs for the keyboard's Go/Done key. */
+/** A text box with Leaf's border, one line unless [lines] asks for more; [onDone] runs for the keyboard's Go/Done key (one line only). */
 @Composable
 fun Field(
     value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
     number: Boolean = false, password: Boolean = false, error: Boolean = false, onDone: () -> Unit = {},
-    focus: FocusRequester? = null, label: String = placeholder, leading: ImageVector? = null,
+    focus: FocusRequester? = null, label: String = placeholder, leading: ImageVector? = null, lines: Int = 1,
 ) {
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.md.dp)
@@ -135,15 +135,16 @@ fun Field(
         value, onChange,
         modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = label },
         textStyle = Leaf.type.body.copy(color = c.text),
-        singleLine = true,
+        singleLine = lines == 1,
+        minLines = lines,
         cursorBrush = SolidColor(c.accent),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = when { number -> KeyboardType.Number; password -> KeyboardType.Password; else -> KeyboardType.Text }, imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+        keyboardOptions = KeyboardOptions(keyboardType = when { number -> KeyboardType.Number; password -> KeyboardType.Password; else -> KeyboardType.Text }, imeAction = if (lines == 1) androidx.compose.ui.text.input.ImeAction.Go else androidx.compose.ui.text.input.ImeAction.Default, capitalization = if (lines == 1) androidx.compose.ui.text.input.KeyboardCapitalization.None else androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
         keyboardActions = KeyboardActions(onGo = { onDone() }, onDone = { onDone() }),
         decorationBox = { inner ->
             Row(
-                Modifier.defaultMinSize(minHeight = LeafSpace.s10.dp).border(if (error) 2.dp else 1.dp, if (error) c.danger else c.borderInput, shape)
-                    .background(c.surface, shape).padding(horizontal = LeafSpace.s4.dp),
+                Modifier.defaultMinSize(minHeight = LeafSpace.s10.dp).then(if (lines > 1) Modifier.padding(vertical = 0.dp) else Modifier).border(if (error) 2.dp else 1.dp, if (error) c.danger else c.borderInput, shape)
+                    .background(c.surface, shape).padding(horizontal = LeafSpace.s4.dp, vertical = if (lines > 1) LeafSpace.s3.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
             ) {
                 if (leading != null) LeafIcon(leading, c.textMuted)

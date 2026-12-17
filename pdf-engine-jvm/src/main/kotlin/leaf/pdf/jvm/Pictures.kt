@@ -19,8 +19,6 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.CancellationException
-import javax.imageio.IIOImage
-import javax.imageio.ImageWriteParam
 
 /** PDF pages to picture files, and picture files to PDF pages. */
 internal object PdfPictures {

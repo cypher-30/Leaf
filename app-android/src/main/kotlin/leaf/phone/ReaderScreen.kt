@@ -36,6 +36,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,10 +96,16 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     var askLink by remember { mutableStateOf<String?>(null) }
     var refusedLink by remember { mutableStateOf<String?>(null) }
     var linkProblem by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    var certOpen by remember { mutableStateOf(false) }
+    val tools = remember(file) { ToolState(app, file) }
+    val taps = remember(file) { TapState(app, file) }
 
     BackHandler {
         when {
             panel != null -> panel = null
+            tools.tool != null -> tools.tool = null
+            editing -> editing = false
             searchOpen -> { searchOpen = false; searchText = ""; r.endSearch() }
             else -> app.closeToHome()
         }
@@ -113,8 +121,23 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     val bottomPx = WindowInsets.navigationBars.getBottom(density) + barPx
 
     Box(Modifier.fillMaxSize().background(c.canvas)) {
-        PageCanvas(r, topPx, bottomPx, onTap = { p ->
+        PageCanvas(r, topPx, bottomPx, tools = if (editing) tools else null, onTap = { p ->
+            val placing = tools.tool?.takeIf { editing && it.taps }
+            val at = r.pageAt(p)
+            if (placing == PhoneTool.EditText) {
+                if (at != null) scope.launch {
+                    val run = taps.runAt(at.first, at.second, at.third)
+                    if (run != null) taps.run = run else app.toast = "There are no words of the page's own there. Tap right on a line of text."
+                }
+                return@PageCanvas
+            }
+            if (placing != null) { at?.let { (i, fx, fy) -> tools.tap(i, fx, fy) }; return@PageCanvas }
             scope.launch {
+                // a form field to fill (reading or editing), then a note to read or change, then a link
+                if (at != null && tools.tool == null) {
+                    taps.fieldAt(at.first, at.second, at.third)?.let { taps.field = it; return@launch }
+                    taps.noteAt(at.first, at.second, at.third)?.let { taps.note = it; return@launch }
+                }
                 val l = r.linkAt(p, with(density) { LeafSpace.s3.dp.toPx() })
                 when {
                     l == null -> chrome = !chrome
@@ -125,18 +148,31 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
             }
         })
 
-        if (chrome || searchOpen) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(c.bg).statusBarsPadding()) {
-            if (!searchOpen) Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s1.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (chrome || searchOpen || editing) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(c.bg).statusBarsPadding()) {
+            if (editing) Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s1.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(LeafIcons.Check, "Done editing", { tools.tool = null; editing = false })
+                Column(Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp)) {
+                    Txt("Editing", Leaf.type.heading, maxLines = 1)
+                    Txt(if (file.dirty) "Changes not saved yet" else "No unsaved changes", Leaf.type.caption, c.textMuted, maxLines = 1)
+                }
+                IconBtn(LeafIcons.Undo, "Undo", app::undo, enabled = file.canUndo && app.busy == null)
+                IconBtn(LeafIcons.Redo, "Redo", app::redo, enabled = file.canRedo && app.busy == null)
+                LeafButton(if (file.locked) "Save a copy" else "Save", { app.save() }, enabled = file.dirty && app.busy == null, primary = true)
+            } else if (!searchOpen) Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s1.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(LeafIcons.ArrowBack, "Close this file and go back to Home", app::closeToHome)
                 Txt(file.name, Leaf.type.heading, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp))
                 IconBtn(LeafIcons.Search, "Find words in this file", { searchOpen = true; chrome = true })
                 IconBtn(LeafIcons.MenuBook, "Contents and pages", { panel = Panel.Contents })
+                IconBtn(LeafIcons.Edit, "Mark up, sign and edit this file", { editing = true; chrome = true })
                 Box {
                     IconBtn(LeafIcons.MoreHoriz, "More", { menu = true })
                     if (menu) MoreMenu(
                         onDismiss = { menu = false },
                         items = listOfNotNull(
                             "Go to a page" to { goTo = true },
+                            ("Save" to { app.save() }).takeIf { file.dirty && !file.locked },
+                            "Sign with a certificate" to { certOpen = true },
+                            "Save a copy" to { app.saveRefused = SaveRefused("Leaf writes this file, with any changes, to a new file you choose. The original stays as it is.") },
                             app.shareIntent()?.let { i -> "Share this file" to { ctx.startActivity(i) } },
                             "Settings" to { app.rememberPlace(); app.openSettings() },
                         ),
@@ -146,7 +182,8 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
             Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp).background(c.border))
         }
 
-        if (chrome && !searchOpen) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = LeafSpace.s4.dp)) {
+        if (editing) ToolBar(tools, Modifier.align(Alignment.BottomCenter))
+        else if (chrome && !searchOpen) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = LeafSpace.s4.dp)) {
             val shape = RoundedCornerShape(LeafRadius.full.dp)
             Row(
                 Modifier.background(c.surface, shape).border(1.dp, c.border, shape).clickable(role = Role.Button, onClickLabel = "Go to a page") { goTo = true }
@@ -156,9 +193,16 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         }
 
         panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce) }
+        app.busy?.let { b -> BusyBar(b.label, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = LeafSpace.s10.dp + LeafSpace.s4.dp)) }
     }
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
+    PlacingDialog(tools)
+    Choosers(app, tools)
+    FieldDialog(app, taps)
+    NoteDialog(app, taps, editing)
+    TextRunDialog(app, taps)
+    if (certOpen) CertSignDialog(app, file, onClose = { certOpen = false })
     askLink?.let { uri ->
         LeafDialog("Open this web address?", { askLink = null }, content = {
             Txt(uri, Leaf.type.body, maxLines = 4)
@@ -252,7 +296,9 @@ private fun GoToPageDialog(r: ReaderState, onClose: () -> Unit, reduce: Boolean)
 
 /** The pages, drawn from the reader state, with pinch, pan, fling, double tap and tap. */
 @Composable
-private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, onTap: (Offset) -> Unit) {
+private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: ToolState?, onTap: (Offset) -> Unit) {
+    val toolsNow by rememberUpdatedState(tools)
+    val scope = rememberCoroutineScope()
     val c = Leaf.colors
     val density = LocalDensity.current
     val reduce = LocalReduceMotion.current
@@ -271,14 +317,35 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, onTap: (Of
                     val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
                     var moving = false; var pinched = false
                     var pan = Offset.Zero; var zoom = 1f
+                    // with a tool chosen, one finger on a page uses the tool; two fingers still move and zoom the page
+                    val t = toolsNow?.takeIf { it.tool != null }
+                    val startPage = if (t != null) r.pageAt(down.position)?.first else null
+                    var drawing = false
                     while (true) {
                         val ev = awaitPointerEvent()
                         if (ev.changes.none { it.pressed }) break
-                        if (ev.changes.count { it.pressed } > 1) pinched = true
+                        if (ev.changes.count { it.pressed } > 1) {
+                            pinched = true
+                            if (drawing) { t!!.cancel(); drawing = false; moving = true }
+                        }
                         val z = ev.calculateZoom(); val p = ev.calculatePan()
+                        if (drawing) {
+                            ev.changes.firstOrNull { it.id == down.id }?.let { ch -> val (fx, fy) = r.pointOn(startPage!!, ch.position); t!!.move(fx, fy); ch.consume() }
+                            continue
+                        }
                         if (!moving) {
                             pan += p; zoom *= z
-                            if (pan.getDistance() > viewConfiguration.touchSlop || abs(1 - zoom) * ev.calculateCentroidSize(useCurrent = false) > viewConfiguration.touchSlop) moving = true
+                            if (pan.getDistance() > viewConfiguration.touchSlop || abs(1 - zoom) * ev.calculateCentroidSize(useCurrent = false) > viewConfiguration.touchSlop) {
+                                if (t != null && startPage != null && !pinched) {
+                                    drawing = true
+                                    val (fx, fy) = r.pointOn(startPage, down.position)
+                                    val (mx, my) = r.pointOn(startPage, ev.changes.first().position)
+                                    scope.launch { if (t.start(startPage, fx, fy)) t.move(mx, my) }
+                                    ev.changes.forEach { it.consume() }
+                                    continue
+                                }
+                                moving = true
+                            }
                         }
                         if (moving) {
                             val cen = ev.calculateCentroid(useCurrent = false)
@@ -288,7 +355,8 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, onTap: (Of
                         }
                         ev.changes.firstOrNull { it.id == down.id }?.let { tracker.addPosition(it.uptimeMillis, it.position) }
                     }
-                    if (moving && !pinched) { val v = tracker.calculateVelocity(); r.fling(v.x, v.y, decay) }
+                    if (drawing) t!!.end()
+                    else if (moving && !pinched) { val v = tracker.calculateVelocity(); r.fling(v.x, v.y, decay) }
                 }
             }
             .pointerInput(r) { detectTapGestures(onTap = onTap, onDoubleTap = { r.toggleZoom(it, reduce) }) },
@@ -309,6 +377,7 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, onTap: (Of
                     dstSize = IntSize((t.image.width * k).roundToInt(), (t.image.height * k).roundToInt()), filterQuality = FilterQuality.Medium)
             }
             drawRect(c.border, Offset(x, y), Size(w, h), style = Stroke(hair))
+            if (tools != null) drawToolPreview(tools, i, x, y, w, h, c.selection, hair)
             byPage[i]?.forEach { (k, hit) ->
                 for (b in hit.match.rects) {
                     val bx = x + b.left * w; val by = y + b.top * h; val bw = (b.right - b.left) * w; val bh = (b.bottom - b.top) * h
@@ -323,3 +392,35 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, onTap: (Of
 private fun Offset.isSpecified() = !x.isNaN() && !y.isNaN()
 
 private const val SEARCH_WAIT_MS = 350L
+
+/**
+ * What the finger is making on page [i] (at [x], [y], [w] x [h] on screen) before it becomes a note: marked words, the line being drawn,
+ * lines waiting to be kept, the shape. Lines and shapes show in the pen's own colour, as they will look in the file.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: ToolState, i: Int, x: Float, y: Float, w: Float, h: Float, selection: Color, hair: Float) {
+    if (t.page == i) for (b in t.marked) {
+        drawRect(selection, Offset(x + b.left * w, y + b.top * h), Size((b.right - b.left) * w, (b.bottom - b.top) * h), alpha = 0.5f, blendMode = BlendMode.Multiply)
+    }
+    val ink = Color(0xFF000000.toInt() or t.pen)
+    val width = ToolState.PEN_WIDTH_PT / 612f * w // about the drawn width on a letter-size page
+    fun line(points: List<leaf.pdf.PagePoint>) {
+        if (points.size < 2) return
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(x + points[0].x * w, y + points[0].y * h)
+            for (k in 1 until points.size) lineTo(x + points[k].x * w, y + points[k].y * h)
+        }
+        drawPath(path, ink, style = Stroke(maxOf(width, hair * 2), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+    if (t.inkPage == i) t.strokes.forEach(::line)
+    if (t.page == i) line(t.stroke)
+    val a = t.from; val b = t.to
+    if (t.page == i && a != null && b != null) {
+        val ax = x + a.x * w; val ay = y + a.y * h; val bx = x + b.x * w; val by = y + b.y * h
+        val st = Stroke(maxOf(width, hair * 2))
+        when (t.shape) {
+            leaf.pdf.ShapeKind.Line, leaf.pdf.ShapeKind.Arrow -> drawLine(ink, Offset(ax, ay), Offset(bx, by), st.width, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            leaf.pdf.ShapeKind.Rectangle -> drawRect(ink, Offset(minOf(ax, bx), minOf(ay, by)), Size(abs(bx - ax), abs(by - ay)), style = st)
+            leaf.pdf.ShapeKind.Ellipse -> drawOval(ink, Offset(minOf(ax, bx), minOf(ay, by)), Size(abs(bx - ax), abs(by - ay)), style = st)
+        }
+    }
+}

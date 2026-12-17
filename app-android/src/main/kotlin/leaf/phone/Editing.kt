@@ -1,0 +1,391 @@
+package leaf.phone
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import leaf.pdf.MarkupKind
+import leaf.pdf.Note
+import leaf.pdf.NoteColours
+import leaf.pdf.PagePoint
+import leaf.pdf.PageRect
+import leaf.pdf.ShapeKind
+import leaf.pdf.nearestChar
+import leaf.pdf.selectionRects
+import leaf.ui.icons.LeafIcons
+import leaf.ui.theme.Leaf
+import leaf.ui.theme.LeafRadius
+import leaf.ui.theme.LeafSpace
+
+/** The phone's tools for changing a page. [hint] is shown while the tool is chosen and says what a finger does. [taps]: a tap places something. */
+enum class PhoneTool(val label: String, val icon: ImageVector, val hint: String, val markup: MarkupKind? = null, val taps: Boolean = false) {
+    Highlight("Highlight", LeafIcons.Highlighter, "Drag across words to highlight them. Two fingers move the page.", MarkupKind.Highlight),
+    Underline("Underline", LeafIcons.FormatUnderlined, "Drag across words to underline them. Two fingers move the page.", MarkupKind.Underline),
+    Strike("Strike out", LeafIcons.Strikethrough, "Drag across words to cross them out. Two fingers move the page.", MarkupKind.Strike),
+    Draw("Draw", LeafIcons.Draw, "Draw with one finger. Your lines are kept when you pause. Two fingers move the page."),
+    Shapes("Shapes", LeafIcons.Shapes, "Drag to draw the shape. Two fingers move the page."),
+    Comment("Comment", LeafIcons.ChatBubble, "Tap the page where the comment belongs.", taps = true),
+    TextBox("Text box", LeafIcons.TextBox, "Tap the page where the words go.", taps = true),
+    Stamp("Stamp", LeafIcons.Stamp, "Tap the page where the stamp goes.", taps = true),
+    Sign("Sign", LeafIcons.Signature, "Tap the page where your signature goes.", taps = true),
+    Picture("Picture", LeafIcons.Image, "Tap the page where the picture goes.", taps = true),
+    EditText("Edit text", LeafIcons.Title, "Tap a line of the page's own words to change it.", taps = true);
+
+    /** Tools that put down a picture the person chooses or makes first. */
+    val picks get() = this == Stamp || this == Sign || this == Picture
+}
+
+/** A picture ready to be put down with a tap: [png], what it is ([label]: Stamp, Signature or Picture), its width over height, and how wide it lands. */
+class Ready(val png: ByteArray, val label: String, val aspect: Float, val widthFrac: Float)
+
+/** Where a new comment or text box goes, while its words are typed. */
+class Placing(val tool: PhoneTool, val page: Int, val at: PagePoint)
+
+/**
+ * What a finger is doing with the chosen tool right now, drawn over the page until it becomes a note. One per open file.
+ * Page points are fractions of the page (0..1 across and down).
+ */
+class ToolState(private val app: PhoneApp, private val file: OpenFile) {
+    private var chosen by mutableStateOf<PhoneTool?>(null)
+    /** The tool in use; changing it keeps any lines just drawn and drops a half-made mark. */
+    var tool: PhoneTool?
+        get() = chosen
+        set(v) { if (chosen != v) { flushInk(); ready = null }; chosen = v; clear(); choosing = v?.picks == true }
+    /** The picture the next tap puts down (Stamp, Sign and Picture tools), and whether its chooser is open. */
+    var ready by mutableStateOf<Ready?>(null)
+    var choosing by mutableStateOf(false)
+    /** Colour of pens, shapes and words (0xRRGGBB), and of highlights. Document colours, the same choices as on Windows. */
+    var pen by mutableStateOf(NoteColours.pens[3])
+    var marker by mutableStateOf(NoteColours.markers[0])
+    var shape by mutableStateOf(ShapeKind.Rectangle)
+    /** The page the finger is on, what it has marked (highlight tools), its line so far (draw) and the shape's corners. */
+    var page by mutableStateOf(-1); private set
+    var marked by mutableStateOf<List<PageRect>>(emptyList()); private set
+    var stroke by mutableStateOf<List<PagePoint>>(emptyList()); private set
+    /** Lines drawn but not yet kept as a note (kept together after a pause), and their page. */
+    var inkPage by mutableStateOf(-1); private set
+    var strokes by mutableStateOf<List<List<PagePoint>>>(emptyList()); private set
+    var from by mutableStateOf<PagePoint?>(null); private set
+    var to by mutableStateOf<PagePoint?>(null); private set
+    /** A comment or text box being typed. */
+    var placing by mutableStateOf<Placing?>(null)
+    private var chars: leaf.pdf.PageChars? = null
+    private var first = -1
+    private var inkJob: kotlinx.coroutines.Job? = null
+
+    /** A finger went down on [page] at ([x], [y]) and started moving. Returns false when the tool cannot start there. */
+    suspend fun start(page: Int, x: Float, y: Float): Boolean {
+        val t = tool ?: return false
+        if (t.markup != null) {
+            val c = file.reader.chars(page)
+            if (c == null) { app.toast = "This page is a picture, so there are no words to mark. Use Draw instead."; return false }
+            chars = c; this.page = page
+            first = nearestChar(c, x, y, file.reader.aspect(page))
+            marked = selectionRects(c, first, first)
+            return first >= 0
+        }
+        when (t) {
+            PhoneTool.Draw -> {
+                inkJob?.cancel()
+                if (inkPage >= 0 && inkPage != page) flushInk()
+                this.page = page; inkPage = page; stroke = listOf(PagePoint(x, y)); return true
+            }
+            PhoneTool.Shapes -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); return true }
+            else -> return false
+        }
+    }
+
+    fun move(x: Float, y: Float) {
+        when (tool) {
+            PhoneTool.Draw -> if (stroke.isNotEmpty()) stroke = stroke + PagePoint(x, y)
+            PhoneTool.Shapes -> if (from != null) to = PagePoint(x, y)
+            else -> {
+                val c = chars ?: return
+                marked = selectionRects(c, first, nearestChar(c, x, y, file.reader.aspect(page)))
+            }
+        }
+    }
+
+    /** The finger lifted: what it made becomes a note, saved as one step that Undo takes back (lines: after a short pause). */
+    fun end() {
+        val t = tool
+        when (t) {
+            PhoneTool.Draw -> {
+                if (stroke.size > 1) strokes = strokes + listOf(stroke)
+                stroke = emptyList(); page = -1
+                inkJob?.cancel()
+                inkJob = app.scope.launch { delay(INK_PAUSE_MS); flushInk() }
+                return
+            }
+            PhoneTool.Shapes -> {
+                val a = from; val b = to; val p = page
+                clear()
+                if (a == null || b == null || p < 0 || (abs(a.x - b.x) < MIN_SHAPE && abs(a.y - b.y) < MIN_SHAPE)) return
+                val note = Note.Shape(p, pen, shape, a, b, PEN_WIDTH_PT, filled = false)
+                app.edit("Adding the ${shape.name.lowercase()}", { it.addNotes(listOf(note)) })
+                return
+            }
+            else -> {}
+        }
+        val rects = marked; val p = page
+        clear()
+        if (t?.markup == null || rects.isEmpty() || p < 0) return
+        val note = Note.Markup(p, marker, t.markup, rects)
+        app.edit("Adding the ${t.label.lowercase()}", { it.addNotes(listOf(note)) })
+    }
+
+    /** Keeps the lines drawn so far as one drawing (called after a pause, on another page, or when the tool changes). */
+    fun flushInk() {
+        inkJob?.cancel(); inkJob = null
+        val list = strokes; val p = inkPage
+        strokes = emptyList(); inkPage = -1
+        if (list.isEmpty() || p < 0) return
+        val note = Note.Ink(p, pen, list, PEN_WIDTH_PT)
+        app.edit("Keeping your drawing", { it.addNotes(listOf(note)) })
+    }
+
+    /** A tap on [page] at ([x], [y]) with a tool that places something: opens the box to type its words. */
+    fun tap(page: Int, x: Float, y: Float) {
+        val t = tool ?: return
+        if (t.picks) {
+            val r = ready ?: run { choosing = true; return }
+            // centred on the tap, the chosen width, the picture's own shape, kept on the page
+            val w = r.widthFrac.coerceAtMost(1f)
+            val h = (w * file.reader.aspect(page) / r.aspect).coerceAtMost(1f)
+            val left = (x - w / 2).coerceIn(0f, 1f - w); val top = (y - h / 2).coerceIn(0f, 1f - h)
+            val note = Note.Picture(page, PageRect(left, top, left + w, top + h), r.png, r.label)
+            ready = null; tool = null
+            app.edit("Putting down the ${r.label.lowercase()}", { it.addNotes(listOf(note)) }, after = { app.toast = "${r.label} added. Undo takes it off." })
+            return
+        }
+        if (t.taps) placing = Placing(t, page, PagePoint(x, y))
+    }
+
+    /** Writes the comment or text box being typed. Blank words just close it. Returns a problem to show, or null when done. */
+    fun finishPlacing(text: String, sizePt: Float): String? {
+        val pl = placing ?: return null
+        val clean = text.trim()
+        if (clean.isEmpty()) { placing = null; return null }
+        if (pl.tool == PhoneTool.TextBox) {
+            file.doc.noteTextProblem(clean)?.let { return it }
+            val w = TEXT_BOX_W.coerceAtMost(1f - pl.at.x).coerceAtLeast(MIN_SHAPE * 4)
+            val left = minOf(pl.at.x, 1f - w)
+            val rect = PageRect(left, pl.at.y, left + w, minOf(1f, pl.at.y + TEXT_BOX_H))
+            val note = Note.TextBox(pl.page, pen, rect, clean, sizePt)
+            placing = null
+            app.edit("Adding the text box", { it.addNotes(listOf(note)) })
+        } else {
+            val note = Note.Comment(pl.page, pen, pl.at, clean)
+            placing = null
+            app.edit("Adding the comment", { it.addNotes(listOf(note)) })
+        }
+        return null
+    }
+
+    /** A second finger came down (the person is moving the page): drop what this finger was making. */
+    fun cancel() { stroke = emptyList(); clear() }
+
+    private fun clear() { marked = emptyList(); page = -1; chars = null; first = -1; from = null; to = null }
+
+    companion object {
+        const val PEN_WIDTH_PT = 3f
+        const val TEXT_SIZE_PT = 14f
+        const val INK_PAUSE_MS = 1200L
+        const val MIN_SHAPE = 0.01f
+        const val TEXT_BOX_W = 0.45f
+        const val TEXT_BOX_H = 0.05f
+    }
+}
+
+/** The row of tools at the bottom of the reader while editing, with the chosen tool's hint above it. */
+@Composable
+fun ToolBar(tools: ToolState, modifier: Modifier = Modifier) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.lg.dp)
+    Column(modifier.navigationBarsPadding().padding(LeafSpace.s3.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        tools.tool?.let { t ->
+            Column(
+                Modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.border, shape).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp),
+                verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+            ) {
+                val hint = if (t.picks && tools.ready == null) "Choose what to put on the page first." else t.hint
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Txt(hint, Leaf.type.caption, c.textMuted, maxLines = 3, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                    if (t.picks) LeafButton(if (tools.ready == null) "Choose" else "Change", { tools.choosing = true })
+                }
+                if (t == PhoneTool.Shapes) Segmented(ShapeKind.entries.map { it to shapeLabel(it) }, tools.shape, { tools.shape = it })
+                val markerTool = t.markup == MarkupKind.Highlight
+                if (!t.picks) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.border, shape).horizontalScroll(rememberScrollState()).padding(LeafSpace.s1.dp),
+            horizontalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp),
+        ) {
+            for (t in PhoneTool.entries) {
+                val on = tools.tool == t
+                val itemShape = RoundedCornerShape(LeafRadius.md.dp)
+                Column(
+                    Modifier.defaultMinSize(minWidth = (LeafSpace.s10 + LeafSpace.s6).dp, minHeight = (LeafSpace.s10 + LeafSpace.s4).dp)
+                        .background(if (on) c.accentSoft else c.surface, itemShape)
+                        .clickable(role = Role.Tab, onClickLabel = if (on) "Stop using ${t.label}" else "Use ${t.label}") { tools.tool = if (on) null else t }
+                        .semantics { selected = on }
+                        .padding(horizontal = LeafSpace.s2.dp, vertical = LeafSpace.s1.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    LeafIcon(t.icon, if (on) c.accent else c.text)
+                    Txt(t.label, Leaf.type.caption, if (on) c.accent else c.text, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private fun shapeLabel(k: ShapeKind) = when (k) { ShapeKind.Line -> "Line"; ShapeKind.Arrow -> "Arrow"; ShapeKind.Rectangle -> "Box"; ShapeKind.Ellipse -> "Oval" }
+
+/** Colour names said aloud, in the order of Leaf's note colours (the swatches show the colour itself). */
+private fun colourName(rgb: Int): String {
+    val r = (rgb shr 16) and 255; val g = (rgb shr 8) and 255; val b = rgb and 255
+    return when {
+        r > 200 && g > 200 && b < 120 -> "Yellow"
+        r < 90 && g < 90 && b < 90 -> "Black"
+        g > r && g > b -> "Green"
+        b > r && b > g -> "Blue"
+        r > 200 && g > 120 && b < 120 -> "Orange"
+        r > g && r > b && b > 120 -> "Pink"
+        r > g && r > b -> "Red"
+        else -> "Grey"
+    }
+}
+
+/** The note colours to choose from. The swatches are the colours the note will have in the file, so they are document colours, not theme colours. */
+@Composable
+private fun ColourRow(colours: List<Int>, chosen: Int, onPick: (Int) -> Unit) {
+    val c = Leaf.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (rgb in colours) {
+            val on = rgb == chosen
+            Box(
+                Modifier.size(LeafSpace.s10.dp).clickable(role = Role.RadioButton, onClickLabel = colourName(rgb)) { onPick(rgb) }
+                    .semantics { selected = on; contentDescription = colourName(rgb) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size((LeafSpace.s6 + LeafSpace.s1).dp).background(androidx.compose.ui.graphics.Color(0xFF000000.toInt() or rgb), androidx.compose.foundation.shape.CircleShape)
+                        .border(if (on) 3.dp else 1.dp, if (on) c.accent else c.border, androidx.compose.foundation.shape.CircleShape),
+                )
+            }
+        }
+    }
+}
+
+/** Typing the words of a new comment or text box. The note is written when the person taps Add. */
+@Composable
+fun PlacingDialog(tools: ToolState) {
+    val pl = tools.placing ?: return
+    val box = pl.tool == PhoneTool.TextBox
+    var text by remember(pl) { mutableStateOf("") }
+    var size by remember(pl) { mutableStateOf(ToolState.TEXT_SIZE_PT) }
+    var problem by remember(pl) { mutableStateOf<String?>(null) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(pl) { focus.requestFocus() }
+    LeafDialog(if (box) "Add a text box" else "Add a comment", { tools.placing = null }, content = {
+        Field(text, { text = it; problem = null }, if (box) "Words to show on the page" else "Your comment", focus = focus, lines = 4, error = problem != null)
+        if (box) Segmented(listOf(10f to "Small", 14f to "Medium", 20f to "Large"), size, { size = it })
+        if (!box) Txt("A comment shows as a small sign on the page. Tap it to read it.", Leaf.type.caption, Leaf.colors.textMuted)
+        problem?.let { Txt(it, Leaf.type.caption, Leaf.colors.danger, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
+    }) {
+        LeafButton("Cancel", { tools.placing = null })
+        LeafButton("Add", { problem = tools.finishPlacing(text, size) }, primary = true, enabled = text.isNotBlank())
+    }
+}
+
+/** The questions and messages any screen can raise: unsaved changes, a save Android refused, a problem while editing, "Saved". */
+@Composable
+fun AppDialogs(app: PhoneApp) {
+    val c = Leaf.colors
+    val f = app.file
+    val createCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> if (uri != null) app.saveCopy(uri) }
+    val copyName = f?.name?.let { n -> n.removeSuffix(".pdf").removeSuffix(".PDF") + " (edited).pdf" } ?: "Edited.pdf"
+
+    if (app.askLeave && f != null) LeafDialog("Save your changes to ${f.name}?", app::stayOnFile, content = {
+        Txt(if (f.locked) "This file was opened with a password, so your changes are saved as a new copy without the password." else "If you do not save, your changes are lost.", Leaf.type.body)
+    }) {
+        LeafButton("Cancel", app::stayOnFile)
+        LeafButton("Don't save", { app.leave(save = false) }, danger = true)
+        LeafButton(if (f.locked) "Save a copy" else "Save", { if (f.locked) { app.stayOnFile(); createCopy.launch(copyName) } else app.leave(save = true) }, primary = true)
+    }
+
+    app.saveRefused?.let { r ->
+        LeafDialog("Save a copy instead?", { app.saveRefused = null }, content = { Txt(r.reason, Leaf.type.body) }) {
+            LeafButton("Cancel", { app.saveRefused = null })
+            LeafButton("Save a copy", { app.saveRefused = null; createCopy.launch(copyName) }, primary = true)
+        }
+    }
+
+    if (app.screen != Screen.Home) app.problem?.let { p ->
+        LeafDialog(p.title, { app.problem = null }, content = { Txt(p.body, Leaf.type.body) }) {
+            LeafButton("OK", { app.problem = null }, primary = true)
+        }
+    }
+
+    app.toast?.let { t ->
+        LaunchedEffect(t) { delay(TOAST_MS); if (app.toast == t) app.toast = null }
+        Box(Modifier.fillMaxSize().padding(bottom = (LeafSpace.s10 * 3).dp), contentAlignment = Alignment.BottomCenter) {
+            val shape = RoundedCornerShape(LeafRadius.full.dp)
+            Box(
+                Modifier.navigationBarsPadding().background(c.text, shape).clickable { app.toast = null }
+                    .padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            ) { Txt(t, Leaf.type.label, c.bg, maxLines = 3) }
+        }
+    }
+}
+
+/** A small bar saying what Leaf is doing (saving, adding a note) while the person waits. */
+@Composable
+fun BusyBar(label: String, modifier: Modifier = Modifier) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.full.dp)
+    Row(
+        modifier.background(c.surface, shape).border(1.dp, c.border, shape).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+    ) {
+        Txt("$label…", Leaf.type.label, maxLines = 1)
+    }
+}
+
+private const val TOAST_MS = 3000L

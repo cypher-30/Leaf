@@ -20,7 +20,6 @@ import org.apache.pdfbox.pdmodel.interactive.form.PDNonTerminalField
 import org.apache.pdfbox.pdmodel.interactive.form.PDTerminalField
 import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
-import java.awt.Color
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption

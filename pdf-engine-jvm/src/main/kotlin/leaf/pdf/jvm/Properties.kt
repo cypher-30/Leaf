@@ -7,10 +7,7 @@ import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Calendar
-import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.OutputKeys
-import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
 
@@ -67,12 +64,7 @@ internal object PdfProperties {
     }
 
     internal fun updateXmp(xmp: ByteArray, title: String?, author: String?, subject: String?, keywords: String?, changed: Calendar): ByteArray {
-        val f = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = true
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-        }
-        val doc = f.newDocumentBuilder().parse(ByteArrayInputStream(xmp))
+        val doc = safeXmlBuilder().parse(ByteArrayInputStream(checkedXml(xmp)))
         val descriptions = doc.getElementsByTagNameNS(NS_RDF, "Description")
         require(descriptions.length > 0) { "No description in the XMP" }
         val first = descriptions.item(0) as Element
@@ -111,7 +103,7 @@ internal object PdfProperties {
         simple(NS_XMP, "xmp", "ModifyDate", isoDate(changed))
 
         val out = ByteArrayOutputStream()
-        TransformerFactory.newInstance().apply { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }.newTransformer().apply {
+        safeTransformerFactory().newTransformer().apply {
             setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes")
             setOutputProperty(OutputKeys.ENCODING, "UTF-8")
         }.transform(DOMSource(doc), StreamResult(out))

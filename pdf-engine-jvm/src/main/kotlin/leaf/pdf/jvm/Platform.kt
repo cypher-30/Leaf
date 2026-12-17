@@ -152,6 +152,15 @@ internal fun helvetica(): PDType1Font = PDType1Font(Standard14Fonts.FontName.HEL
 internal fun loadFdf(file: File): FDFDocument = Loader.loadFDF(file)
 internal fun loadXfdf(file: File): FDFDocument = Loader.loadXFDF(file)
 
+/** [a] as the class of its kind (PDFBox 3 already reads each kind of note as its own class). */
+internal fun typedNote(a: PDAnnotation): PDAnnotation = a
+
+/** A font file's glyph number for each character (0 = the font has no letter for it). */
+internal fun glyphLookup(ttf: ByteArray): (Int) -> Int =
+    org.apache.fontbox.ttf.TTFParser().parse(org.apache.pdfbox.io.RandomAccessReadBuffer(ttf)).unicodeCmapLookup.let { c -> { cp -> c.getGlyphId(cp) } }
+
+internal fun isCmyk(cs: org.apache.pdfbox.pdmodel.graphics.color.PDColorSpace?): Boolean = cs is org.apache.pdfbox.pdmodel.graphics.color.PDDeviceCMYK
+
 /** [a] as a text box (FreeText), or null. */
 internal fun asFreeText(a: PDAnnotation): PDAnnotationFreeText? = a as? PDAnnotationFreeText
 internal fun newFreeText(): PDAnnotationFreeText = PDAnnotationFreeText()
@@ -177,3 +186,29 @@ internal fun openView(file: File): PdfView = PdfiumView(file)
 /** Big files may get edits appended instead of written whole (PDFBox 3 records what changed by itself). */
 internal const val APPENDING_ALLOWED = true
 
+// ---- fonts the device has, for lines a PDF's own font cannot draw ----
+/** How messages name this computer. */
+internal const val THIS_DEVICE = "this PC"
+internal const val THIS_DEVICE_SYSTEM = "Windows"
+internal val FONT_DIR: java.io.File get() = java.io.File((System.getenv("WINDIR") ?: "C:\\Windows") + "\\Fonts")
+/** In the order Leaf tries them (Arial first); a PDF naming one of them gets it first. */
+internal val FALLBACK_FAMILIES = listOf(
+    FallbackFamily("Georgia", listOf("georgia"), listOf("georgia.ttf", "georgiab.ttf", "georgiai.ttf", "georgiaz.ttf"), "serif"),
+    FallbackFamily("Calibri", listOf("calibri"), listOf("calibri.ttf", "calibrib.ttf", "calibrii.ttf", "calibriz.ttf"), "sans"),
+    FallbackFamily("Times New Roman", listOf("times", "tinos", "liberationserif"), listOf("times.ttf", "timesbd.ttf", "timesi.ttf", "timesbi.ttf"), "serif"),
+    FallbackFamily("Arial", listOf("arial", "helvetica", "liberationsans", "arimo"), listOf("arial.ttf", "arialbd.ttf", "ariali.ttf", "arialbi.ttf"), "sans"),
+    FallbackFamily("Courier New", listOf("courier", "liberationmono", "cour"), listOf("cour.ttf", "courbd.ttf", "couri.ttf", "courbi.ttf"), "mono"),
+    FallbackFamily("Verdana", listOf("verdana"), listOf("verdana.ttf", "verdanab.ttf", "verdanai.ttf", "verdanaz.ttf"), "sans"),
+    FallbackFamily("Segoe UI", listOf("segoeui", "segoe"), listOf("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"), "sans"),
+).sortedBy { listOf("Arial", "Times New Roman", "Segoe UI", "Georgia", "Calibri", "Verdana", "Courier New").indexOf(it.display) } // the order before families moved here
+
+// ---- reading XML from inside a PDF (XMP details) safely: no DOCTYPE, so no outside files and no entity tricks ----
+internal fun safeXmlBuilder(): javax.xml.parsers.DocumentBuilder = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+    isNamespaceAware = true
+    setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+}.newDocumentBuilder()
+/** The parser itself refuses a DOCTYPE on Windows, so the bytes pass as they are. */
+internal fun checkedXml(xml: ByteArray): ByteArray = xml
+internal fun safeTransformerFactory(): javax.xml.transform.TransformerFactory =
+    javax.xml.transform.TransformerFactory.newInstance().apply { setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true) }

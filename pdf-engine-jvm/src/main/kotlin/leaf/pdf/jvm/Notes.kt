@@ -276,7 +276,7 @@ internal object NoteReader {
     fun id(page: Int, index: Int, a: PDAnnotation): String =
         a.annotationName?.takeIf { it.isNotBlank() }?.let { "nm:$it" } ?: "ix:$page:$index"
 
-    fun kind(a: PDAnnotation): NoteKind = when (a) {
+    fun kind(note: PDAnnotation): NoteKind = when (val a = typedNote(note)) {
         is PDAnnotationHighlight -> NoteKind.Highlight
         is PDAnnotationUnderline -> NoteKind.Underline
         is PDAnnotationStrikeout -> NoteKind.Strike
@@ -397,10 +397,10 @@ internal object NoteText {
     internal val bundledFont: ByteArray get() = bundled
     private val bundled: ByteArray by lazy { NoteText::class.java.getResourceAsStream("/fonts/AtkinsonHyperlegibleNext.ttf")!!.use { it.readBytes() } }
     /** Which characters the bundled font has, read once. */
-    private val coverage by lazy { org.apache.fontbox.ttf.TTFParser().parse(org.apache.pdfbox.io.RandomAccessReadBuffer(bundled)).unicodeCmapLookup }
+    private val coverage by lazy { glyphLookup(bundled) }
 
     /** The first character of [text] the font cannot draw, or null when it can draw everything. */
-    private fun missing(text: String): Int? = text.codePoints().toArray().firstOrNull { cp -> cp > 32 && coverage.getGlyphId(cp) == 0 }
+    private fun missing(text: String): Int? = text.codePoints().toArray().firstOrNull { cp -> cp > 32 && coverage(cp) == 0 }
 
     /** Throws the plain-words refusal when [text] cannot be written. */
     fun check(text: String) {

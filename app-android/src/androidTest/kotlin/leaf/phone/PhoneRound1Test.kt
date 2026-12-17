@@ -100,7 +100,7 @@ class PhoneRound1Test {
         rule.runOnUiThread { app.open(file("leaf-test-1-report.pdf")) }
         waitFor("Page 1 of 11")
         rule.onNodeWithContentDescription("Contents and pages").performClick()
-        val outline = app.file!!.view.outline()
+        val outline = app.file!!.doc.view.outline()
         val target = outline.last { it.pageIndex != null && it.pageIndex!! > 0 }
         waitFor(target.title)
         rule.onNodeWithText(target.title).performClick()

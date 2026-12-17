@@ -168,11 +168,13 @@ internal object PdfCertSign {
     private fun settle(d: PDDocument, widget: org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget, page: Int, rect: PDRectangle, name: String, reason: String) {
         val pg = d.getPage(page)
         for (p in 0 until d.numberOfPages) {
+            // a fresh list: removing in place from PDFBox 2's list (on the phone) leaves the file's own list unchanged
             val pgn = d.getPage(p); val list = pgn.annotations
-            if (list.removeAll { it.cosObject === widget.cosObject }) { pgn.annotations = list; pgn.cosObject.isNeedToBeUpdated = true; pgn.cosObject.getDictionaryObject(org.apache.pdfbox.cos.COSName.ANNOTS)?.isDirect }
+            val kept = list.filter { it.cosObject !== widget.cosObject }
+            if (kept.size != list.size) { pgn.annotations = ArrayList(kept); pgn.cosObject.isNeedToBeUpdated = true }
         }
         widget.rectangle = rect; widget.page = pg; widget.setPrinted(true)
-        pg.annotations = pg.annotations.also { it.add(widget) }
+        pg.annotations = ArrayList(pg.annotations).also { it.add(widget) }
         pg.cosObject.isNeedToBeUpdated = true
         widget.cosObject.isNeedToBeUpdated = true
         d.documentCatalog.acroForm?.cosObject?.isNeedToBeUpdated = true

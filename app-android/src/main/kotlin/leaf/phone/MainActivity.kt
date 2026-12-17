@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import leaf.ui.theme.LeafTheme
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        leaf.pdf.jvm.LeafEngine.init(applicationContext) // PDFBox's fonts and tables, before any file is opened
         app = PhoneApp(applicationContext)
         debugExtras(intent)
         setContent { Root(app) }
@@ -81,7 +83,7 @@ private fun Root(app: PhoneApp) {
     }
     val reduceMotion = Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.open(uri) }
-    LeafTheme(app.theme, reduceMotion) {
+    LeafTheme(app.theme, reduceMotion) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
         when (app.screen) {
             Screen.Home -> HomeScreen(app, onOpenPicker = { picker.launch(arrayOf("application/pdf")) })
             Screen.Reader -> {
@@ -95,5 +97,6 @@ private fun Root(app: PhoneApp) {
             }
         }
         app.askPassword?.let { PasswordDialog(app, it) }
-    }
+        AppDialogs(app)
+    } }
 }

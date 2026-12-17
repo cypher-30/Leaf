@@ -40,10 +40,23 @@ class Hit(val page: Int, val match: TextMatch)
  * The reader's scrolling, zoom, drawn pages and search. All pages sit one under the other, as wide as the screen at zoom 1
  * ("base" coordinates); at zoom z a base point (x, y) is shown at (x * z - scrollX, y * z - scrollY).
  */
-class ReaderState(val view: PdfiumAndroidView, startPage: Int) {
+class ReaderState(private val viewOf: () -> PdfiumAndroidView, startPage: Int) {
+    /** The page view of the version showing now: an edit, undo or redo replaces it (and closes the old one), so it is read afresh each time. */
+    val view: PdfiumAndroidView get() = viewOf()
     // Android's UI dispatcher carries the frame clock that glides (scroll to a match, fling, double-tap zoom) need
     private val scope = CoroutineScope(SupervisorJob() + androidx.compose.ui.platform.AndroidUiDispatcher.Main)
     val pageCount = view.pageCount
+
+    /** Goes up after every edit, undo or redo: drawn pages, sharp parts and links of the old version are dropped and drawn again. */
+    var version by mutableIntStateOf(0); private set
+
+    /** Call after the document changed (edit, undo, redo, save). Same page count and sizes: round 2 edits never add or remove pages. */
+    fun changed() { base.clear(); tiles.clear(); links.clear(); version++; drawn++ }
+
+    /** Runs [draw] on the current view; null when the view was closed under it by an edit (the new version draws on the next pass). */
+    private suspend fun <T> onView(draw: (PdfiumAndroidView) -> T): T? = withContext(Dispatchers.IO) {
+        try { draw(view) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (e is IllegalStateException || e is NullPointerException) null else throw e }
+    }
 
     // ---- layout ----
     var viewportW by mutableIntStateOf(0); private set
@@ -186,12 +199,12 @@ class ReaderState(val view: PdfiumAndroidView, startPage: Int) {
         if (drawing != null) return
         drawing = scope.launch {
             launch {
-                snapshotFlow { visible() to baseWidth }.collectLatest { (range, width) ->
+                snapshotFlow { Triple(visible(), baseWidth, version) }.collectLatest { (range, width) ->
                     if (range.isEmpty()) return@collectLatest
                     val wanted = range.toList() + listOf(range.last + 1, range.first - 1, range.last + 2).filter { it in 0 until pageCount }
                     for (i in wanted) {
                         if (base.containsKey(i)) { base[i]; continue }
-                        val b = withContext(Dispatchers.IO) { view.renderBitmap(i, width) }
+                        val b = onView { it.renderBitmap(i, width) } ?: continue
                         base[i] = b.asImageBitmap()
                         trim(range)
                         drawn++
@@ -199,7 +212,7 @@ class ReaderState(val view: PdfiumAndroidView, startPage: Int) {
                 }
             }
             launch {
-                snapshotFlow { listOf(zoom, scrollX, scrollY, viewportW.toFloat(), viewportH.toFloat()) }.collectLatest { (z) ->
+                snapshotFlow { listOf(zoom, scrollX, scrollY, viewportW.toFloat(), viewportH.toFloat(), version.toFloat()) }.collectLatest { (z) ->
                     if (z <= 1.05f) { if (tiles.isNotEmpty()) { tiles.clear(); drawn++ }; return@collectLatest }
                     delay(TILE_SETTLE_MS)
                     val made = HashMap<Int, Tile>()
@@ -210,7 +223,7 @@ class ReaderState(val view: PdfiumAndroidView, startPage: Int) {
                         val right = minOf(pw, scrollX + viewportW - margin * z).toInt()
                         val bottom = minOf(heights[i] * z, scrollY + viewportH - tops[i] * z).toInt()
                         if (right - left < 2 || bottom - topPx < 2) continue
-                        val b: Bitmap = withContext(Dispatchers.IO) { view.renderPart(i, pw, left, topPx, right - left, bottom - topPx) }
+                        val b: Bitmap = onView { it.renderPart(i, pw, left, topPx, right - left, bottom - topPx) } ?: continue
                         made[i] = Tile(b.asImageBitmap(), z, left, topPx)
                     }
                     tiles.clear(); tiles.putAll(made); drawn++
@@ -230,6 +243,32 @@ class ReaderState(val view: PdfiumAndroidView, startPage: Int) {
             it.remove()
         }
     }
+
+    /** Where page point ([fx], [fy]) (fractions of page [page]) is on screen now: the reverse of [pointOn]. */
+    fun screenOf(page: Int, fx: Float, fy: Float): Offset = Offset((margin + fx * pageW) * zoom - scrollX, (tops[page] + fy * heights[page]) * zoom - scrollY)
+
+    /** Where screen point [p] falls on page [page], in fractions of the page, kept on the page (a stroke that runs off the edge stays on it). */
+    fun pointOn(page: Int, p: Offset): Pair<Float, Float> {
+        val bx = (scrollX + p.x) / zoom; val by = (scrollY + p.y) / zoom
+        return ((bx - margin) / pageW).coerceIn(0f, 1f) to ((by - tops[page]) / heights[page]).coerceIn(0f, 1f)
+    }
+
+    // ---- words on a page (for highlighting), kept for the version showing ----
+    private val charCache = HashMap<Int, leaf.pdf.PageChars>()
+    private var charVersion = -1
+
+    /** The characters of page [i] and their boxes, or null when the page has none (a picture of text). */
+    suspend fun chars(i: Int): leaf.pdf.PageChars? {
+        if (charVersion != version) { charCache.clear(); charVersion = version }
+        charCache[i]?.let { return it }
+        val v = version
+        val c = onView { it.chars(i) } ?: return null
+        if (v == version) charCache[i] = c
+        return c.takeIf { it.codes.isNotEmpty() }
+    }
+
+    /** Page width over height, for finding the nearest letter under a finger. */
+    fun aspect(i: Int) = pageW / heights[i]
 
     // ---- links ----
     private val links = HashMap<Int, List<PageLink>>()

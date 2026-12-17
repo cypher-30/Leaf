@@ -13,7 +13,6 @@ import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDResources
 import org.apache.pdfbox.pdmodel.common.PDStream
-import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceCMYK
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject
 import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory
@@ -122,7 +121,7 @@ internal object PdfImages {
     fun extract(d: PDDocument, index: Int, id: String): ExtractedImage {
         val (f, _) = pick(d, index, id)
         val img = f.image
-        if (img is PDImageXObject && img.suffix?.lowercase() in setOf("jpg", "jpeg") && img.colorSpace !is PDDeviceCMYK) {
+        if (img is PDImageXObject && img.suffix?.lowercase() in setOf("jpg", "jpeg") && !isCmyk(img.colorSpace)) {
             val raw = try { img.createInputStream(listOf(COSName.DCT_DECODE.name)).use { it.readBytes() } } catch (e: Exception) { null }
             if (raw != null && raw.size > 3 && raw[0] == 0xFF.toByte() && raw[1] == 0xD8.toByte()) return ExtractedImage(raw, "jpg")
         }

@@ -338,7 +338,7 @@ internal object TextRuns {
         val shown = gone.toList().distinct().joinToString(" ") { "\"$it\"" }
         val pick = fonts.choose(font, newText) ?: return TextEditCheck(
             TextEditKind.Impossible,
-            "The PDF's font ($name) has no $shown, and no font on this PC has every letter you typed.", null, gone, wide, align,
+            "The PDF's font ($name) has no $shown, and no font on $THIS_DEVICE has every letter you typed.", null, gone, wide, align,
         )
         return TextEditCheck(
             TextEditKind.Redraw,
@@ -430,22 +430,19 @@ internal object TextRuns {
     private fun COSNumberOf(v: Float): COSBase = org.apache.pdfbox.cos.COSFloat(v)
 }
 
-/** Stand-in fonts for lines the PDF's own font cannot draw, taken from this PC (Windows' Fonts folder, or `leaf.fontdir`). */
+/**
+ * A family of stand-in fonts: [display] name, [keys] found in PDF font names it stands in for, [files] regular, bold, italic, bold italic
+ * (a missing style falls back to the regular file), and its [role]: "sans", "serif" or "mono". The lists are per platform (Platform.kt).
+ */
+internal class FallbackFamily(val display: String, val keys: List<String>, val files: List<String>, val role: String)
+
+/** Stand-in fonts for lines the PDF's own font cannot draw, taken from the device's own fonts ([FONT_DIR] and [FALLBACK_FAMILIES] in Platform.kt, or `leaf.fontdir`). */
 internal class FallbackFonts(private val dir: java.io.File = defaultDir()) {
     class Choice(val file: java.io.File, val display: String)
-    private class Family(val display: String, val keys: List<String>, val files: List<String>)
 
-    private val families = listOf(
-        Family("Georgia", listOf("georgia"), listOf("georgia.ttf", "georgiab.ttf", "georgiai.ttf", "georgiaz.ttf")),
-        Family("Calibri", listOf("calibri"), listOf("calibri.ttf", "calibrib.ttf", "calibrii.ttf", "calibriz.ttf")),
-        Family("Times New Roman", listOf("times", "tinos", "liberationserif"), listOf("times.ttf", "timesbd.ttf", "timesi.ttf", "timesbi.ttf")),
-        Family("Arial", listOf("arial", "helvetica", "liberationsans", "arimo"), listOf("arial.ttf", "arialbd.ttf", "ariali.ttf", "arialbi.ttf")),
-        Family("Courier New", listOf("courier", "liberationmono", "cour"), listOf("cour.ttf", "courbd.ttf", "couri.ttf", "courbi.ttf")),
-        Family("Verdana", listOf("verdana"), listOf("verdana.ttf", "verdanab.ttf", "verdanai.ttf", "verdanaz.ttf")),
-        Family("Segoe UI", listOf("segoeui", "segoe"), listOf("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf")),
-    )
+    private val families = FALLBACK_FAMILIES
 
-    /** Picks the closest family on this PC that has every letter of [text]: same family name, then same kind (serif, mono, sans), then any. */
+    /** Picks the closest family on this device that has every letter of [text]: same family name, then same kind (serif, mono, sans), then any. */
     fun choose(font: PDFont, text: String): Choice? {
         val name = (font.name ?: "").substringAfter('+').lowercase().filter { it.isLetter() }
         val desc = font.fontDescriptor
@@ -454,11 +451,12 @@ internal class FallbackFonts(private val dir: java.io.File = defaultDir()) {
         val style = when { bold && italic -> 3; italic -> 2; bold -> 1; else -> 0 }
         val byName = families.filter { f -> f.keys.any { it in name } }
         val kind = when {
-            desc?.isFixedPitch == true -> "Courier New"
-            desc?.isSerif == true -> "Times New Roman"
-            else -> "Arial"
+            desc?.isFixedPitch == true -> "mono"
+            desc?.isSerif == true -> "serif"
+            else -> "sans"
         }
-        val order = (byName + families.filter { it.display == kind } + families.filter { it.display in listOf("Arial", "Times New Roman", "Segoe UI", "Georgia", "Calibri", "Verdana") }).distinct()
+        // the family named in the PDF, then the first of the same kind, then every non-mono family in the platform's order
+        val order = (byName + listOfNotNull(families.firstOrNull { it.role == kind }) + families.filter { it.role != "mono" }).distinct()
         for (f in order) {
             val file = java.io.File(dir, f.files[style]).takeIf { it.exists() } ?: java.io.File(dir, f.files[0]).takeIf { it.exists() && style == 0 } ?: continue
             if (covers(file, text)) return Choice(file, f.display + when (style) { 1 -> " Bold"; 2 -> " Italic"; 3 -> " Bold Italic"; else -> "" })
@@ -472,13 +470,13 @@ internal class FallbackFonts(private val dir: java.io.File = defaultDir()) {
 
     /** Embeds the chosen font (only the letters used) into [d]. */
     fun load(d: PDDocument, font: PDFont, text: String): PDFont {
-        val pick = choose(font, text) ?: throw IllegalStateException("No font on this PC has every letter you typed.")
+        val pick = choose(font, text) ?: throw IllegalStateException("No font on $THIS_DEVICE has every letter you typed.")
         return try { PDType0Font.load(d, pick.file) } catch (e: java.io.IOException) {
-            throw IllegalStateException("Windows does not let Leaf copy ${pick.display} into a PDF.")
+            throw IllegalStateException("$THIS_DEVICE_SYSTEM does not let Leaf copy ${pick.display} into a PDF.".replaceFirstChar { it.uppercase() })
         }
     }
 
     companion object {
-        fun defaultDir(): java.io.File = java.io.File(System.getProperty("leaf.fontdir") ?: ((System.getenv("WINDIR") ?: "C:\\Windows") + "\\Fonts"))
+        fun defaultDir(): java.io.File = System.getProperty("leaf.fontdir")?.let { java.io.File(it) } ?: FONT_DIR
     }
 }
