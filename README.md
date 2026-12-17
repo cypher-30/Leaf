@@ -2,7 +2,7 @@
 
 A free, offline PDF editor for Windows, written in Kotlin with Compose Desktop. It aims to be easier to understand than the usual PDF tools: plain words, one right-hand panel per task, and every state (loading, empty, error, light, dark, reduced motion) designed.
 
-> **Status: work in progress, personal project.** Windows only. An Android app is planned for after the Windows app is finished. 79 of the 81 planned features are verified (by an automated test driver or by hands-on testing in a real window); 2 are still being finished: editing existing text on files from other programs, and empty signature fields. Nothing here is a finished release.
+> **Status: work in progress, personal project.** Windows only. An Android app is planned for after the Windows app is finished. 79 of the 81 planned features are verified (by an automated test driver or by hands-on testing in a real window). Empty signature boxes are built and waiting for hands-on testing; editing existing text still needs testing on files made by other programs. Nothing here is a finished release.
 
 ## Principles
 
