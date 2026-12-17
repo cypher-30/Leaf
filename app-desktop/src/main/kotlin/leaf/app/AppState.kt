@@ -683,7 +683,7 @@ class AppState(
     var organiseColumns = 1
 
     /** True when plain keys (Space, Home, End, arrows) belong to the reader: it is showing and no text box could be using them. */
-    val readingKeysFree: Boolean get() = readerVisible && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !speechOpen && !accessOpen && !measureEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
+    val readingKeysFree: Boolean get() = readerVisible && !pageBoxFocused && !searchOpen && !signOpen && !addPictureOpen && !redactOpen && !detailsOpen && !marksOpen && !sizeOpen && !linksOpen && !eraseOpen && !imagesOpen && !formBuildOpen && !certOpen && !combineEditing && !speechOpen && !accessOpen && !measureEditing && !summaryOpen && !attachOpen && !compareOpen && !readBoxEditing && !stampsOpen && !editTextOpen && !noteEditing && !formEditing && !paletteOpen && passwordPrompt == null
 
     /** The Menu key or Shift+F10: opens the right-click menu for the page you are on (the first chosen page in Organise). */
     fun openPageMenuFromKeyboard() {
@@ -4177,6 +4177,20 @@ class AppState(
     }
     fun saveCopy(f: File) = guarded("save a copy", "Saving a copy") { it.doc.saveCopy(f) }
     fun goToPage(i: Int) { scrollFraction = 0f; scrollRequest = i }
+
+    /** True while the toolbar's page box has the keyboard: the reading keys (arrows, Space, Home, Page Down) then belong to it. */
+    var pageBoxFocused by mutableStateOf(false)
+    /** Goes up by one each time Ctrl+G asks for the page box; the toolbar focuses it. */
+    var pageBoxAsk by mutableStateOf(0)
+    fun askPageBox(): Boolean { if (doc == null || !readerVisible) return false; pageBoxAsk++; return true }
+
+    /** Goes to the page number typed in the toolbar's box. Null when it went; otherwise a plain sentence saying why not. */
+    fun goToTypedPage(text: String): String? {
+        val n = active?.doc?.view?.pageCount ?: return "No file is open."
+        val p = text.trim().toIntOrNull() ?: return "Type a page number from 1 to $n."
+        if (p < 1 || p > n) return if (n == 1) "This file has only 1 page." else "There is no page $p. This file has pages 1 to $n."
+        goToPage(p - 1); return null
+    }
 
     /** Only web and email addresses are ever opened, and only after the user confirms; other kinds are refused with a plain message. */
     fun followLink(l: PageLink) {

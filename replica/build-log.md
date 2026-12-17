@@ -777,3 +777,10 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - Wording: the offline guard refused "sign in" (account wording), so the panel says "Choose the one to sign".
 - Tests: `FormBuildTest.anEmptySignatureBoxIsDrawnMovedAndKeptApartFromFillInFields`, `CertSignTest.signingIntoAnEmptyBoxUsesThatBoxAndChecksOut`, `FormBuildUiTest.anEmptySignatureBoxIsMadeAndThenSignedFromTheSigningPanel`; driver `f034_fields.py` 6/6. Full runs: engine 437/437, app 458 with 1 failure (the wording guard), fixed and rerun.
 - **Not checked:** the signed box in Adobe Reader or another reader; boxes made by other programs (only Leaf's own were signed); real mouse in the real window (the user's check).
+
+## 2026-12-17: typed page box in the toolbar
+- `LeafPageBox` (ui-core `PageBox.kt`): the page you are on as a small box, then "of 11" ("/ 11" under 760 dp, where "Page" is also left out). Clicking or Ctrl+G chooses the whole number so typing replaces it (the focusing click's cursor move is ignored once; without that, click-then-7 gave "71"); only digits are taken; Enter goes there and gives the keyboard back to the reader; Esc puts the number back.
+- A wrong number gets a plain message under the box ("There is no page 40. This file has pages 1 to 11.") and nothing moves (`AppState.goToTypedPage`).
+- While the box has the keyboard (`AppState.pageBoxFocused`), the window's reading keys (arrows, Space, Home/End, Page Up/Down) and Esc go to the box; Ctrl shortcuts other than text editing still work. Ctrl+G is listed in Settings > Shortcuts.
+- Tests: `PageBoxTest` 2; driver `page_box.py` 6/6; reader, focus_ring, wheel_scroll and f075_folding scenarios rerun and pass with the new toolbar. Renders light/dark at 700 and 1280 wide (`reader-*.png`).
+- Not checked: the real window with a real mouse and keyboard (the user's check); 150% scale is not rendered separately (the box is sized in dp from tokens).

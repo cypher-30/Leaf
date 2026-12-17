@@ -498,7 +498,11 @@ private fun ReaderToolbar(state: AppState, doc: leaf.pdf.PdfDocument, widthDp: F
         }
         // Middle: where you are and how big
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
-            Txt(if (narrow) "${state.currentPage + 1} / ${doc.view.pageCount}" else "Page ${state.currentPage + 1} of ${doc.view.pageCount}", Leaf.type.caption, c.textMuted, Modifier.padding(end = LeafSpace.s3.dp))
+            val pageBox = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(state.pageBoxAsk) { if (state.pageBoxAsk > 0) runCatching { pageBox.requestFocus() } }
+            if (!narrow) Txt("Page", Leaf.type.caption, c.textMuted, Modifier.padding(end = LeafSpace.s2.dp))
+            LeafPageBox(state.currentPage + 1, doc.view.pageCount, { state.goToTypedPage(it) }, Modifier.padding(end = LeafSpace.s3.dp), short = narrow,
+                focusRequester = pageBox, onFocus = { state.pageBoxFocused = it })
             LeafIconButton(LeafIcons.ZoomOut, "Zoom out (Ctrl+scroll)", { state.zoom = (state.zoom / 1.2f).coerceAtLeast(0.25f) })
             Txt("${(state.zoom * 100).toInt()}%", Leaf.type.label, c.textMuted, Modifier.width(44.dp))
             LeafIconButton(LeafIcons.ZoomIn, "Zoom in (Ctrl+scroll)", { state.zoom = (state.zoom * 1.2f).coerceAtMost(5f) })

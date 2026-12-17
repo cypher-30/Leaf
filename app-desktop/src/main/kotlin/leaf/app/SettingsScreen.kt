@@ -43,6 +43,7 @@ val SHORTCUTS = listOf(
     "Next / previous match (in Find)" to "Enter / Shift+Enter",
     "Find a tool or file" to "Ctrl+K",
     "Settings" to "Ctrl+,",
+    "Go to a page: type its number in the toolbar's page box" to "Ctrl+G, then the number and Enter",
     "Zoom the page" to "Ctrl+scroll",
     "Reading view: only the pages, in a bigger view" to "Ctrl+Shift+R",
     "Full screen" to "F11",

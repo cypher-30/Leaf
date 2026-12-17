@@ -306,7 +306,9 @@ class WindowPickers(private val frame: () -> Frame) : LeafPickers {
 
 /** The window's keyboard shortcuts as one function, so the real window and the test driver use exactly the same rules. */
 fun leafKeyHandler(state: AppState, pickers: LeafPickers): (androidx.compose.ui.input.key.KeyEvent) -> Boolean = { e ->
-            if (e.type == KeyEventType.KeyDown && e.key == Key.F11 && state.doc != null && !state.paletteOpen) { state.toggleFullscreen(); true }
+            // typing a page number in the toolbar: plain keys and text editing belong to the box, other shortcuts still work
+            if (state.pageBoxFocused && e.key != Key.F11 && (!e.isCtrlPressed || e.key == Key.A || e.key == Key.C || e.key == Key.V || e.key == Key.X || e.key == Key.Z || e.key == Key.Y)) false
+            else if (e.type == KeyEventType.KeyDown && e.key == Key.F11 && state.doc != null && !state.paletteOpen) { state.toggleFullscreen(); true }
             else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && state.fullscreen && !state.paletteOpen && !state.noteEditing && !state.formEditing) { state.exitFullscreen(); true }
             else if (e.type == KeyEventType.KeyDown && (e.key == Key.PageDown || e.key == Key.PageUp) && !e.isCtrlPressed && !e.isAltPressed && state.readerVisible && !state.paletteOpen && !state.noteEditing && !state.formEditing && state.passwordPrompt == null) {
                 state.pageStep(if (e.key == Key.PageDown) 1 else -1); true
@@ -358,6 +360,7 @@ fun leafKeyHandler(state: AppState, pickers: LeafPickers): (androidx.compose.ui.
                 Key.F -> { if (state.doc != null) { state.openSearch(); true } else false }
                 Key.P -> { state.openPrint() }
                 Key.R -> { if (e.isShiftPressed && state.doc != null) { state.toggleReadingView(); true } else false }
+                Key.G -> state.askPageBox()
                 else -> false
             }
 }
