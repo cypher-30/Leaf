@@ -147,10 +147,14 @@ class PhoneRound1Test {
 
     @Test fun theWindowColourMatchesTheTokens() {
         val ctx = rule.activity
-        val light = ctx.resources.getColor(R.color.leaf_window, null)
-        assertEquals(LightColors.bg.toArgbInt(), light, "values/colors.xml leaf_window must equal the bg token")
-        val night = android.content.res.Configuration(ctx.resources.configuration).apply { uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or android.content.res.Configuration.UI_MODE_NIGHT_YES }
-        val dark = ctx.createConfigurationContext(night).resources.getColor(R.color.leaf_window, null)
+        fun windowColour(night: Boolean): Int {
+            val cfg = android.content.res.Configuration(ctx.resources.configuration)
+            val mode = if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO
+            cfg.uiMode = (cfg.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or mode
+            return ctx.createConfigurationContext(cfg).resources.getColor(R.color.leaf_window, null)
+        }
+        assertEquals(LightColors.bg.toArgbInt(), windowColour(false), "values/colors.xml leaf_window must equal the bg token")
+        val dark = windowColour(true)
         assertEquals(DarkColors.bg.toArgbInt(), dark, "values-night/colors.xml leaf_window must equal the dark bg token")
     }
 

@@ -41,7 +41,8 @@ class Hit(val page: Int, val match: TextMatch)
  * ("base" coordinates); at zoom z a base point (x, y) is shown at (x * z - scrollX, y * z - scrollY).
  */
 class ReaderState(val view: PdfiumAndroidView, startPage: Int) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Android's UI dispatcher carries the frame clock that glides (scroll to a match, fling, double-tap zoom) need
+    private val scope = CoroutineScope(SupervisorJob() + androidx.compose.ui.platform.AndroidUiDispatcher.Main)
     val pageCount = view.pageCount
 
     // ---- layout ----

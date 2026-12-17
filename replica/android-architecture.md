@@ -1,6 +1,6 @@
 # Leaf on the phone: architecture from the spike (2026-12-17)
 
-**Approved by the user, 2026-12-17:** the four omissions below are accepted; the three could-be-rebuilt items (qpdf fast web view, DjVu, plain ePub) are built in a later round, after the main port. Still open: the Kotlin version question and the OCR languages.
+**Approved by the user, 2026-12-17:** the four omissions below are accepted; the three could-be-rebuilt items (qpdf fast web view, DjVu, plain ePub) are built in a later round, after the main port. Settled the same day: one build on Kotlin 2.4.20; the phone ships the seven Windows OCR languages. **Round 1 done 2026-12-17** (see `replica/build-log.md`); `android_status` in `replica/features.csv` tracks the phone.
 
 Phase B of the plan. Everything below was tried on the user's own phone over USB unless it says otherwise.
 
