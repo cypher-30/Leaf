@@ -258,6 +258,16 @@
       "date": "2026-12-17",
       "by": "user",
       "decision": "Phone app: Settings offers System / Light / Dark; default System (follow the phone)."
+    },
+    {
+      "date": "2026-12-17",
+      "by": "user",
+      "decision": "Phone app leaves out, as not possible offline and free: Office files to PDF (F056; text and web pages stay), Mobi/AZW3/FB2/CBR (F009; CBZ stays), XPS (F009), PDF/A (F058)."
+    },
+    {
+      "date": "2026-12-17",
+      "by": "user",
+      "decision": "Phone app builds later (after the main port rounds): fast web view via qpdf built for Android (F060), DjVu via DjVuLibre once its licence is checked (F009), plain ePub via the web view (F009)."
     }
   ]
 }

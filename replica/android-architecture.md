@@ -1,5 +1,7 @@
 # Leaf on the phone: architecture from the spike (2026-12-17)
 
+**Approved by the user, 2026-12-17:** the four omissions below are accepted; the three could-be-rebuilt items (qpdf fast web view, DjVu, plain ePub) are built in a later round, after the main port. Still open: the Kotlin version question and the OCR languages.
+
 Phase B of the plan. Everything below was tried on the user's own phone over USB unless it says otherwise.
 
 **Phone:** OPPO CPH2159, Android 13 (API 33), arm64-v8a, 1080 x 2400 at 480 dpi.
