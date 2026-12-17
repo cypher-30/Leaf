@@ -11,7 +11,6 @@ import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDResources
 import org.apache.pdfbox.pdmodel.common.PDRectangle
 import org.apache.pdfbox.pdmodel.font.PDType1Font
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import org.apache.pdfbox.pdmodel.graphics.color.PDColor
 import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget
@@ -41,7 +40,7 @@ import org.apache.pdfbox.pdmodel.interactive.form.PDTextField
 internal object PdfFormBuild {
     private val HELV = COSName.getPDFName("Helv")
     private const val MIN_SIDE = 6f
-    private val helvetica by lazy { PDType1Font(Standard14Fonts.FontName.HELVETICA) }
+    private val helvetica by lazy { helvetica() }
 
     private fun latin(text: String, what: String) {
         try { helvetica.encode(text) } catch (e: IllegalArgumentException) {

@@ -64,15 +64,3 @@ internal class PictureOverlay(private val file: File) {
     }
 }
 
-/** [img] (stored turned against the page) turned clockwise by [turn] degrees, so it reads upright as displayed. */
-internal fun uprightPicture(img: BufferedImage, turn: Int): BufferedImage {
-    if (turn == 0) return img
-    val w = img.width; val h = img.height
-    val swap = turn == 90 || turn == 270
-    val out = BufferedImage(if (swap) h else w, if (swap) w else h, BufferedImage.TYPE_INT_ARGB)
-    for (y in 0 until h) for (x in 0 until w) {
-        val (nx, ny) = when (turn) { 90 -> (h - 1 - y) to x; 180 -> (w - 1 - x) to (h - 1 - y); else -> y to (w - 1 - x) }
-        out.setRGB(nx, ny, img.getRGB(x, y))
-    }
-    return out
-}

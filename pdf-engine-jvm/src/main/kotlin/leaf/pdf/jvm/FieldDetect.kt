@@ -10,7 +10,6 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImage
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget
 import org.apache.pdfbox.text.PDFTextStripper
 import org.apache.pdfbox.text.TextPosition
-import java.awt.geom.Point2D
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -27,14 +26,14 @@ internal object PdfFieldDetect {
 
     private class Collect(page: PDPage, val frame: PageFrame) : PDFGraphicsStreamEngine(page) {
         val rects = ArrayList<Rect>(); val lines = ArrayList<HLine>()
-        private val pts = ArrayList<Point2D>(); private var rectPts: ArrayList<List<Point2D>> = ArrayList(); private var cur = Point2D.Float()
-        private fun disp(p: Point2D): Pair<Float, Float> {
+        private val pts = ArrayList<GPoint>(); private var rectPts: ArrayList<List<GPoint>> = ArrayList(); private var cur: GPoint = gpoint(0f, 0f)
+        private fun disp(p: GPoint): Pair<Float, Float> {
             // user space -> displayed points from the top-left (inverse of PageFrame.point)
             val f = frame; val w = f.displayedWidth; val h = f.displayedHeight
-            val a = f.fractions(p.x.toFloat(), p.y.toFloat(), p.x.toFloat(), p.y.toFloat())
+            val a = f.fractions(p.fx, p.fy, p.fx, p.fy)
             return a.left * w to a.top * h
         }
-        private fun addRect(r: List<Point2D>, stroked: Boolean, filled: Boolean) {
+        private fun addRect(r: List<GPoint>, stroked: Boolean, filled: Boolean) {
             val d = r.map { disp(it) }
             val l = d.minOf { it.first }; val rr = d.maxOf { it.first }; val t = d.minOf { it.second }; val b = d.maxOf { it.second }
             val white = filled && runCatching { val c = graphicsState.nonStrokingColor.toRGB(); (c shr 16 and 255) > 235 && (c shr 8 and 255) > 235 && (c and 255) > 235 }.getOrDefault(false)
@@ -48,18 +47,18 @@ internal object PdfFieldDetect {
             }
             pts.clear(); rectPts = ArrayList()
         }
-        override fun appendRectangle(p0: Point2D, p1: Point2D, p2: Point2D, p3: Point2D) { rectPts.add(listOf(p0, p1, p2, p3)) }
+        override fun appendRectangle(p0: GPoint, p1: GPoint, p2: GPoint, p3: GPoint) { rectPts.add(listOf(p0, p1, p2, p3)) }
         override fun drawImage(pdImage: PDImage) {}
-        override fun clip(windingRule: Int) {}
-        override fun moveTo(x: Float, y: Float) { cur = Point2D.Float(x, y); pts.clear(); pts += Point2D.Float(x, y) }
-        override fun lineTo(x: Float, y: Float) { cur = Point2D.Float(x, y); pts += Point2D.Float(x, y) }
-        override fun curveTo(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) { cur = Point2D.Float(x3, y3); pts += Point2D.Float(x3, y3); pts += Point2D.Float(x3, y3) }
-        override fun getCurrentPoint(): Point2D = cur
+        override fun clip(windingRule: Winding) {}
+        override fun moveTo(x: Float, y: Float) { cur = gpoint(x, y); pts.clear(); pts += gpoint(x, y) }
+        override fun lineTo(x: Float, y: Float) { cur = gpoint(x, y); pts += gpoint(x, y) }
+        override fun curveTo(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) { cur = gpoint(x3, y3); pts += gpoint(x3, y3); pts += gpoint(x3, y3) }
+        override fun getCurrentPoint(): GPoint = cur
         override fun closePath() {}
         override fun endPath() { pts.clear(); rectPts = ArrayList() }
         override fun strokePath() = finish(true, false)
-        override fun fillPath(windingRule: Int) = finish(false, true)
-        override fun fillAndStrokePath(windingRule: Int) = finish(true, true)
+        override fun fillPath(windingRule: Winding) = finish(false, true)
+        override fun fillAndStrokePath(windingRule: Winding) = finish(true, true)
         override fun shadingFill(shadingName: org.apache.pdfbox.cos.COSName) {}
     }
 

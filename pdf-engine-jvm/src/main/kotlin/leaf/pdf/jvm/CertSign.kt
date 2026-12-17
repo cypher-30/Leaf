@@ -11,7 +11,6 @@ import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.common.PDRectangle
 import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.font.PDType1Font
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream
 import org.apache.pdfbox.pdmodel.PDResources
@@ -183,7 +182,7 @@ internal object PdfCertSign {
         PDPageContentStream(d, ap, ap.stream.createOutputStream()).use { c ->
             c.setNonStrokingColor(0.97f, 0.99f, 0.97f); c.addRect(0f, 0f, rect.width, rect.height); c.fill()
             c.setStrokingColor(0.18f, 0.49f, 0.29f); c.setLineWidth(1f); c.addRect(0.5f, 0.5f, rect.width - 1f, rect.height - 1f); c.stroke()
-            val font = PDType1Font(Standard14Fonts.FontName.HELVETICA)
+            val font = helvetica()
             // each line steps down by its own size first, so a big name never runs into the small line above it
             var y = rect.height - 3f
             fun line(text: String, size: Float) { y -= size; if (y < 1f) return; c.beginText(); c.setFont(font, size); c.setNonStrokingColor(0.1f, 0.1f, 0.1f); c.newLineAtOffset(5f, y); c.showText(safe(text, font)); c.endText(); y -= 2f }

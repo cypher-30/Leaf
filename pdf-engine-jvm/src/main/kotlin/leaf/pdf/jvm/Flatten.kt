@@ -11,7 +11,6 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation
 import org.apache.pdfbox.pdmodel.interactive.form.PDTerminalField
 import org.apache.pdfbox.util.Matrix
-import java.awt.geom.Point2D
 
 /**
  * Makes notes and form answers part of the page. A note is drawn with the picture it already has (spec 12.5.5: its box, turned by its own matrix, is
@@ -82,11 +81,10 @@ internal object PdfFlatten {
         if (r.size() < 4) return null
         val v = r.toFloatArray(); val xs = listOf(v[0], v[2]); val ys = listOf(v[1], v[3])
         val rl = xs.min(); val rb = ys.min(); val rw = xs.max() - rl; val rh = ys.max() - rb
-        val t = matrix.createAffineTransform()
-        val corners = listOf(Point2D.Float(bbox.lowerLeftX, bbox.lowerLeftY), Point2D.Float(bbox.upperRightX, bbox.lowerLeftY), Point2D.Float(bbox.upperRightX, bbox.upperRightY), Point2D.Float(bbox.lowerLeftX, bbox.upperRightY))
-            .map { t.transform(it, Point2D.Float()) as Point2D.Float }
-        val tl = corners.minOf { it.x }; val tb = corners.minOf { it.y }
-        val tw = corners.maxOf { it.x } - tl; val th = corners.maxOf { it.y } - tb
+        val corners = listOf(bbox.lowerLeftX to bbox.lowerLeftY, bbox.upperRightX to bbox.lowerLeftY, bbox.upperRightX to bbox.upperRightY, bbox.lowerLeftX to bbox.upperRightY)
+            .map { (x, y) -> matrix.moved(x, y) }
+        val tl = corners.minOf { it.first }; val tb = corners.minOf { it.second }
+        val tw = corners.maxOf { it.first } - tl; val th = corners.maxOf { it.second } - tb
         if (tw <= 0f || th <= 0f || rw <= 0f || rh <= 0f) return null
         val sx = rw / tw; val sy = rh / th
         return Matrix(sx, 0f, 0f, sy, rl - sx * tl, rb - sy * tb)

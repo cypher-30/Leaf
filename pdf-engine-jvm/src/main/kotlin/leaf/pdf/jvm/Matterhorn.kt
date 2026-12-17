@@ -24,7 +24,7 @@ internal object MatterhornChecks {
             val stack = ArrayList<Boolean>() // true: tagged (MCID) or decoration
             var bad = false
             var last: Any? = null; var before: Any? = null
-            for (t in runCatching { PDFStreamParser(d.getPage(p)).parse() }.getOrDefault(emptyList())) {
+            for (t in runCatching { parseTokens(d.getPage(p)) }.getOrDefault(emptyList())) {
                 if (t is Operator) {
                     when (t.name) {
                         "BMC" -> stack += (last as? COSName)?.name == "Artifact"
@@ -49,7 +49,7 @@ internal object MatterhornChecks {
         for (page in d.pages) for (a in page.annotations) {
             if (a is PDAnnotationPopup || a.isHidden) continue
             val ap = a.normalAppearanceStream ?: continue
-            val tokens = runCatching { PDFStreamParser(ap).parse() }.getOrDefault(emptyList())
+            val tokens = runCatching { parseTokens(ap) }.getOrDefault(emptyList())
             var current: COSName? = null
             for (i in tokens.indices) {
                 val t = tokens[i]

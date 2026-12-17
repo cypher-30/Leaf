@@ -65,7 +65,7 @@ private const val CLIPPED = "This text is also used as a cut-out shape, which Le
 internal object TextRuns {
     /** Finds the lines of text on [page]. Invisible text (the hidden layer under a scan) is left out; pictures drawn by forms (Do) are not looked into. */
     fun scan(page: PDPage): Scan {
-        val tokens: List<Any> = try { PDFStreamParser(page).parse() } catch (e: Exception) { return Scan(emptyList(), emptyList()) }
+        val tokens: List<Any> = try { parseTokens(page) } catch (e: Exception) { return Scan(emptyList(), emptyList()) }
         val shows = try { interpret(page, tokens) } catch (e: Exception) { emptyList() }
         return Scan(tokens, group(shows))
     }
@@ -257,7 +257,7 @@ internal object TextRuns {
         if (font is PDVectorFont) {
             for ((code, uni) in coded) {
                 if (uni.isBlank()) continue // a space has no outline
-                val drawn = try { font.hasGlyph(code) && !font.getPath(code).bounds2D.isEmpty } catch (e: Exception) { true }
+                val drawn = try { font.hasGlyph(code) && glyphHasInk(font, code) } catch (e: Exception) { true }
                 if (!drawn) return false
             }
         }
@@ -467,10 +467,7 @@ internal class FallbackFonts(private val dir: java.io.File = defaultDir()) {
     }
 
     private fun covers(file: java.io.File, text: String): Boolean = try {
-        org.apache.fontbox.ttf.TTFParser().parse(org.apache.pdfbox.io.RandomAccessReadBufferedFile(file)).use { ttf ->
-            val cmap = ttf.getUnicodeCmapLookup(false)
-            text.codePoints().toArray().all { cp -> Character.isWhitespace(cp) || cmap.getGlyphId(cp) > 0 }
-        }
+        ttfCovers(file, text)
     } catch (e: Exception) { false }
 
     /** Embeds the chosen font (only the letters used) into [d]. */

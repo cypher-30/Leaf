@@ -172,8 +172,9 @@ internal object NoteWriter {
     /** Moves and resizes a picture or text box note. Other kinds are refused (they keep their place; delete and add again). */
     fun setRect(d: PDDocument, id: String, rect: PageRect) {
         val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
-        if (a is PDAnnotationFreeText) {
-            NoteText.moveTo(d, page, a, rect)
+        val box = asFreeText(a)
+        if (box != null) {
+            NoteText.moveTo(d, page, box, rect)
             a.setModifiedDate(Calendar.getInstance())
             return
         }
@@ -185,19 +186,19 @@ internal object NoteWriter {
     /** Changes the size and/or colour of a text box; see [leaf.pdf.PdfDocument.styleTextBox]. */
     fun styleTextBox(d: PDDocument, id: String, sizePt: Float?, colour: Int?) {
         val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
-        require(a is PDAnnotationFreeText) { "Only text boxes have a size and colour to change." }
+        val box = requireNotNull(asFreeText(a)) { "Only text boxes have a size and colour to change." }
         require(sizePt == null || sizePt in 4f..200f) { "That text size is not possible. Use a size between 4 and 200 points." }
-        NoteText.rebuild(d, page, a, a.contents ?: "", sizePt, colour)
+        NoteText.rebuild(d, page, box, a.contents ?: "", sizePt, colour)
         a.setModifiedDate(Calendar.getInstance())
     }
 
     /** Turns a text box a quarter turn at a time; see [leaf.pdf.PdfDocument.turnTextBox]. */
     fun turnTextBox(d: PDDocument, id: String, quarterTurns: Int) {
         val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
-        require(a is PDAnnotationFreeText) { "Only text boxes can be turned here. Pictures have their own Turn buttons under Add picture." }
+        val box = requireNotNull(asFreeText(a)) { "Only text boxes can be turned here. Pictures have their own Turn buttons under Add picture." }
         val q = ((quarterTurns % 4) + 4) % 4
         if (q == 0) return
-        NoteText.turn(d, page, a, q)
+        NoteText.turn(d, page, box, q)
         a.setModifiedDate(Calendar.getInstance())
     }
 
@@ -207,7 +208,7 @@ internal object NoteWriter {
         require(a is PDAnnotationRubberStamp && a.name == NotePicture.NAME) { "Only pictures can be turned or cropped." }
         val f = PageFrame(page)
         val png = requireNotNull(NotePicture.upright(a, f.turn)) { "Leaf could not find the picture in this note." }
-        var img = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(png)) ?: throw IllegalArgumentException("Leaf could not read the picture in this note.")
+        var img = decodeRaster(png) ?: throw IllegalArgumentException("Leaf could not read the picture in this note.")
         val r = a.rectangle.let { f.fractions(it.lowerLeftX, it.lowerLeftY, it.upperRightX, it.upperRightY) }
         val pageW = f.displayedWidth; val pageH = f.displayedHeight
         var left = r.left * pageW; var top = r.top * pageH; var w = (r.right - r.left) * pageW; var h = (r.bottom - r.top) * pageH
@@ -215,13 +216,13 @@ internal object NoteWriter {
             require(keep.left >= 0f && keep.top >= 0f && keep.right <= 1f && keep.bottom <= 1f && keep.right - keep.left >= 0.05f && keep.bottom - keep.top >= 0.05f) { "That crop leaves too little of the picture." }
             val x0 = (keep.left * img.width).toInt(); val y0 = (keep.top * img.height).toInt()
             val x1 = (keep.right * img.width).toInt().coerceAtLeast(x0 + 1); val y1 = (keep.bottom * img.height).toInt().coerceAtLeast(y0 + 1)
-            img = copyOf(img.getSubimage(x0, y0, x1.coerceAtMost(img.width) - x0, y1.coerceAtMost(img.height) - y0))
+            img = img.croppedCopy(x0, y0, x1.coerceAtMost(img.width) - x0, y1.coerceAtMost(img.height) - y0)
             left += keep.left * w; top += keep.top * h
             w *= keep.right - keep.left; h *= keep.bottom - keep.top
         }
         val turns = ((quarterTurns % 4) + 4) % 4
         if (turns != 0) {
-            img = turnClockwise(img, turns)
+            img = img.turnedClockwise(turns)
             if (turns % 2 == 1) { val cx = left + w / 2; val cy = top + h / 2; val nw = h; val nh = w; w = nw; h = nh; left = cx - w / 2; top = cy - h / 2 }
         }
         // a turned or kept picture is never bigger than the page, and stays on it
@@ -239,18 +240,12 @@ internal object NoteWriter {
         require(a is PDAnnotationRubberStamp && a.name == NotePicture.NAME) { "Only pictures can be turned." }
         val f = PageFrame(page)
         val png = requireNotNull(NotePicture.upright(a, f.turn)) { "Leaf could not find the picture in this note." }
-        val img = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(png)) ?: throw IllegalArgumentException("Leaf could not read the picture in this note.")
+        val img = decodeRaster(png) ?: throw IllegalArgumentException("Leaf could not read the picture in this note.")
         val rad = Math.toRadians(degrees.toDouble())
         val cos = kotlin.math.abs(kotlin.math.cos(rad)); val sin = kotlin.math.abs(kotlin.math.sin(rad))
         val nwPx = kotlin.math.ceil(img.width * cos + img.height * sin).toInt(); val nhPx = kotlin.math.ceil(img.width * sin + img.height * cos).toInt()
         require(nwPx.toLong() * nhPx <= 40_000_000L) { "That picture is too big to turn. Make it smaller first." }
-        val out = java.awt.image.BufferedImage(nwPx, nhPx, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-        out.createGraphics().apply {
-            setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-            setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-            translate(nwPx / 2.0, nhPx / 2.0); rotate(rad); translate(-img.width / 2.0, -img.height / 2.0)
-            drawImage(img, 0, 0, null); dispose()
-        }
+        val out = img.tilted(rad, nwPx, nhPx)
         val r = a.rectangle.let { f.fractions(it.lowerLeftX, it.lowerLeftY, it.upperRightX, it.upperRightY) }
         val pageW = f.displayedWidth; val pageH = f.displayedHeight
         val w0 = (r.right - r.left) * pageW; val h0 = (r.bottom - r.top) * pageH
@@ -262,24 +257,11 @@ internal object NoteWriter {
         a.setModifiedDate(Calendar.getInstance())
     }
 
-    private fun copyOf(img: java.awt.image.BufferedImage) = java.awt.image.BufferedImage(img.width, img.height, java.awt.image.BufferedImage.TYPE_INT_ARGB).also { it.createGraphics().apply { drawImage(img, 0, 0, null); dispose() } }
-
-    private fun turnClockwise(img: java.awt.image.BufferedImage, turns: Int): java.awt.image.BufferedImage {
-        val w = img.width; val h = img.height
-        val swap = turns % 2 == 1
-        val out = java.awt.image.BufferedImage(if (swap) h else w, if (swap) w else h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-        for (y in 0 until h) for (x in 0 until w) {
-            val (nx, ny) = when (turns) { 1 -> (h - 1 - y) to x; 2 -> (w - 1 - x) to (h - 1 - y); else -> y to (w - 1 - x) }
-            out.setRGB(nx, ny, img.getRGB(x, y))
-        }
-        return out
-    }
-
     fun setText(d: PDDocument, id: String, text: String) {
         val (page, a) = requireNotNull(find(d, id)) { "That note is not in the document any more." }
         a.contents = text
         a.setModifiedDate(Calendar.getInstance())
-        if (a is PDAnnotationFreeText) NoteText.rebuild(d, page, a, text)
+        asFreeText(a)?.let { NoteText.rebuild(d, page, it, text) }
     }
 
     /** Side of the comment icon in points. */
@@ -303,9 +285,8 @@ internal object NoteReader {
         is PDAnnotationLine -> if (a.endPointEndingStyle != PDAnnotationLine.LE_NONE || a.startPointEndingStyle != PDAnnotationLine.LE_NONE) NoteKind.Arrow else NoteKind.Line
         is PDAnnotationSquare -> NoteKind.Rectangle
         is PDAnnotationCircle -> NoteKind.Ellipse
-        is PDAnnotationFreeText -> NoteKind.Text
         is PDAnnotationRubberStamp -> NoteKind.Picture
-        else -> NoteKind.Other
+        else -> if (asFreeText(a) != null) NoteKind.Text else NoteKind.Other
     }
 
     /** One entry per note; markup text is filled in by the caller from the page's characters (it needs PDFium), see [quadBoxes]. */
@@ -317,14 +298,15 @@ internal object NoteReader {
         page.annotations.forEachIndexed { i, a ->
             if (!isNote(a)) return@forEachIndexed
             val r = a.rectangle ?: return@forEachIndexed
-            val colour = if (a is PDAnnotationFreeText) NoteText.colourOf(a) else try { a.color?.toRGB()?.and(0xFFFFFF) ?: 0 } catch (_: Exception) { 0 }
+            val box = asFreeText(a)
+            val colour = if (box != null) NoteText.colourOf(box) else try { a.color?.toRGB()?.and(0xFFFFFF) ?: 0 } catch (_: Exception) { 0 }
             val quads = (a as? PDAnnotationTextMarkup)?.quadPoints?.toList()?.chunked(8)?.filter { it.size == 8 }?.map { q ->
                 val xs = q.filterIndexed { n, _ -> n % 2 == 0 }; val ys = q.filterIndexed { n, _ -> n % 2 == 1 }
                 floatArrayOf(xs.min(), ys.min(), xs.max(), ys.max())
             } ?: emptyList()
             val info = NoteInfo(id(pageIndex, i, a), pageIndex, kind(a), colour, a.contents ?: "",
-                f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY), if (a is PDAnnotationFreeText) NoteText.sizeOf(a) else 0f,
-                if (a is PDAnnotationFreeText) NoteText.turnOf(a, f) else 0)
+                f.fractions(r.lowerLeftX, r.lowerLeftY, r.upperRightX, r.upperRightY), if (box != null) NoteText.sizeOf(box) else 0f,
+                if (box != null) NoteText.turnOf(box, f) else 0)
             out += Raw(info, quads)
         }
         return out
@@ -341,7 +323,7 @@ internal object NotePicture {
 
     fun stamp(d: PDDocument, f: PageFrame, n: Note.Picture): PDAnnotation {
         require(n.png.isNotEmpty()) { "There is no picture to place." }
-        val source = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(n.png)) ?: throw IllegalArgumentException("Leaf could not read that picture.")
+        val source = decodeRaster(n.png) ?: throw IllegalArgumentException("Leaf could not read that picture.")
         val turned = turnAgainst(source, f.turn)
         val (x1, y1) = f.point(n.rect.left, n.rect.top); val (x2, y2) = f.point(n.rect.right, n.rect.bottom)
         val rect = PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1))
@@ -380,7 +362,7 @@ internal object NotePicture {
     }
 
     /** Gives [a] a new picture ([img], upright as displayed) at [shown] (page fractions as displayed). */
-    fun restamp(d: PDDocument, f: PageFrame, a: PDAnnotationRubberStamp, img: java.awt.image.BufferedImage, shown: PageRect) {
+    fun restamp(d: PDDocument, f: PageFrame, a: PDAnnotationRubberStamp, img: Raster, shown: PageRect) {
         require(shown.right - shown.left > 0.005f && shown.bottom - shown.top > 0.005f) { "The picture is too small to place." }
         val (x1, y1) = f.point(shown.left, shown.top); val (x2, y2) = f.point(shown.right, shown.bottom)
         draw(d, a, PDRectangle(minOf(x1, x2), minOf(y1, y2), kotlin.math.abs(x2 - x1), kotlin.math.abs(y2 - y1)),
@@ -391,22 +373,12 @@ internal object NotePicture {
     fun upright(a: PDAnnotation, turn: Int): ByteArray? {
         if (a !is PDAnnotationRubberStamp || a.name != NAME) return null
         val img = imageOf(a)?.image ?: return null
-        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(uprightPicture(img, turn), "png", it) }.toByteArray()
+        return uprightPicture(img, turn).pngBytes()
     }
 
     /** [img] turned back by the page's [turn] degrees, so that after the page's own turn it reads upright. */
-    private fun turnAgainst(img: java.awt.image.BufferedImage, turn: Int): java.awt.image.BufferedImage {
-        if (turn == 0) return img
-        val w = img.width; val h = img.height
-        val swap = turn == 90 || turn == 270
-        val out = java.awt.image.BufferedImage(if (swap) h else w, if (swap) w else h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-        for (y in 0 until h) for (x in 0 until w) {
-            // the page turns clockwise by [turn], so the stored picture turns counter-clockwise by it
-            val (nx, ny) = when (turn) { 90 -> y to (w - 1 - x); 180 -> (w - 1 - x) to (h - 1 - y); else -> (h - 1 - y) to x }
-            out.setRGB(nx, ny, img.getRGB(x, y))
-        }
-        return out
-    }
+    // the page turns clockwise by [turn], so the stored picture turns counter-clockwise by it
+    private fun turnAgainst(img: Raster, turn: Int): Raster = img.turnedClockwise(-turn / 90)
 }
 
 /**
@@ -438,7 +410,7 @@ internal object NoteText {
 
     /** A font already embedded by an earlier text box in this document, if there is one. */
     private fun existingFont(d: PDDocument): PDFont? = try {
-        d.pages.asSequence().flatMap { it.annotations.asSequence() }.filterIsInstance<PDAnnotationFreeText>().mapNotNull { a ->
+        d.pages.asSequence().flatMap { it.annotations.asSequence() }.mapNotNull { asFreeText(it) }.mapNotNull { a ->
             val res = a.appearance?.normalAppearance?.appearanceStream?.resources ?: return@mapNotNull null
             res.fontNames.asSequence().mapNotNull { res.getFont(it) }.firstOrNull { it is PDType0Font && it.isEmbedded && it.name == FONT_NAME }
         }.firstOrNull()
@@ -478,7 +450,7 @@ internal object NoteText {
 
     fun freeText(d: PDDocument, f: PageFrame, n: Note.TextBox): PDAnnotation {
         require(n.text.isNotBlank()) { "Type some text first." }
-        val a = PDAnnotationFreeText()
+        val a = newFreeText()
         a.intent = PDAnnotationFreeText.IT_FREE_TEXT
         a.contents = n.text
         a.borderStyle = PDBorderStyleDictionary().also { it.width = 0f }
@@ -593,3 +565,6 @@ internal object NoteText {
         }
     }
 }
+
+/** [img] (stored turned against the page) turned clockwise by [turn] degrees, so it reads upright as displayed. */
+internal fun uprightPicture(img: Raster, turn: Int): Raster = img.turnedClockwise(turn / 90)

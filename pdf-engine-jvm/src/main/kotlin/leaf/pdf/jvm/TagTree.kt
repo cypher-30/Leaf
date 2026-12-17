@@ -234,7 +234,7 @@ internal object TagEditor {
     /** Turns marked content with these MCIDs on page [p] into /Artifact. */
     private fun toArtifact(d: PDDocument, p: Int, mcids: Set<Int>) {
         val page = d.getPage(p)
-        val tokens = org.apache.pdfbox.pdfparser.PDFStreamParser(page).parse()
+        val tokens = parseTokens(page)
         var changed = false
         for (i in tokens.indices) {
             val t = tokens[i]

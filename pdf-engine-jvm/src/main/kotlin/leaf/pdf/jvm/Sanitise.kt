@@ -229,7 +229,7 @@ internal object PdfSanitise {
 
             /** The drawing instructions with every hidden marked-content block cut out, or null when nothing was cut. */
             private fun strip(bytes: ByteArray, res: COSDictionary?): List<Any>? {
-                val tokens = PDFStreamParser(bytes).parse()
+                val tokens = parseTokens(bytes)
                 val properties = res?.getDictionaryObject(PROPERTIES) as? COSDictionary
                 val drop = BooleanArray(tokens.size)
                 var changed = false

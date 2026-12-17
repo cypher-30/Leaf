@@ -217,7 +217,7 @@ internal object PdfMarks {
     }
 
     private fun propsOf(page: PDPage) = page.resources?.cosObject?.getDictionaryObject(PROPERTIES) as? COSDictionary
-    private fun tokensOf(page: PDPage): List<Any?>? = if (page.hasContents()) PDFStreamParser(page.contents.use { it.readBytes() }).parse() else null
+    private fun tokensOf(page: PDPage): List<Any?>? = if (page.hasContents()) parseTokens(page.contents.use { it.readBytes() }) else null
 
     fun survey(d: PDDocument): PageMarkSurvey {
         val counts = java.util.EnumMap<PageMarkKind, Int>(PageMarkKind::class.java)

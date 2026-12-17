@@ -285,7 +285,7 @@ internal object PdfTagging {
      */
     fun rewrite(d: PDDocument, p: Int, plan: Plan): Int {
         val page = d.getPage(p)
-        val tokens = PDFStreamParser(page).parse()
+        val tokens = parseTokens(page)
         val out = ArrayList<Any>(tokens.size + 64)
         val operands = ArrayList<Any>()
         var opIndex = -1
@@ -353,7 +353,7 @@ internal object PdfTagging {
         val recs = (0 until d.numberOfPages).map { PageRecorder.of(d, it) }
         require(recs.any { r -> r.ops.values.any { dr -> dr.glyphs.any { it.ch.isNotBlank() } } }) { "This file has no text to tag (it is pictures of pages). Use Make scans searchable (OCR) first, then tag it." }
         for ((i, r) in recs.withIndex()) {
-            val count = PDFStreamParser(d.getPage(i)).parse().count { it is Operator }
+            val count = parseTokens(d.getPage(i)).count { it is Operator }
             require(count == r.operators) { "Leaf could not read the drawing on page ${i + 1} well enough to tag it." }
         }
         val plan = plan(d, recs)

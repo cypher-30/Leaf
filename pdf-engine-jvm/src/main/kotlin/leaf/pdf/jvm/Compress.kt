@@ -22,8 +22,6 @@ import org.apache.pdfbox.pdmodel.PDResources
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject
 import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -80,16 +78,8 @@ internal object PdfCompressor {
         CompressSurvey(d.numberOfPages, seen.size, bytes, source.length())
     }
 
-    private fun shrink(src: BufferedImage, factor: Double): BufferedImage {
-        val w = maxOf(1, (src.width * factor).toInt()); val h = maxOf(1, (src.height * factor).toInt())
-        val type = if (src.type == BufferedImage.TYPE_BYTE_GRAY) BufferedImage.TYPE_BYTE_GRAY else BufferedImage.TYPE_INT_RGB
-        val out = BufferedImage(w, h, type)
-        val g = out.createGraphics()
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
-        g.drawImage(src, 0, 0, w, h, null); g.dispose()
-        return out
-    }
+    private fun shrink(src: Raster, factor: Double): Raster =
+        src.scaledTo(maxOf(1, (src.width * factor).toInt()), maxOf(1, (src.height * factor).toInt()), forJpeg = true)
 
     /** Writes a smaller copy of [source] to [target] only if it really is smaller; returns what happened. [onProgress] gets (step, steps). */
     fun compress(source: File, preset: CompressPreset, target: File, onProgress: (Int, Int) -> Unit, ownerPassword: String? = null): CompressResult {
@@ -140,7 +130,7 @@ internal object PdfCompressor {
         if (!needScale && stored < MIN_WORTH) return null
         var img = x.image
         if (needScale) img = shrink(img, preset.dpi / dpi)
-        else if (img.type != BufferedImage.TYPE_BYTE_GRAY && img.type != BufferedImage.TYPE_INT_RGB) img = shrink(img, 1.0)
+        else if (!img.isJpegReady) img = shrink(img, 1.0)
         val out = JPEGFactory.createFromImage(d, img, preset.quality, preset.dpi)
         val newLen = (out.cosObject as? COSStream)?.length ?: Long.MAX_VALUE
         return if (newLen < stored * 0.9) out else null

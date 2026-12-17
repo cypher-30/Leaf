@@ -73,7 +73,7 @@ internal object PdfErase {
         checkRect(d, index, rect)
         val page = d.getPage(index)
         val box = boxOf(page, rect)
-        val tokens: List<Any> = try { PDFStreamParser(page).parse() } catch (e: Exception) { throw IllegalArgumentException(NOTHING) }
+        val tokens: List<Any> = try { parseTokens(page) } catch (e: Exception) { throw IllegalArgumentException(NOTHING) }
         val taken = StringBuilder()
         val out = ArrayList<Any>(tokens.size + 16)
 

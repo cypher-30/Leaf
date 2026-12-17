@@ -73,7 +73,7 @@ internal class Snapshot(var file: File, var owned: Boolean) {
  * and its undo history cost disk space instead of heap.
  */
 internal class WorkDir {
-    val dir: File = File(root, "${ProcessHandle.current().pid()}-${System.nanoTime()}").also { it.mkdirs() }
+    val dir: File = File(root, "${currentPid()}-${System.nanoTime()}").also { it.mkdirs() }
     private var n = 0
     fun newFile(): File = File(dir, "snap-${n++}.pdf")
     fun delete() { dir.deleteRecursively() }
@@ -87,7 +87,7 @@ internal class WorkDir {
             swept = true
             root.listFiles()?.forEach { d ->
                 val pid = d.name.substringBefore('-').toLongOrNull() ?: return@forEach
-                if (pid != ProcessHandle.current().pid() && ProcessHandle.of(pid).isEmpty) d.deleteRecursively()
+                if (pid != currentPid() && !isProcessAlive(pid)) d.deleteRecursively()
             }
         }
     }
@@ -107,7 +107,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     private var saved: Snapshot = savedVersion ?: initial
     /** While a live text draft shows: the version it was made from (the draft itself is [current]). */
     private var liveBase: Snapshot? = null
-    private var pdfView: PdfiumView = PdfiumView(initial.file)
+    private var pdfView: PdfView = openView(initial.file)
     private var closed = false
 
     init { if (savedVersion != null) undoStack.addLast(savedVersion) } // Undo goes back to what is on disk
@@ -126,7 +126,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     private var revisionCount = 0
 
     /** Makes [next] the open version with [newView] (already open), then lets go of the old view. [bookkeeping] edits the stacks. */
-    private fun install(next: Snapshot, newView: PdfiumView, bookkeeping: () -> Unit) {
+    private fun install(next: Snapshot, newView: PdfView, bookkeeping: () -> Unit) {
         val old = synchronized(lock) {
             val o = pdfView
             pdfView = newView; current = next; revisionCount++
@@ -172,7 +172,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     }
 
     /** Whether an [appendable] edit of [before] is written as an incremental update: big files only (small ones are rewritten as always), never a file with limits. */
-    private fun appends(before: Snapshot): Boolean = !hasLimits && before.size() >= appendFrom()
+    private fun appends(before: Snapshot): Boolean = APPENDING_ALLOWED && !hasLimits && before.size() >= appendFrom()
 
     /**
      * Like [edit], for changes that read from other documents: whatever is added to the list stays open until the new version is saved, then is closed.
@@ -186,7 +186,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         while (true) {
             val nextFile = work.newFile()
             val next = Snapshot(nextFile, owned = true)
-            var newView: PdfiumView? = null
+            var newView: PdfView? = null
             try {
                 val openUntilSaved = ArrayList<AutoCloseable>()
                 try {
@@ -199,7 +199,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
                         } else saveEdited(d, nextFile)
                     }
                 } finally { openUntilSaved.forEach { runCatching { it.close() } } }
-                newView = try { PdfiumView(nextFile) } // open first: if the edit produced something unreadable we keep the old state
+                newView = try { openView(nextFile) } // open first: if the edit produced something unreadable we keep the old state
                 catch (t: Throwable) { if (!append) throw t; lastAppendFailure = t; next.dispose(); append = false; continue } // write it whole instead
                 lastEditAppended = append
                 install(next, newView) {
@@ -512,7 +512,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         val next = Snapshot(nextFile, owned = true)
         try {
             loadForEdit(base.file).use { d -> TextRuns.edit(d, index, runId, newText, redraw); saveEdited(d, nextFile) }
-            val newView = PdfiumView(nextFile)
+            val newView = openView(nextFile)
             install(next, newView) {
                 if (liveBase == null) {
                     liveBase = base
@@ -542,13 +542,13 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
 
     private fun stepBack() {
         val (prev, cur) = synchronized(lock) { (undoStack.lastOrNull() ?: return) to current }
-        val newView = PdfiumView(prev.file)
+        val newView = openView(prev.file)
         install(prev, newView) { undoStack.removeLast(); redoStack.addLast(cur); liveBase = null }
     }
 
     override fun redo() {
         val (next, cur) = synchronized(lock) { (redoStack.lastOrNull() ?: return) to current }
-        val newView = PdfiumView(next.file)
+        val newView = openView(next.file)
         install(next, newView) { redoStack.removeLast(); undoStack.addLast(cur); liveBase = null }
     }
 

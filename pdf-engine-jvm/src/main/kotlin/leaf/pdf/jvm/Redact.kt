@@ -62,17 +62,15 @@ internal object PdfRedact {
                 var done = 0
                 for ((p, list) in byPage) {
                     if (cancelled()) throw CancellationException("Stopped.")
-                    val img = renderer.renderImageWithDPI(p, options.dpi.toFloat(), ImageType.RGB)
-                    val g = img.createGraphics(); g.color = Color.BLACK
+                    val img = renderer.renderRgb(p, options.dpi.toFloat())
                     val pad = PAD_PT * options.dpi / 72f
-                    for (b in list) {
+                    img.blackOut(list.map { b ->
                         val x0 = (b.left * img.width - pad).toInt().coerceAtLeast(0); val y0 = (b.top * img.height - pad).toInt().coerceAtLeast(0)
                         val x1 = (b.right * img.width + pad).toInt().coerceAtMost(img.width); val y1 = (b.bottom * img.height + pad).toInt().coerceAtMost(img.height)
-                        g.fillRect(x0, y0, x1 - x0, y1 - y0)
-                    }
-                    g.dispose()
+                        intArrayOf(x0, y0, x1 - x0, y1 - y0)
+                    })
                     rebuildPage(d, p, img)
-                    img.flush()
+                    img.release()
                     onProgress(++done, byPage.size)
                 }
                 dropFields(d, widgetsToDrop)
@@ -111,7 +109,7 @@ internal object PdfRedact {
     }
 
     /** Empties the page object and gives it back as one picture the size of the shown page. The page keeps its place, so bookmarks still reach it. */
-    private fun rebuildPage(d: PDDocument, index: Int, img: java.awt.image.BufferedImage) {
+    private fun rebuildPage(d: PDDocument, index: Int, img: Raster) {
         val page = d.getPage(index)
         val rot = ((page.rotation % 360) + 360) % 360
         val box = page.cropBox

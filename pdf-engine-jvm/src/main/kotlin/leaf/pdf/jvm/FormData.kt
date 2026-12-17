@@ -48,9 +48,9 @@ internal object PdfFormData {
     /** What an answer file holds: field names with their answers. Throws a plain refusal when the file is not an FDF or XFDF file. */
     fun read(source: File): List<Pair<String, List<String>>> {
         val fdf: FDFDocument = try {
-            if (source.extension.equals("xfdf", true)) Loader.loadXFDF(source) else Loader.loadFDF(source)
+            if (source.extension.equals("xfdf", true)) loadXfdf(source) else loadFdf(source)
         } catch (e: Exception) {
-            try { if (source.extension.equals("xfdf", true)) Loader.loadFDF(source) else Loader.loadXFDF(source) }
+            try { if (source.extension.equals("xfdf", true)) loadFdf(source) else loadXfdf(source) }
             catch (e2: Exception) { throw IllegalArgumentException("Leaf could not read that file. Choose an answers file saved as FDF or XFDF.") }
         }
         fdf.use {

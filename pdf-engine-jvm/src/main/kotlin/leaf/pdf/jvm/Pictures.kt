@@ -15,13 +15,11 @@ import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
 import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
-import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.CancellationException
 import javax.imageio.IIOImage
-import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
 
 /** PDF pages to picture files, and picture files to PDF pages. */
@@ -54,24 +52,15 @@ internal object PdfPictures {
                 folder.mkdirs(); made = true
                 val digits = maxOf(2, total.toString().length)
                 val renderer = PDFRenderer(d)
-                val writer = if (format == PictureFormat.Jpeg) ImageIO.getImageWritersByFormatName("jpeg").next() else null
-                try {
-                    for ((i, p) in pages.withIndex()) {
-                        if (cancelled()) throw CancellationException("Stopped.")
-                        val img = renderer.renderImageWithDPI(p, detail.dpi.toFloat(), ImageType.RGB)
-                        val out = File(folder, "$base page ${(p + 1).toString().padStart(digits, '0')}.${format.extension}")
-                        if (writer == null) require(ImageIO.write(img, "png", out)) { "Leaf could not save ${out.name}." }
-                        else Files.newOutputStream(out.toPath()).use { os ->
-                            ImageIO.createImageOutputStream(os).use { ios ->
-                                writer.output = ios
-                                val param = writer.defaultWriteParam.apply { compressionMode = ImageWriteParam.MODE_EXPLICIT; compressionQuality = JPEG_QUALITY }
-                                writer.write(null, IIOImage(img, null, null), param)
-                            }
-                        }
-                        img.flush()
-                        onProgress(i + 1, pages.size)
-                    }
-                } finally { writer?.dispose() }
+                for ((i, p) in pages.withIndex()) {
+                    if (cancelled()) throw CancellationException("Stopped.")
+                    val img = renderer.renderRgb(p, detail.dpi.toFloat())
+                    val out = File(folder, "$base page ${(p + 1).toString().padStart(digits, '0')}.${format.extension}")
+                    if (format == PictureFormat.Jpeg) img.saveJpeg(out, JPEG_QUALITY)
+                    else require(img.savePng(out)) { "Leaf could not save ${out.name}." }
+                    img.release()
+                    onProgress(i + 1, pages.size)
+                }
             }
             val files = folder.listFiles().orEmpty()
             return PicturesResult(folder, files.size, files.sumOf { it.length() })
@@ -87,7 +76,7 @@ internal object PdfPictures {
             // keep the original JPEG bytes, so the picture is not re-compressed (and so not blurred a second time)
             try { return JPEGFactory.createFromStream(doc, file.inputStream().buffered()) } catch (_: Exception) { /* unusual colour mode: decode it instead */ }
         }
-        val img: BufferedImage = try { ImageIO.read(file) } catch (_: Exception) { null }
+        val img: Raster = decodeRaster(file)
             ?: throw IllegalArgumentException("Leaf could not read the picture ${file.name}. It may be damaged or not really a picture.")
         return LosslessFactory.createFromImage(doc, img)
     }

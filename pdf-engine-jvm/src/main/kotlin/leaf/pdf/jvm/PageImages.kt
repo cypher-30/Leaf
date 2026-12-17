@@ -21,11 +21,8 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImage
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
 import org.apache.pdfbox.pdmodel.graphics.PDXObject
 import org.apache.pdfbox.pdmodel.graphics.image.PDInlineImage
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -61,7 +58,7 @@ internal object PdfImages {
     private fun find(d: PDDocument, index: Int): Pair<List<Found>, List<Any>> {
         require(index in 0 until d.numberOfPages) { "Page ${index + 1} does not exist." }
         val page = d.getPage(index)
-        val tokens: List<Any> = try { PDFStreamParser(page).parse() } catch (e: Exception) { return emptyList<Found>() to emptyList() }
+        val tokens: List<Any> = try { parseTokens(page) } catch (e: Exception) { return emptyList<Found>() to emptyList() }
         val out = ArrayList<Found>()
         var inner = 0
         fun add(id: String, img: PDImage, ctm: Mx, doIndex: Int, name: COSName?, note: String?) {
@@ -87,7 +84,7 @@ internal object PdfImages {
                         if (xo is PDImageXObject) {
                             if (depth == 0) add("d$i", xo, ctm, i, name, null) else add("x${inner++}", xo, ctm, -1, null, FORM)
                         } else if (xo is PDFormXObject && depth < 4) {
-                            val inside = try { PDFStreamParser(xo).parse() } catch (e: Exception) { emptyList() }
+                            val inside = try { parseTokens(xo) } catch (e: Exception) { emptyList() }
                             val m = xo.matrix.let { Mx(it.scaleX, it.shearY, it.shearX, it.scaleY, it.translateX, it.translateY) }
                             walk(inside, xo.resources ?: res, m.then(ctm), depth + 1)
                         }
@@ -129,8 +126,7 @@ internal object PdfImages {
             val raw = try { img.createInputStream(listOf(COSName.DCT_DECODE.name)).use { it.readBytes() } } catch (e: Exception) { null }
             if (raw != null && raw.size > 3 && raw[0] == 0xFF.toByte() && raw[1] == 0xD8.toByte()) return ExtractedImage(raw, "jpg")
         }
-        val buffered = img.image
-        return ExtractedImage(ByteArrayOutputStream().also { ImageIO.write(buffered, "png", it) }.toByteArray(), "png")
+        return ExtractedImage(img.image.pngBytes(), "png")
     }
 
     /** A copy of the page's resources that only this page owns (they may be inherited, or one dictionary shared by several pages). Returns it, already set on the page. */
@@ -151,33 +147,27 @@ internal object PdfImages {
     }
 
     /** The new picture drawn on a canvas of the old picture's shape, centred and not cropped, so the page keeps the same box and nothing is squashed. */
-    private class Canvas(val image: BufferedImage, val padded: Boolean)
+    private class Canvas(val image: Raster, val padded: Boolean)
 
-    private fun canvas(source: BufferedImage, aspect: Float): Canvas {
+    private fun canvas(source: Raster, aspect: Float): Canvas {
         var src = source
         val scale = minOf(1.0, MAX_SIDE.toDouble() / maxOf(src.width, src.height))
         if (scale < 1.0) {
             val w = maxOf(1, (src.width * scale).toInt()); val h = maxOf(1, (src.height * scale).toInt())
-            src = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB).also { it.createGraphics().apply { setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR); drawImage(source, 0, 0, w, h, null); dispose() } }
+            src = source.scaledTo(w, h)
         }
         val sa = src.width.toFloat() / src.height
         if (abs(sa - aspect) / aspect < 0.01f) return Canvas(src, false)
         val w: Int; val h: Int
         if (sa > aspect) { w = src.width; h = maxOf(1, Math.round(w / aspect)) } else { h = src.height; w = maxOf(1, Math.round(h * aspect)) }
-        return Canvas(BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB).also { c ->
-            c.createGraphics().apply { drawImage(src, (w - src.width) / 2, (h - src.height) / 2, null); dispose() }
-        }, true)
+        return Canvas(src.centredOn(w, h), true)
     }
-
-    /** A copy without the see-through channel, on white (a JPEG cannot hold one). */
-    private fun onWhite(img: BufferedImage): BufferedImage =
-        BufferedImage(img.width, img.height, BufferedImage.TYPE_INT_RGB).also { o -> o.createGraphics().apply { color = java.awt.Color.WHITE; fillRect(0, 0, o.width, o.height); drawImage(img, 0, 0, null); dispose() } }
 
     /** Swaps the picture [id] for [picture] (the bytes of a picture file) on this page only. */
     fun replace(d: PDDocument, index: Int, id: String, picture: ByteArray) {
         val (f, tokens) = pick(d, index, id)
         require(f.note == null && f.doIndex > 0) { f.note ?: GONE }
-        val source = try { ImageIO.read(ByteArrayInputStream(picture)) } catch (e: Exception) { null } ?: throw IllegalArgumentException(NOT_READABLE)
+        val source = decodeRaster(picture) ?: throw IllegalArgumentException(NOT_READABLE)
         require(source.width >= 1 && source.height >= 1) { NOT_READABLE }
         val page = d.getPage(index)
         val made = canvas(source, f.aspect)
@@ -186,7 +176,7 @@ internal object PdfImages {
         // a photo that already has the box's shape stays a JPEG (its own bytes, or re-encoded once if it had to be scaled down); everything else is kept sharp
         val image = when {
             isJpeg && !made.padded && fitted.width == source.width && fitted.height == source.height -> PDImageXObject.createFromByteArray(d, picture, "picture")
-            isJpeg && !made.padded -> JPEGFactory.createFromImage(d, onWhite(fitted), 0.9f)
+            isJpeg && !made.padded -> JPEGFactory.createFromImage(d, fitted.onWhite(), 0.9f)
             else -> LosslessFactory.createFromImage(d, fitted)
         }
         val res = ownResources(page)
