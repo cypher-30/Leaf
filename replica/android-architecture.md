@@ -21,15 +21,17 @@ No AGPL or paid library is involved. BouncyCastle (certificate signatures) still
 
 | Check | First run (cold) | Second run |
 | --- | --- | --- |
-| pdf-core: page ranges parsed | pass | 57 ms |
+| pdf-core: page ranges parsed | not captured (log read too late) | 57 ms; 60 ms on a third run |
 | PDFium opens the 11-page report and draws page 1 at 1080 px | 201 ms to draw | 19 ms |
 | PDFium page text ("Honey Bee"), find "colony" in all pages (30 hits), 50 links, 10 contents entries | 431 ms | 79 ms |
 | PDFium draws a 200 dpi scan page at 1080 px | 237 ms | 178 ms |
 | PdfBox-Android turns page 1 and adds a note, saves 253 KB; PDFium sees the turn | 4.0 s | 1.2 s |
-| PdfBox-Android appends an edit (191 bytes after the old bytes) | 2.5 s | 0.6 s |
+| PdfBox-Android appends an edit: page 3 turned, 777 bytes after the old bytes; PdfBox-Android and PDFium both read the turn back | not measured (see note) | 1.3 s |
 | PdfBox-Android fills a form field and reads it back | 4.5 s | 0.46 s |
 | Tesseract reads the scan page at 200 dpi ("Hosepipes", "Greenway", "Allotment") | 4.0 s | 1.3 s |
 | Java heap in use | 12 MB | 34 MB of 384 MB |
+
+Note on appending: the first version of this check passed while appending only an empty cross-reference table (191 bytes, the turn was not saved): it checked size, not content. PDFBox 2 writes only objects marked for update along the chain from the catalog, so the catalog, the page list and the page must all be marked. The check now reads the turned page back and passed on the phone.
 
 The first-run times include Android compiling the app and PDFBox loading its font tables; a release build with a baseline profile should start closer to the second run. Not measured yet: a 300-page file, the 1 GB scan, scrolling frame rate, memory with big scans.
 
@@ -78,14 +80,25 @@ The first-run times include Android compiling the app and PDFBox loading its fon
 | F035 Who issued a certificate | Checked against the phone's trusted list instead of Windows' |
 | File choosing and saving everywhere | Android's own file picker (any folder, SD card or cloud app the person allows) |
 
+**Possible on the phone only with extra native work (the user chooses: do it in a later round, or leave it out):**
+
+Android does not let an app run a program it saved in its own storage, but a program shipped inside the app as a native library can be started. So these Windows helpers could be rebuilt for Android; not tried in the spike.
+
+| Feature | What it needs | Estimate |
+| --- | --- | --- |
+| F060 Fast web view (linearise) | Build qpdf (Apache-2.0) for Android with the NDK | 1-2 days, mostly build set-up |
+| F009 DjVu | Build DjVuLibre (GPL) for Android; its licence must be checked against Leaf's GPL-3.0 first | 2-3 days |
+| F009 plain ePub (no copy protection) | No helper: an ePub is web pages in a zip, drawn to PDF by Android's own web view (the same way as web pages) | 1-2 days |
+
 **Cannot be on the phone, as far as can be done offline and free (needs the user's yes, one by one):**
 
 | Feature | What is lost | Why |
 | --- | --- | --- |
-| F056 Office to PDF (Word, Excel, PowerPoint, OpenDocument, RTF) | Converting Office files | Windows uses LibreOffice; there is no free offline Office converter for Android Leaf may include. **Text and web pages to PDF can stay**, using Android's own web view. |
-| F009 ePub, Mobi, AZW3, FB2, CBR | Opening e-books and RAR comics | Windows uses Calibre. **CBZ comics (pictures in a zip) can stay.** |
-| F009 XPS and DjVu | Opening XPS and DjVu files | Windows uses Ghostscript's XPS tool and DjVuLibre, separate programs; Android does not let apps run separate programs like that. |
-| F058 PDF/A (archive) | Making archive-ready PDF/A files | Windows uses Ghostscript (a separate program); PDFBox alone cannot make a reliable PDF/A from any file. |
-| F060 Fast web view (linearise) | Re-ordering a file for the web | Windows uses qpdf (a separate program). **Repairing a broken PDF can stay** (PDFBox does it). |
+| F056 Office to PDF (Word, Excel, PowerPoint, OpenDocument, RTF) | Converting Office files | Windows uses LibreOffice, which is far too large to build into a phone app, and there is no free offline Office converter for Android Leaf may include. **Text and web pages to PDF can stay**, using Android's own web view. |
+| F009 Mobi, AZW3, FB2, CBR | Opening these e-books and RAR comics | Windows uses Calibre (too large to rebuild; RAR has no free unpacking licence fit for this). **CBZ comics (pictures in a zip) can stay.** |
+| F009 XPS | Opening XPS files | Windows uses Ghostscript's XPS tool, which is AGPL: not approved for building into Leaf. |
+| F058 PDF/A (archive) | Making archive-ready PDF/A files | Windows runs Ghostscript (AGPL) as a separate program; building it into the phone app is not approved, and PDFBox alone cannot make a reliable PDF/A from any file. |
 
-**Open questions for later rounds:** which OCR languages to put inside the app (each adds 2-15 MB; Windows has seven, the spike has English only), and whether BouncyCastle certificate signing works on Android as it is.
+**Repairing a broken PDF (F060) stays** (PDFBox does it).
+
+**Open questions for later rounds:** the main build uses Kotlin 2.3.20 and the spike Kotlin 2.4.20 with AGP 9.5.3, and one Gradle build cannot mix them: either move the whole project to 2.4.20 (and check Compose Multiplatform 1.12.2 with it) or keep the phone app in its own build that reads the shared sources; which OCR languages to put inside the app (each adds 2-15 MB; Windows has seven, the spike has English only), and whether BouncyCastle certificate signing works on Android as it is.

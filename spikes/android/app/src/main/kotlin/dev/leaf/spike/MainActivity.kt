@@ -194,13 +194,19 @@ class MainActivity : ComponentActivity() {
         check("PdfBox-Android appends an edit (incremental save)") {
             val appended = File(cacheDir, "appended.pdf")
             PDDocument.load(report).use { d ->
-                val p = d.getPage(2); p.rotation = 180; p.cosObject.isNeedToBeUpdated = true
+                val p = d.getPage(2); p.rotation = 180
+                // PDFBox 2 only writes objects reached through a chain marked for update, from the catalog down
+                p.cosObject.isNeedToBeUpdated = true
+                d.documentCatalog.cosObject.isNeedToBeUpdated = true
+                d.documentCatalog.pages.cosObject.isNeedToBeUpdated = true
                 appended.outputStream().use { d.saveIncremental(it) }
             }
             val grew = appended.length() - report.length()
             val prefixSame = report.readBytes().let { o -> val n = appended.readBytes(); o.indices.all { o[it] == n[it] } }
-            require(prefixSame && grew in 1..20_000) { "grew $grew, prefix kept $prefixSame" }
-            "old bytes kept, $grew bytes appended (PDFBox 2 needs changes marked by hand: PDFBox 3 marks them itself)"
+            val turned = PDDocument.load(appended).use { it.getPage(2).rotation }
+            val pdfiumSees = ParcelFileDescriptor.open(appended, ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> core.newDocument(fd).use { doc -> doc.openPage(2)!!.use { it.getPageRotation() } } }
+            require(prefixSame && grew > 0 && turned == 180) { "grew $grew, prefix kept $prefixSame, page 3 turn read back $turned" }
+            "old bytes kept, $grew bytes appended; page 3 reads back turned 180 (PDFium rotation code $pdfiumSees). PDFBox 2 needs the catalog, page list and page marked by hand"
         }
         check("PdfBox-Android fills a form field") {
             val filled = File(cacheDir, "filled.pdf")

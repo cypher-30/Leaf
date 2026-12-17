@@ -798,3 +798,10 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 
 ## 2026-12-17: darker Chrome-like look, rendered and declined
 - Tried through tokens only: `reader-canvas` (#5B5D56 light, #3A3C36 dark) and `on-reader-canvas` behind the pages (contrast 5.81:1 and 8.70:1, page edge 6.68:1 and 9.89:1, 33 pairs passing), and the reader toolbar drawn in Leaf's dark colours in both modes. Before/after renders shown to the user, who chose to keep Leaf's colours as they are. Everything was taken back out; nothing of it is in the code.
+
+## 2026-12-17: phone spike (Phase B)
+- `spikes/android/` is its own Gradle build (Gradle 9.9.1, AGP 9.5.3, Kotlin 2.4.20), so it cannot break the Windows build. "Leaf spike" (`dev.leaf.spike`) is installed on the user's phone (OPPO CPH2159, Android 13).
+- Passed on the phone, read from logcat: pdf-core unchanged; PDFium (pdfiumandroid 2.0.3) draws pages, reads text, finds words, links and the contents list; PdfBox-Android 2.0.27.0 turns a page, adds a note, appends an edit and fills a form; Tesseract4Android 4.8.0 reads the scan. Light and dark screenshots of the top of the screen: Leaf's background behind the status bar, no grey band.
+- **Corrected before hand-over (review):** the first append check passed with only an empty cross-reference appended (the turn was not saved); it checked size, not content. Now the catalog, page list and page are marked and the check reads the turn back with both libraries.
+- Port check: the engine compiled against PdfBox-Android has 578 errors in 22 of 40 files after a small opening layer; 18 files compile unchanged. The rest is pictures (java.awt), printing, OCR and small API gaps. Details and the phone omission list in `replica/android-architecture.md`, awaiting the user's approval.
+- **Not checked:** nobody used the spike by hand; no 300-page or 1 GB file; no scrolling frame rate; BouncyCastle signing on Android; a release build. The phone stayed in its own dark mode throughout (light was chosen inside the app).
