@@ -268,6 +268,16 @@
       "date": "2026-12-17",
       "by": "user",
       "decision": "Phone app builds later (after the main port rounds): fast web view via qpdf built for Android (F060), DjVu via DjVuLibre once its licence is checked (F009), plain ePub via the web view (F009)."
+    },
+    {
+      "date": "2026-12-17",
+      "by": "user",
+      "decision": "One build for Windows and the phone: move all of Leaf to Kotlin 2.4.20 (the Android tools' version) before the phone port, retesting Windows fully."
+    },
+    {
+      "date": "2026-12-17",
+      "by": "user",
+      "decision": "Phone app ships the same seven OCR languages as Windows."
     }
   ]
 }

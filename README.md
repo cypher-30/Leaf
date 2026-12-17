@@ -28,7 +28,7 @@ The full feature list with status is in `replica/features.csv`. Known gaps are i
 
 ## Build and run
 
-Requirements: Windows, JDK 17, and the project's Gradle wrapper (Gradle 9.7.1, Kotlin 2.3.20, Compose Multiplatform 1.12.2). Open the repository root in Android Studio or IntelliJ, or use a terminal.
+Requirements: Windows, JDK 17, and the project's Gradle wrapper (Gradle 9.9.1, Kotlin 2.4.20, Compose Multiplatform 1.12.2). Open the repository root in Android Studio or IntelliJ, or use a terminal.
 
 1. **Fetch the PDF rendering library** (not in git, 22 MB): place `pdfium-jvm-157.0.8100.0.jar` in `libs/`. Source and licence are in `libs/README.md`.
 2. **Run:** `gradlew :app-desktop:run`

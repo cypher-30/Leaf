@@ -805,3 +805,9 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Corrected before hand-over (review):** the first append check passed with only an empty cross-reference appended (the turn was not saved); it checked size, not content. Now the catalog, page list and page are marked and the check reads the turn back with both libraries.
 - Port check: the engine compiled against PdfBox-Android has 578 errors in 22 of 40 files after a small opening layer; 18 files compile unchanged. The rest is pictures (java.awt), printing, OCR and small API gaps. Details and the phone omission list in `replica/android-architecture.md`, awaiting the user's approval.
 - **Not checked:** nobody used the spike by hand; no 300-page or 1 GB file; no scrolling frame rate; BouncyCastle signing on Android; a release build. The phone stayed in its own dark mode throughout (light was chosen inside the app).
+
+## 2026-12-17: Kotlin 2.4.20 and Gradle 9.9.1 (user's choice: one build for Windows and the phone)
+- Root plugins moved from Kotlin 2.3.20 to 2.4.20; wrapper from Gradle 9.7.1 to 9.9.1 (what AGP 9.5.3 uses). Compose Multiplatform stays 1.12.2. Only new warnings (redundant casts), no code changes.
+- Checked: engine 442/442, app 460/460; driver scenarios reader 28/28, page_box 6/6, f034_fields 6/6, focus_ring 3/3, wheel_scroll 7/7.
+- To build it, the test driver this session had started (it held `pdf-core.jar` open) was stopped by its own process id; no Leaf was running.
+- **Not checked yet:** packaging the MSI on the new versions (done at the next hand-off), the user's real window.
