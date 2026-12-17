@@ -238,6 +238,26 @@
       "date": "2026-11-22",
       "by": "user",
       "decision": "Reader scrolls like Chrome: wheel notches glide 100 dp, and pressing the wheel starts autoscroll (click, wheel or Esc stops it). Reduce motion turns the glide off."
+    },
+    {
+      "date": "2026-12-17",
+      "by": "user",
+      "decision": "Plan: finish Windows (record real-window checks, empty signature boxes, typed page box, faster saves on big files, darker look), then the phone app with everything Windows has, tested on the user's own phone over USB."
+    },
+    {
+      "date": "2026-12-17",
+      "by": "user",
+      "decision": "The user tested F007, F010, F057, F078, F081, F083, F020 and F071 in the real window; marked verified."
+    },
+    {
+      "date": "2026-12-17",
+      "by": "user",
+      "decision": "Darker Chrome-like look (dark toolbar, grey page background) was rendered and declined: keep Leaf's colours as they are."
+    },
+    {
+      "date": "2026-12-17",
+      "by": "user",
+      "decision": "Phone app: Settings offers System / Light / Dark; default System (follow the phone)."
     }
   ]
 }
