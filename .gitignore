@@ -26,3 +26,7 @@ hs_err_pid*.log
 _tmp_*.txt
 # keep the Gradle wrapper jar even though *.jar is ignored
 !gradle/wrapper/gradle-wrapper.jar
+spikes/android/**/build/
+spikes/android/.gradle/
+spikes/android/.kotlin/
+spikes/android/local.properties
