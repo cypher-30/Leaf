@@ -333,8 +333,12 @@ class DocTab(val id: Int, val file: File?, val doc: PdfDocument, startZoom: Floa
     var certOwner by mutableStateOf<String?>(null)
     var certReason by mutableStateOf("")
     var certPlace by mutableStateOf("")
-    /** 0 = not shown on the page, 1 = a box on a page. */
+    /** 0 = not shown on the page, 1 = a box on a page, 2 = into an empty signature box already in the file ([certField]). */
     var certWhere by mutableStateOf(0)
+    /** The empty signature box chosen to sign into (its field name), when [certWhere] is 2. */
+    var certField by mutableStateOf<String?>(null)
+    /** The file's certificate signature boxes (F034), read with the signatures; null while reading. */
+    var signatureBoxes by mutableStateOf<List<leaf.pdf.FormField>?>(null)
     var certBox by mutableStateOf<leaf.pdf.PageRect?>(null)
     var certBoxPage by mutableStateOf(0)
     var certMakeName by mutableStateOf("")

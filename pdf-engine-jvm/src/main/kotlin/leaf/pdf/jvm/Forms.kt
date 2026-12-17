@@ -22,13 +22,13 @@ import org.apache.pdfbox.pdmodel.interactive.form.PDTextField
 private fun PDAnnotationWidget.onState(): String? =
     appearance?.normalAppearance?.subDictionary?.keys?.map { it.name }?.firstOrNull { it != "Off" }
 
-/** Reads the fill-in fields of a document. Push buttons and signature fields are left out (not fillable here). */
+/** Reads the fill-in fields of a document (push buttons and signature boxes left out), or with [signatures] only the certificate signature boxes. */
 internal object FormReader {
-    fun read(d: PDDocument): List<FormField> {
+    fun read(d: PDDocument, signatures: Boolean = false): List<FormField> {
         val form = d.documentCatalog.acroForm ?: return emptyList()
         val out = ArrayList<FormField>()
         for (f in form.fieldTree) {
-            if (f !is PDTerminalField || f is PDPushButton || f is PDSignatureField) continue
+            if (f !is PDTerminalField || f is PDPushButton || (f is PDSignatureField) != signatures) continue
             val spots = f.widgets.mapNotNull { w ->
                 val page = w.page?.let { p -> d.pages.indexOf(p) }?.takeIf { it >= 0 } ?: return@mapNotNull null
                 val r = w.rectangle ?: return@mapNotNull null
@@ -42,12 +42,14 @@ internal object FormReader {
                 is PDComboBox -> FieldKind.Dropdown
                 is PDListBox -> FieldKind.List
                 is PDTextField -> FieldKind.Text
+                is PDSignatureField -> FieldKind.Signature
                 else -> continue
             }
             val values: List<String> = when (f) {
                 is PDCheckBox -> if (f.isChecked) listOf(f.onValue) else emptyList()
                 is PDRadioButton -> f.value.takeIf { it.isNotEmpty() && it != "Off" }?.let { listOf(it) } ?: emptyList()
                 is PDChoice -> f.value.filter { it.isNotEmpty() }
+                is PDSignatureField -> f.signature?.let { s -> listOf(s.name?.takeIf { it.isNotBlank() } ?: "Signed") } ?: emptyList()
                 else -> f.valueAsString.takeIf { it.isNotEmpty() }?.let { listOf(it) } ?: emptyList()
             }
             val options = (f as? PDChoice)?.let { c -> c.optionsDisplayValues.ifEmpty { c.options } }

@@ -164,6 +164,30 @@ class FormBuildTest {
         }
     }
 
+    @Test fun anEmptySignatureBoxIsDrawnMovedAndKeptApartFromFillInFields() {
+        Pdf.open("f.pdf", flat).use { doc ->
+            doc.addFormField(FieldSpec(FieldKind.Text, "Name", 0, box(0.1f, 0.1f)))
+            val at = box(0.1f, 0.7f, 0.4f, 0.08f)
+            doc.addFormField(FieldSpec(FieldKind.Signature, "Applicant signs", 0, at, required = true))
+            assertEquals(listOf("Name"), fields(doc).map { it.name }, "Fill in form does not list a signature box")
+            val sig = doc.view.signatureBoxes().single()
+            assertEquals("Applicant signs", sig.name); assertEquals(FieldKind.Signature, sig.kind); assertTrue(sig.values.isEmpty(), "not signed yet"); assertTrue(sig.required)
+            assertTrue(ink(doc, 0, at) > 50, "the box and \"Sign here\" show on the page")
+            val to = box(0.5f, 0.5f, 0.35f, 0.07f)
+            doc.moveFormField("Applicant signs", 0, to)
+            assertTrue(ink(doc, 0, to) > 50); assertEquals(0, ink(doc, 0, at), "nothing is left at the old place")
+            doc.changeFormField("Applicant signs", FieldChange(newName = "Signature of applicant"))
+            assertEquals("Signature of applicant", doc.view.signatureBoxes().single().name)
+            Loader.loadPDF(saved(doc)).use { d ->
+                val f = d.documentCatalog.acroForm!!.getField("Signature of applicant")
+                assertTrue(f is org.apache.pdfbox.pdmodel.interactive.form.PDSignatureField && f.signature == null)
+            }
+            doc.deleteFormField("Signature of applicant")
+            assertTrue(doc.view.signatureBoxes().isEmpty())
+            doc.undo(); assertEquals(1, doc.view.signatureBoxes().size)
+        }
+    }
+
     @Test fun theTabOrderIsTheOrderOfTheWidgetsOnThePage() {
         Pdf.open("f.pdf", flat).use { doc ->
             for ((i, n) in listOf("One", "Two", "Three").withIndex()) doc.addFormField(FieldSpec(FieldKind.Text, n, 0, box(0.1f, 0.1f + i * 0.1f)))

@@ -81,6 +81,7 @@ fun FormField.shownName(): String {
 /** What is filled in, in words: "Empty", "Ticked", the text, or the chosen choices. */
 fun FormField.summary(): String = when (kind) {
     FieldKind.Check -> if (values.isEmpty()) "Not ticked" else "Ticked"
+    FieldKind.Signature -> if (values.isEmpty()) "Not signed yet: click to sign with a certificate" else "Signed by ${values.first()}"
     else -> if (values.isEmpty()) "Empty" else values.joinToString(", ")
 }
 
@@ -121,6 +122,18 @@ fun FormPanel(state: AppState, modifier: Modifier = Modifier) {
             if (fields != null && fields.isNotEmpty()) {
                 val empty = fields.count { it.required && it.values.isEmpty() && !it.readOnly }
                 Txt(if (empty == 0) "Every required field is filled in." else if (empty == 1) "1 required field is still empty." else "$empty required fields are still empty.", Leaf.type.label, if (empty == 0) c.success else c.warning)
+            }
+            val boxes = tab.signatureBoxes.orEmpty()
+            if (boxes.isNotEmpty()) {
+                val open = boxes.filter { it.values.isEmpty() }
+                Txt(
+                    when {
+                        open.isEmpty() -> "Every signature box is signed."
+                        open.size == 1 -> "This form has a box for a certificate signature (a digital ID). Click it on the page, or:"
+                        else -> "This form has ${open.size} boxes for certificate signatures (digital IDs). Click one on the page, or:"
+                    }, Leaf.type.caption, c.textMuted,
+                )
+                if (open.isNotEmpty()) LeafButton("Sign with a certificate...", { state.signIntoBox(open.first().name) }, kind = ButtonKind.Quiet, icon = LeafIcons.Lock, enabled = state.busy == null)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -175,7 +188,8 @@ fun FormLayer(state: AppState, index: Int, fresh: Boolean) {
     val c = Leaf.colors
     val revision = state.revision
     val fields = tab.formFields ?: return
-    val here = fields.flatMap { f -> f.spots.mapIndexedNotNull { i, s -> if (s.page == index) Triple(f, i, s) else null } }
+    // empty signature boxes are tinted and clickable too: a click opens Sign with a certificate with that box chosen
+    val here = (fields + tab.signatureBoxes.orEmpty().filter { it.values.isEmpty() }).flatMap { f -> f.spots.mapIndexedNotNull { i, s -> if (s.page == index) Triple(f, i, s) else null } }
     val mine = tab.formPending.filter { p -> fields.any { f -> f.name == p.name && f.spots.any { it.page == index } } }
     for (p in mine) LaunchedEffect(p, fresh, revision) { if (revision >= p.forRevision && fresh) state.dropPendingField(p) }
     val measurer = rememberTextMeasurer()
@@ -213,6 +227,7 @@ fun FormLayer(state: AppState, index: Int, fresh: Boolean) {
                             drawText(layout, topLeft = topLeft + Offset(3f, if (f.multiline) 3f else (sz.height - layout.size.height) / 2f))
                         }
                     }
+                    FieldKind.Signature -> {}
                     FieldKind.Check, FieldKind.Radio -> {
                         val on = p.values.isNotEmpty() && (f.kind == FieldKind.Check || s.choice == p.values.first())
                         drawRect(c.page, topLeft + Offset(1.5f, 1.5f), Size(sz.width - 3f, sz.height - 3f))

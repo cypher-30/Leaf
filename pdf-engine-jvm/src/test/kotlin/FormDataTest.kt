@@ -19,6 +19,7 @@ class FormDataTest {
             FieldKind.Check -> want[f.name] = listOf("Yes")
             FieldKind.Dropdown, FieldKind.List -> f.options.firstOrNull()?.let { want[f.name] = listOf(it) }
             FieldKind.Radio -> f.options.firstOrNull()?.let { want[f.name] = listOf(it) }
+            FieldKind.Signature -> {}
         }
         for ((n, v) in want) doc.setFormValue(n, v)
         return want

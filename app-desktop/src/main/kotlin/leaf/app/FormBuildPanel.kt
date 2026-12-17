@@ -37,6 +37,7 @@ import leaf.ui.theme.LeafSpace
 /** The kind of field in words a person would use. */
 fun fieldKindSays(k: FieldKind): String = when (k) {
     FieldKind.Text -> "Text line"; FieldKind.Check -> "Tick box"; FieldKind.Radio -> "Radio buttons"; FieldKind.Dropdown -> "Drop-down list"; FieldKind.List -> "List"
+    FieldKind.Signature -> "Signature box"
 }
 
 private fun kindHelp(k: FieldKind): String = when (k) {
@@ -45,6 +46,7 @@ private fun kindHelp(k: FieldKind): String = when (k) {
     FieldKind.Radio -> "A set of round buttons where only one can be chosen. Make one button at a time: use the same group name for every button of the set, and a different choice for each."
     FieldKind.Dropdown -> "A box that opens a list of choices. One choice can be picked."
     FieldKind.List -> "A list of choices shown all at once. Tick \"Allow several\" to let people pick more than one."
+    FieldKind.Signature -> "An empty box where someone signs later with a certificate (a digital ID). It shows \"Sign here\" until it is signed. Once signed, it cannot be moved or changed."
 }
 
 /** The right-hand "Build a form" panel: choose a kind of field, drag a box on the page to place it, click a field to change, move, resize or take it out; set the Tab order. */

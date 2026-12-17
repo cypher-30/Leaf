@@ -51,6 +51,27 @@ class FormBuildUiTest {
         s.chooseBuildKind(FieldKind.Text); assertNull(t.buildKind, "choosing the same kind again puts it down"); close(s)
     }
 
+    @Test fun anEmptySignatureBoxIsMadeAndThenSignedFromTheSigningPanel() {
+        val s = opened(); val t = s.active!!
+        make(s, FieldKind.Signature, "Signature 1".also { s.chooseBuildKind(FieldKind.Signature); assertEquals(it, t.buildName, "a name is suggested") }, 0.7f)
+        assertEquals(FieldKind.Signature, t.formFields!!.single().kind, "the form builder lists the box so it can be moved or taken out")
+        // a click on the box in Fill in form opens signing with the box chosen
+        s.openForm(); kotlinx.coroutines.runBlocking { s.loadForm(t) }
+        assertTrue(t.formFields!!.isEmpty(), "nothing to fill in"); val box = t.signatureBoxes!!.single()
+        s.clickField(box, 0)
+        assertTrue(s.certOpen); assertEquals(2, t.certWhere); assertEquals("Signature 1", t.certField)
+        val end = System.nanoTime() + 20_000_000_000L; while (t.certChecks == null && System.nanoTime() < end) { Thread.sleep(20); javax.swing.SwingUtilities.invokeAndWait { } }
+        assertEquals("Signature 1", t.certField, "the chosen box is still empty, so it stays chosen")
+        s.chooseCertFile(File("../testdata/leaf-test-6-signer.pfx")); t.certPassword = "test1234"; s.readCertOwner()
+        s.signWithCert(wait = true)
+        val done = t.certDone; kotlin.test.assertNotNull(done, t.certError)
+        assertTrue(leaf.pdf.jvm.PdfBoxTools.checkSignatures(done).single().valid)
+        leaf.pdf.jvm.Pdf.open(done).use { d -> assertEquals(listOf("Leaf Test Signer"), d.view.signatureBoxes().single().values, "signed in that box, not a new one") }
+        // with no box chosen it asks for one
+        t.certField = null; t.certPassword = "test1234"; s.signWithCert(wait = true); assertTrue(t.certError!!.contains("Choose which signature box"), t.certError)
+        close(s)
+    }
+
     @Test fun aDraggedBoxMakesAFieldAndSaysSoAndUndoTakesItOff() {
         val s = opened(); val t = s.active!!
         make(s, FieldKind.Text, "Full name", 0.62f)

@@ -3,6 +3,7 @@ package leaf.app
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -80,10 +81,19 @@ fun CertifyPanel(state: AppState, modifier: Modifier = Modifier) {
             }
 
             Txt("Where the signature shows", Leaf.type.caption, c.textMuted)
-            LeafSegmented(listOf("Hidden", "On the page"), tab.certWhere, { tab.certWhere = it; tab.certError = null })
+            val empty = tab.signatureBoxes.orEmpty().filter { it.values.isEmpty() }
+            val places = if (empty.isEmpty() && tab.certWhere != 2) listOf("Hidden", "On the page") else listOf("Hidden", "On the page", "In a box")
+            LeafSegmented(places, tab.certWhere, { tab.certWhere = it; tab.certError = null; if (it == 2 && tab.certField == null) tab.certField = empty.singleOrNull()?.name })
             if (tab.certWhere == 1) {
                 val b = tab.certBox
                 Txt(if (b == null) "Drag a box on the page where the signature should go." else "The signature will show on page ${tab.certBoxPage + 1}. Drag again to move it.", Leaf.type.body, if (b == null) c.accent else c.text)
+            }
+            if (tab.certWhere == 2) {
+                if (empty.isEmpty()) Txt("This file has no empty signature boxes. Choose \"On the page\" instead, or make a box with Build a form.", Leaf.type.body, c.textMuted)
+                else {
+                    Txt("The form's author left ${if (empty.size == 1) "a box" else "${empty.size} boxes"} for signing. Choose the one to sign:", Leaf.type.caption, c.textMuted)
+                    for (f in empty) SignatureBoxRow(f, tab.certField == f.name) { tab.certField = f.name; tab.certError = null; state.goToSpot(f.spots.first()) }
+                }
             }
             Txt("Why you are signing (optional)", Leaf.type.caption, c.textMuted)
             LeafTextInput(tab.certReason, { tab.certReason = it }, Modifier.fillMaxWidth(), placeholder = "For example: I approve this", enabled = !busy)
@@ -106,6 +116,25 @@ fun CertifyPanel(state: AppState, modifier: Modifier = Modifier) {
     }
 }
 
+/** One empty signature box in the list: its name and page; the chosen one is marked. */
+@Composable
+private fun SignatureBoxRow(f: leaf.pdf.FormField, chosen: Boolean, onChoose: () -> Unit) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(if (chosen) c.accentSoft else c.surface).border(1.dp, if (chosen) c.accent else c.border, shape)
+            .clickable(onClickLabel = "Choose ${f.label}") { onChoose() }.padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+    ) {
+        androidx.compose.foundation.Image(LeafIcons.Signature, null, Modifier.size(16.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (chosen) c.accent else c.textMuted))
+        Column(Modifier.weight(1f)) {
+            Txt(f.label, Leaf.type.body, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Txt("Page ${f.spots.first().page + 1}${if (f.required) ", must be signed" else ""}", Leaf.type.caption, c.textMuted)
+        }
+        if (chosen) Txt("Chosen", Leaf.type.caption, c.accent)
+    }
+}
+
 @Composable
 private fun SignatureCard(s: SignatureCheck) {
     val c = Leaf.colors
@@ -125,8 +154,18 @@ private fun SignatureCard(s: SignatureCheck) {
 @Composable
 fun CertifyLayer(state: AppState, index: Int) {
     val tab = state.active ?: return
-    if (!state.certPlacing) return
     val c = Leaf.colors
+    if (tab.certOpen && tab.certWhere == 2 && !tab.panelHidden) {
+        // the box chosen to sign in, outlined on its page (nothing to drag here)
+        val spot = tab.signatureBoxes?.firstOrNull { it.name == tab.certField }?.spots?.firstOrNull()?.takeIf { it.page == index } ?: return
+        Canvas(Modifier.fillMaxSize()) {
+            val r = spot.bounds
+            val tl = Offset(r.left * size.width, r.top * size.height); val sz = Size((r.right - r.left) * size.width, (r.bottom - r.top) * size.height)
+            drawRect(c.accent.copy(alpha = 0.18f), tl, sz); drawRect(c.accent, tl, sz, style = Stroke(2f))
+        }
+        return
+    }
+    if (!state.certPlacing) return
     var live by remember(index) { mutableStateOf<Pair<Offset, Offset>?>(null) }
     val chosen = tab.certBox?.takeIf { tab.certBoxPage == index }
     Box(

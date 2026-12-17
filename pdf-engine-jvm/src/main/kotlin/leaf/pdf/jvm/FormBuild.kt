@@ -26,6 +26,7 @@ import org.apache.pdfbox.pdmodel.interactive.form.PDField
 import org.apache.pdfbox.pdmodel.interactive.form.PDListBox
 import org.apache.pdfbox.pdmodel.interactive.form.PDNonTerminalField
 import org.apache.pdfbox.pdmodel.interactive.form.PDRadioButton
+import org.apache.pdfbox.pdmodel.interactive.form.PDSignatureField
 import org.apache.pdfbox.pdmodel.interactive.form.PDTerminalField
 import org.apache.pdfbox.pdmodel.interactive.form.PDTextField
 
@@ -129,6 +130,25 @@ internal object PdfFormBuild {
         if (!keepState) w.cosObject.setName(COSName.AS, "Off")
     }
 
+    /** The look of an empty signature box: a light box, a line to sign on and the words "Sign here" (PDFBox draws nothing for these). */
+    internal fun signHere(d: PDDocument, w: PDAnnotationWidget) {
+        val box = w.rectangle
+        val s = PDAppearanceStream(d); s.bBox = PDRectangle(box.width, box.height); s.resources = PDResources()
+        PDPageContentStream(d, s, s.stream.createOutputStream()).use { c ->
+            c.setNonStrokingColor(0.97f, 0.97f, 0.97f); c.setStrokingColor(0.4f, 0.4f, 0.4f); c.setLineWidth(1f)
+            c.addRect(0.5f, 0.5f, box.width - 1, box.height - 1); c.fillAndStroke()
+            val size = minOf(9f, box.height * 0.3f).coerceAtLeast(4f)
+            val lineY = size + 6f
+            if (box.height > lineY + 4f) { c.setStrokingColor(0.55f, 0.55f, 0.55f); c.setLineWidth(0.75f); c.moveTo(6f, lineY); c.lineTo(box.width - 6f, lineY); c.stroke() }
+            c.beginText(); c.setFont(helvetica, size); c.setNonStrokingColor(0.4f, 0.4f, 0.4f); c.newLineAtOffset(6f, 4f); c.showText("Sign here"); c.endText()
+        }
+        w.appearance = org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary().apply { setNormalAppearance(s) }
+    }
+
+    private fun signedRefusal(f: PDField) {
+        if (f is PDSignatureField && f.signature != null) throw IllegalArgumentException("This signature box is already signed. Changing it would break the signature, so Leaf leaves it as it is.")
+    }
+
     // ---- adding ----
 
     fun add(d: PDDocument, spec: FieldSpec) {
@@ -147,6 +167,7 @@ internal object PdfFormBuild {
             FieldKind.Check -> PDCheckBox(form)
             FieldKind.Dropdown -> PDComboBox(form).also { it.defaultAppearance = "/Helv 0 Tf 0 g" }
             FieldKind.List -> PDListBox(form).also { it.defaultAppearance = "/Helv 11 Tf 0 g"; it.isMultiSelect = spec.multiSelect }
+            FieldKind.Signature -> PDSignatureField(form)
             FieldKind.Radio -> error("handled above")
         }
         field.partialName = name
@@ -154,6 +175,7 @@ internal object PdfFormBuild {
         field.widgets = listOf(w)
         if (field is PDChoice) field.options = spec.options.map { it.trim() }.filter { it.isNotEmpty() }
         if (field is PDCheckBox) buttonPictures(d, w, "Yes", round = false)
+        if (field is PDSignatureField) signHere(d, w)
         form.fields.add(field)
         addToPage(d, spec.page, w)
         form.needAppearances = false
@@ -196,6 +218,7 @@ internal object PdfFormBuild {
 
     fun change(d: PDDocument, name: String, c: FieldChange) {
         val f = find(d, name)
+        signedRefusal(f)
         c.newName?.trim()?.let { n -> if (n != name) { checkName(d.documentCatalog.acroForm, n, f); f.partialName = n } }
         c.required?.let { f.isRequired = it }
         c.defaultValue?.takeIf { it.isNotEmpty() }?.let { latin(it, "this field") }
@@ -221,6 +244,8 @@ internal object PdfFormBuild {
             is PDRadioButton -> c.defaultValue?.let { v ->
                 if (v.isEmpty()) f.setValue("Off") else if (v in f.onValues) f.value = v else throw IllegalArgumentException("\"$v\" is not one of this group's choices.")
             }
+            is PDSignatureField -> {} // name and "must be filled in" only; it is signed with a certificate, never filled in
+
             else -> throw IllegalArgumentException("Leaf cannot change this kind of field yet.")
         }
     }
@@ -228,6 +253,7 @@ internal object PdfFormBuild {
     /** Moves or resizes one place a field is drawn ([spot] counts a radio group's buttons from 0). Its pictures are drawn again to fit. */
     fun move(d: PDDocument, name: String, spot: Int, rect: PageRect, page: Int? = null) {
         val f = find(d, name) as? PDTerminalField ?: throw IllegalArgumentException("Leaf cannot move this kind of field yet.")
+        signedRefusal(f)
         val w = f.widgets.getOrNull(spot) ?: throw IllegalArgumentException("That form field is not in the document any more.")
         val pageIndex = page ?: w.page?.let { p -> d.pages.indexOf(p) }?.takeIf { it >= 0 } ?: throw IllegalArgumentException("That form field is not on a page.")
         val fresh = widgetFor(d, pageIndex, rect)
@@ -235,12 +261,14 @@ internal object PdfFormBuild {
         when (f) {
             is PDCheckBox -> buttonPictures(d, w, f.onValue, round = false, keepState = true)
             is PDRadioButton -> buttonPictures(d, w, w.appearance?.normalAppearance?.subDictionary?.keys?.map { it.name }?.firstOrNull { it != "Off" } ?: "Yes", round = true, keepState = true)
+            is PDSignatureField -> signHere(d, w)
             else -> redraw(d, f)
         }
     }
 
     fun delete(d: PDDocument, name: String) {
         val f = find(d, name)
+        signedRefusal(f)
         val form = d.documentCatalog.acroForm!!
         val widgets = (f as? PDTerminalField)?.widgets.orEmpty()
         for (pg in d.pages) {

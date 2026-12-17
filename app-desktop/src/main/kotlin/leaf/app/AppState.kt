@@ -3002,7 +3002,11 @@ class AppState(
                 try {
                     t.doc.saveCopy(tmp)
                     val found = tools.checkSignatures(tmp)
-                    javax.swing.SwingUtilities.invokeLater { t.certChecks = found }
+                    val boxes = runCatching { t.doc.view.signatureBoxes() }.getOrDefault(emptyList())
+                    javax.swing.SwingUtilities.invokeLater {
+                        t.certChecks = found; t.signatureBoxes = boxes
+                        if (t.certField != null && boxes.none { it.name == t.certField && it.values.isEmpty() }) t.certField = null
+                    }
                 } finally { tmp.delete() }
             } catch (e: Exception) { javax.swing.SwingUtilities.invokeLater { t.certCheckError = e.message ?: "Leaf could not look at the signatures." } }
         }.apply { isDaemon = true; name = "leaf-cert-check" }.start()
@@ -3049,18 +3053,30 @@ class AppState(
         val t = active ?: return; val pfx = t.certPfx ?: return
         t.certError = null; t.certNote = null; t.certDone = null
         if (t.certWhere == 1 && t.certBox == null) { t.certError = "Drag a box on the page where the signature should show, or choose \"Hidden\"."; return }
+        if (t.certWhere == 2 && t.certField == null) { t.certError = "Choose which signature box to sign."; return }
         val target = certTarget(t); val pw = t.certPassword; val reason = t.certReason; val place = t.certPlace
         val rect = if (t.certWhere == 1) t.certBox else null; val page = if (t.certWhere == 1) t.certBoxPage else 0
+        val field = if (t.certWhere == 2) t.certField else null
         background("Signing ${t.file?.name ?: "the file"}", wait, onError = { t.certError = (it as? IllegalArgumentException)?.message ?: "Could not sign: ${it.message ?: "unknown problem"}" }) {
             val tmp = File.createTempFile("leaf-cert-sign", ".pdf")
             try {
                 t.doc.saveCopy(tmp)
-                tools.signFile(tmp, target, pfx, pw, page, rect, reason, place)
+                tools.signFile(tmp, target, pfx, pw, page, rect, reason, place, field)
             } finally { tmp.delete() }
             t.certDone = target; t.certPassword = ""
             javax.swing.SwingUtilities.invokeLater { }
         }
     }
+
+    /** Opens "Sign with a certificate" with the empty signature box [name] chosen (a click on the box, or the Fill in form panel). */
+    fun signIntoBox(name: String) {
+        val t = active ?: return
+        t.certWhere = 2; t.certField = name
+        if (!t.certOpen) openCert() else t.certError = null
+    }
+
+    /** Scrolls the reader so [s] is near the top of the window. */
+    fun goToSpot(s: leaf.pdf.FormSpot) { scrollFraction = (s.bounds.top - 0.05f).coerceAtLeast(0f); scrollRequest = s.page }
 
     /** Opens the signed copy in its own tab. */
     fun openSigned() { val t = active ?: return; val f = t.certDone ?: return; open(f) }
@@ -3083,7 +3099,7 @@ class AppState(
 
     /** The name a new field of [kind] gets unless the person types another: "Text 1", "Text 2" and so on, skipping names the file already has. */
     private fun suggestName(t: DocTab, kind: leaf.pdf.FieldKind): String {
-        val word = when (kind) { leaf.pdf.FieldKind.Text -> "Text"; leaf.pdf.FieldKind.Check -> "Tick box"; leaf.pdf.FieldKind.Radio -> "Choice"; leaf.pdf.FieldKind.Dropdown -> "Drop-down"; leaf.pdf.FieldKind.List -> "List" }
+        val word = when (kind) { leaf.pdf.FieldKind.Text -> "Text"; leaf.pdf.FieldKind.Check -> "Tick box"; leaf.pdf.FieldKind.Radio -> "Choice"; leaf.pdf.FieldKind.Dropdown -> "Drop-down"; leaf.pdf.FieldKind.List -> "List"; leaf.pdf.FieldKind.Signature -> "Signature" }
         val taken = t.formFields.orEmpty().map { it.name }.toSet()
         var n = 1
         while ("$word $n" in taken) n++
@@ -3147,7 +3163,7 @@ class AppState(
     /** Reads the fields (and the page's tab order) again after a change. Off the UI thread. */
     suspend fun loadBuild(tab: DocTab, page: Int) {
         try {
-            val fields = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.formFields() }
+            val fields = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.formFields() + tab.doc.view.signatureBoxes() }
             val order = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.formTabOrder(page) }
             tab.formFields = fields; tab.buildOrder = order; tab.buildOrderPage = page
             if (tab.buildKind != null && tab.buildName.isEmpty()) tab.buildName = suggestName(tab, tab.buildKind!!)
@@ -3881,7 +3897,8 @@ class AppState(
     suspend fun loadForm(tab: DocTab) {
         try {
             val all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.formFields() }
-            tab.formFields = all; tab.formError = null
+            val boxes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { tab.doc.view.signatureBoxes() }
+            tab.formFields = all; tab.signatureBoxes = boxes; tab.formError = null
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
             tab.formError = "Leaf could not read the form fields in this PDF."
         }
@@ -3900,6 +3917,7 @@ class AppState(
             leaf.pdf.FieldKind.Check -> fillField(f, if (f.values.isEmpty()) listOf(f.spots[spot].choice ?: "Yes") else emptyList())
             leaf.pdf.FieldKind.Radio -> f.spots[spot].choice?.let { fillField(f, listOf(it)) }
             leaf.pdf.FieldKind.Dropdown, leaf.pdf.FieldKind.List -> { t.formEdit = null; t.formChoice = FormEdit(f.name, spot) }
+            leaf.pdf.FieldKind.Signature -> signIntoBox(f.name)
         }
     }
 

@@ -119,7 +119,8 @@ enum class MeasureUnit(val label: String, val short: String, val pointsPer: Doub
 fun distancePoints(x1: Float, y1: Float, x2: Float, y2: Float, widthPt: Float, heightPt: Float): Double =
     Math.hypot(((x2 - x1) * widthPt).toDouble(), ((y2 - y1) * heightPt).toDouble())
 
-enum class FieldKind { Text, Check, Radio, Dropdown, List }
+/** [Signature] is an empty box where someone signs with a certificate later (F034); it is never filled in like the others. */
+enum class FieldKind { Text, Check, Radio, Dropdown, List, Signature }
 
 /**
  * A form field to make. [name] is what the field is called in the file (no full stops). For a radio button, [name] is the group and the first of
@@ -477,6 +478,8 @@ interface PdfView : AutoCloseable {
     fun notePicture(id: String): ByteArray?
     /** Every fill-in field of the document in page order (empty if it has no form). Reads the file once. Blocks; call off the UI thread. */
     fun formFields(): List<FormField>
+    /** Every certificate signature box of the document ([FieldKind.Signature]); [FormField.values] holds the signer's name once it is signed, else it is empty. Blocks; call off the UI thread. */
+    fun signatureBoxes(): List<FormField>
     /** The lines of text on page [index] that can be shown for editing (empty for a scan with no text). Reads the file. Blocks; call off the UI thread. */
     fun textRuns(index: Int): List<TextRun>
     /** What would happen if run [runId] of page [index] became [newText]: same font, redraw in another font, or not possible. Blocks; call off the UI thread. */
@@ -885,9 +888,10 @@ interface PdfTools {
     /**
      * Writes a signed copy of [input] as [output] (a different file). The original bytes stay as they were and the signature follows them.
      * [rect] (fractions of the page as shown) puts a visible box on [page] (zero-based); null signs invisibly. No time stamp: Leaf works offline.
+     * [field] names an empty signature box already in the file to sign into instead ([page] and [rect] are then ignored).
      * Throws IllegalArgumentException with a plain sentence when the certificate, password or box is wrong. Slow for big files: call off the UI thread.
      */
-    fun signFile(input: java.io.File, output: java.io.File, pfx: java.io.File, password: String, page: Int, rect: PageRect?, reason: String, location: String)
+    fun signFile(input: java.io.File, output: java.io.File, pfx: java.io.File, password: String, page: Int, rect: PageRect?, reason: String, location: String, field: String? = null)
 
     /** The signatures in [file], oldest first, empty when there are none. Call off the UI thread. */
     fun checkSignatures(file: java.io.File): List<SignatureCheck>

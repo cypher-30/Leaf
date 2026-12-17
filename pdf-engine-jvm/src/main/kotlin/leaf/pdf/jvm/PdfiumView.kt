@@ -178,6 +178,7 @@ internal class PdfiumView(private val file: File) : PdfView {
     }
 
     override fun formFields(): List<leaf.pdf.FormField> = Loader.loadPDF(file).use { d -> FormReader.read(d) }
+    override fun signatureBoxes(): List<leaf.pdf.FormField> = Loader.loadPDF(file).use { d -> FormReader.read(d, signatures = true) }
 
     override fun textRuns(index: Int): List<leaf.pdf.TextRun> = Loader.loadPDF(file).use { d -> TextRuns.read(d, index) }
 

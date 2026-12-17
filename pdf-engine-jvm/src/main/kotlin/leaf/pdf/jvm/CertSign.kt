@@ -15,6 +15,7 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream
 import org.apache.pdfbox.pdmodel.PDResources
+import org.apache.pdfbox.pdmodel.interactive.form.PDSignatureField
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x500.style.BCStyle
 import org.bouncycastle.asn1.x500.style.IETFUtils
@@ -92,7 +93,7 @@ internal object PdfCertSign {
      * Signs [input] with the certificate in [pfx] and writes the result to [output] (never over [input]). [rect] puts a visible box on [page];
      * null makes an invisible signature. Everything in [input] is kept as it was and the signature is added after it.
      */
-    fun sign(input: File, output: File, pfx: File, password: String, page: Int, rect: PageRect?, reason: String, location: String) {
+    fun sign(input: File, output: File, pfx: File, password: String, page: Int, rect: PageRect?, reason: String, location: String, field: String? = null) {
         require(input.canonicalFile != output.canonicalFile) { "The signed copy needs a different file name from the original." }
         val id = load(pfx, password)
         val name = nameOf(id.chain.first())
@@ -107,7 +108,8 @@ internal object PdfCertSign {
                 signDate = Calendar.getInstance()
             }
             val options = SignatureOptions().apply { preferredSignatureSize = 16_000 }
-            if (rect != null) visibleField(d, sig, page, rect, name, reason, options, id)
+            if (field != null) intoBox(d, sig, field, name, reason, options, id)
+            else if (rect != null) visibleField(d, sig, page, rect, name, reason, options, id)
             else d.addSignature(sig, signer(id), options)
             output.outputStream().use { d.saveIncremental(it) }
             options.close()
@@ -143,7 +145,29 @@ internal object PdfCertSign {
         // PDFBox makes the field and puts its widget on the first page; this moves it to [page] and gives it its box and look
         d.addSignature(sig, signer(id), options)
         val field = d.signatureFields.last()
-        val widget = field.widgets[0]
+        settle(d, field.widgets[0], page, rect, name, reason)
+    }
+
+    /**
+     * Signs into the empty signature box [fieldName] that is already in the file (F034). PDFBox uses a field whose value is this signature, so the
+     * signature is set as its value first; PDFBox then treats it as an invisible one, so the box, its page and a signed look are put back after.
+     */
+    private fun intoBox(d: PDDocument, sig: PDSignature, fieldName: String, name: String, reason: String, options: SignatureOptions, id: Identity) {
+        val f = d.documentCatalog.acroForm?.getField(fieldName) as? PDSignatureField ?: throw IllegalArgumentException("That signature box is not in the file any more.")
+        require(f.signature == null) { "That signature box is already signed. Choose another box, or sign on the page." }
+        val widget = f.widgets.firstOrNull() ?: throw IllegalArgumentException("That signature box is not on a page.")
+        val page = widget.page?.let { p -> d.pages.indexOf(p) }?.takeIf { it >= 0 } ?: (0 until d.numberOfPages).firstOrNull { i -> d.getPage(i).annotations.any { it.cosObject === widget.cosObject } }
+            ?: throw IllegalArgumentException("That signature box is not on a page.")
+        val rect = widget.rectangle ?: throw IllegalArgumentException("That signature box has no size, so it cannot show a signature.")
+        f.cosObject.setItem(org.apache.pdfbox.cos.COSName.V, sig)
+        f.cosObject.isNeedToBeUpdated = true
+        d.addSignature(sig, signer(id), options)
+        settle(d, widget, page, PDRectangle(rect.lowerLeftX, rect.lowerLeftY, rect.width, rect.height), name, reason)
+    }
+
+    /** Puts [widget] on page [page] alone (PDFBox may have added it to the first page) with box [rect] and the signed look. */
+    private fun settle(d: PDDocument, widget: org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget, page: Int, rect: PDRectangle, name: String, reason: String) {
+        val pg = d.getPage(page)
         for (p in 0 until d.numberOfPages) {
             val pgn = d.getPage(p); val list = pgn.annotations
             if (list.removeAll { it.cosObject === widget.cosObject }) { pgn.annotations = list; pgn.cosObject.isNeedToBeUpdated = true; pgn.cosObject.getDictionaryObject(org.apache.pdfbox.cos.COSName.ANNOTS)?.isDirect }
@@ -160,8 +184,9 @@ internal object PdfCertSign {
             c.setNonStrokingColor(0.97f, 0.99f, 0.97f); c.addRect(0f, 0f, rect.width, rect.height); c.fill()
             c.setStrokingColor(0.18f, 0.49f, 0.29f); c.setLineWidth(1f); c.addRect(0.5f, 0.5f, rect.width - 1f, rect.height - 1f); c.stroke()
             val font = PDType1Font(Standard14Fonts.FontName.HELVETICA)
-            var y = rect.height - 12f
-            fun line(text: String, size: Float) { c.beginText(); c.setFont(font, size); c.setNonStrokingColor(0.1f, 0.1f, 0.1f); c.newLineAtOffset(5f, y); c.showText(safe(text, font)); c.endText(); y -= size + 2f }
+            // each line steps down by its own size first, so a big name never runs into the small line above it
+            var y = rect.height - 3f
+            fun line(text: String, size: Float) { y -= size; if (y < 1f) return; c.beginText(); c.setFont(font, size); c.setNonStrokingColor(0.1f, 0.1f, 0.1f); c.newLineAtOffset(5f, y); c.showText(safe(text, font)); c.endText(); y -= 2f }
             line("Digitally signed by", 7f)
             line(name, minOf(12f, rect.height / 3f).coerceAtLeast(8f))
             if (reason.isNotBlank()) line("Reason: ${reason.trim()}", 7f)

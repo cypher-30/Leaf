@@ -51,6 +51,38 @@ class CertSignTest {
         assertFailsWith<IllegalArgumentException> { tools.signFile(src, File(dir, "tiny.pdf"), pfx(), "secret1", 0, PageRect(0.5f, 0.5f, 0.51f, 0.51f), "", "") }
     }
 
+    /** A two-page file with an empty signature box on page 2, made the way Build a form makes it. */
+    private fun withBox(name: String = "boxed.pdf"): File {
+        val f = File(dir, name)
+        leaf.pdf.jvm.Pdf.open(flat()).use { doc ->
+            doc.addFormField(leaf.pdf.FieldSpec(leaf.pdf.FieldKind.Signature, "Approver", 1, PageRect(0.1f, 0.7f, 0.5f, 0.8f)))
+            doc.saveCopy(f)
+        }
+        return f
+    }
+
+    @Test fun signingIntoAnEmptyBoxUsesThatBoxAndChecksOut() {
+        val src = withBox(); val out = File(dir, "boxed-signed.pdf")
+        val before = Loader.loadPDF(src).use { d -> d.documentCatalog.acroForm!!.fields.size to d.getPage(1).annotations.single().rectangle }
+        tools.signFile(src, out, pfx(), "secret1", 0, null, "Approved", "", field = "Approver")
+        val c = tools.checkSignatures(out).single(); assertTrue(c.valid, c.problem); assertTrue(c.coversWholeFile)
+        Loader.loadPDF(out).use { d ->
+            assertEquals(before.first, d.documentCatalog.acroForm!!.fields.size, "no new field: the box itself was signed")
+            val f = d.documentCatalog.acroForm!!.getField("Approver") as org.apache.pdfbox.pdmodel.interactive.form.PDSignatureField
+            assertTrue(f.signature != null)
+            assertEquals(0, d.getPage(0).annotations.size, "the box stays on its own page")
+            val r = d.getPage(1).annotations.single().rectangle
+            assertEquals(before.second.lowerLeftX, r.lowerLeftX, 0.01f); assertEquals(before.second.width, r.width, 0.01f)
+        }
+        leaf.pdf.jvm.Pdf.open(out).use { doc ->
+            assertEquals(listOf("Wanjiru Kamau"), doc.view.signatureBoxes().single().values)
+            assertFailsWith<IllegalArgumentException> { doc.moveFormField("Approver", 0, PageRect(0.1f, 0.1f, 0.4f, 0.2f)) }
+            assertFailsWith<IllegalArgumentException> { doc.deleteFormField("Approver") }
+        }
+        assertTrue(assertFailsWith<IllegalArgumentException> { tools.signFile(out, File(dir, "twice.pdf"), pfx(), "secret1", 0, null, "", "", field = "Approver") }.message!!.contains("already signed"))
+        assertFailsWith<IllegalArgumentException> { tools.signFile(src, File(dir, "none.pdf"), pfx(), "secret1", 0, null, "", "", field = "Nobody") }
+    }
+
     @Test fun changingASignedByteBreaksTheSignature() {
         val src = flat(); val out = File(dir, "tamper.pdf"); tools.signFile(src, out, pfx(), "secret1", 0, null, "", "")
         val b = out.readBytes(); b[20] = (b[20] + 1).toByte(); File(dir, "tamper2.pdf").writeBytes(b)
