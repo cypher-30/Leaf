@@ -1,7 +1,7 @@
 import leaf.pdf.*
 import leaf.pdf.jvm.Pdf
 import leaf.pdf.jvm.displayedToUser
-import leaf.pdf.jvm.normaliseLink
+import leaf.pdf.normaliseLink
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage

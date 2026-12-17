@@ -4186,18 +4186,16 @@ class AppState(
 
     /** Goes to the page number typed in the toolbar's box. Null when it went; otherwise a plain sentence saying why not. */
     fun goToTypedPage(text: String): String? {
-        val n = active?.doc?.view?.pageCount ?: return "No file is open."
-        val p = text.trim().toIntOrNull() ?: return "Type a page number from 1 to $n."
-        if (p < 1 || p > n) return if (n == 1) "This file has only 1 page." else "There is no page $p. This file has pages 1 to $n."
-        goToPage(p - 1); return null
+        val t = leaf.pdf.parseTypedPage(text, active?.doc?.view?.pageCount ?: 0)
+        t.index?.let { goToPage(it) }
+        return t.problem
     }
 
     /** Only web and email addresses are ever opened, and only after the user confirms; other kinds are refused with a plain message. */
     fun followLink(l: PageLink) {
         l.destPage?.let { goToPage(it); return }
         val uri = l.uri?.trim() ?: return
-        val scheme = runCatching { java.net.URI(uri).scheme?.lowercase() }.getOrNull()
-        if (scheme == "http" || scheme == "https" || scheme == "mailto") askOpenLink = uri
+        if (leaf.pdf.isOpenableAddress(uri)) askOpenLink = uri
         else message = Message("Leaf does not open this kind of link", "For your safety Leaf only opens web and email links. This one points to: $uri", false)
     }
 

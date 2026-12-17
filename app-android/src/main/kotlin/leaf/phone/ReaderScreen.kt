@@ -1,0 +1,325 @@
+package leaf.phone
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import leaf.pdf.isOpenableAddress
+import leaf.pdf.parseTypedPage
+import leaf.ui.icons.LeafIcons
+import leaf.ui.theme.Leaf
+import leaf.ui.theme.LeafRadius
+import leaf.ui.theme.LeafSpace
+import leaf.ui.theme.LocalReduceMotion
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+enum class Panel { Contents, Pages, Results }
+
+/** The reader: pages one under the other, pinch to zoom, double tap to zoom in, tap to show or hide the bars. */
+@Composable
+fun ReaderScreen(app: PhoneApp, file: OpenFile) {
+    val r = file.reader
+    val c = Leaf.colors
+    val reduce = LocalReduceMotion.current
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    var chrome by remember { mutableStateOf(true) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchText by remember { mutableStateOf("") }
+    var panel by remember { mutableStateOf<Panel?>(null) }
+    var goTo by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var askLink by remember { mutableStateOf<String?>(null) }
+    var refusedLink by remember { mutableStateOf<String?>(null) }
+    var linkProblem by remember { mutableStateOf<String?>(null) }
+
+    BackHandler {
+        when {
+            panel != null -> panel = null
+            searchOpen -> { searchOpen = false; searchText = ""; r.endSearch() }
+            else -> app.closeToHome()
+        }
+    }
+    LaunchedEffect(searchText) {
+        if (!searchOpen) return@LaunchedEffect
+        delay(SEARCH_WAIT_MS) // search when typing pauses
+        if (searchText != r.query) r.search(searchText, reduce)
+    }
+
+    val barPx = with(density) { (LeafSpace.s10 + LeafSpace.s3).dp.toPx() }
+    val topPx = WindowInsets.statusBars.getTop(density) + barPx
+    val bottomPx = WindowInsets.navigationBars.getBottom(density) + barPx
+
+    Box(Modifier.fillMaxSize().background(c.canvas)) {
+        PageCanvas(r, topPx, bottomPx, onTap = { p ->
+            scope.launch {
+                val l = r.linkAt(p, with(density) { LeafSpace.s3.dp.toPx() })
+                when {
+                    l == null -> chrome = !chrome
+                    l.destPage != null -> r.goToPage(l.destPage!!, reduceMotion = reduce)
+                    isOpenableAddress(l.uri!!) -> askLink = l.uri
+                    else -> refusedLink = l.uri
+                }
+            }
+        })
+
+        if (chrome || searchOpen) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(c.bg).statusBarsPadding()) {
+            if (!searchOpen) Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s1.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(LeafIcons.ArrowBack, "Close this file and go back to Home", app::closeToHome)
+                Txt(file.name, Leaf.type.heading, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp))
+                IconBtn(LeafIcons.Search, "Find words in this file", { searchOpen = true; chrome = true })
+                IconBtn(LeafIcons.MenuBook, "Contents and pages", { panel = Panel.Contents })
+                Box {
+                    IconBtn(LeafIcons.MoreHoriz, "More", { menu = true })
+                    if (menu) MoreMenu(
+                        onDismiss = { menu = false },
+                        items = listOfNotNull(
+                            "Go to a page" to { goTo = true },
+                            app.shareIntent()?.let { i -> "Share this file" to { ctx.startActivity(i) } },
+                            "Settings" to { app.rememberPlace(); app.openSettings() },
+                        ),
+                    )
+                }
+            } else SearchBar(r, searchText, { searchText = it }, onClose = { searchOpen = false; searchText = ""; r.endSearch() }, onList = { panel = Panel.Results })
+            Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp).background(c.border))
+        }
+
+        if (chrome && !searchOpen) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = LeafSpace.s4.dp)) {
+            val shape = RoundedCornerShape(LeafRadius.full.dp)
+            Row(
+                Modifier.background(c.surface, shape).border(1.dp, c.border, shape).clickable(role = Role.Button, onClickLabel = "Go to a page") { goTo = true }
+                    .defaultMinSize(minHeight = LeafSpace.s10.dp).padding(horizontal = LeafSpace.s5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Txt("Page ${r.currentPage + 1} of ${r.pageCount}", Leaf.type.label) }
+        }
+
+        panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce) }
+    }
+
+    if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
+    askLink?.let { uri ->
+        LeafDialog("Open this web address?", { askLink = null }, content = {
+            Txt(uri, Leaf.type.body, maxLines = 4)
+            Txt("It opens in another app, outside Leaf.", Leaf.type.caption, c.textMuted)
+        }) {
+            LeafButton("Cancel", { askLink = null })
+            LeafButton("Open", {
+                askLink = null
+                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) } catch (e: ActivityNotFoundException) { linkProblem = uri }
+            }, primary = true)
+        }
+    }
+    refusedLink?.let { uri ->
+        LeafDialog("Leaf does not open this kind of link", { refusedLink = null }, content = {
+            Txt("For your safety Leaf only opens web and email links. This one points to: $uri", Leaf.type.body)
+        }) { LeafButton("OK", { refusedLink = null }, primary = true) }
+    }
+    linkProblem?.let { uri ->
+        LeafDialog("Could not open the link", { linkProblem = null }, content = {
+            Txt("No app on this phone can open $uri.", Leaf.type.body)
+        }) { LeafButton("OK", { linkProblem = null }, primary = true) }
+    }
+}
+
+@Composable
+private fun MoreMenu(onDismiss: () -> Unit, items: List<Pair<String, () -> Unit>>) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.lg.dp)
+    Popup(alignment = Alignment.TopEnd, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        Column(Modifier.background(c.surface, shape).border(1.dp, c.border, shape).padding(vertical = LeafSpace.s2.dp)) {
+            for ((label, action) in items) Box(
+                Modifier.defaultMinSize(minWidth = (LeafSpace.s10 * 4).dp, minHeight = LeafSpace.s10.dp).clickable(role = Role.Button) { onDismiss(); action() }
+                    .padding(horizontal = LeafSpace.s5.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { Txt(label, Leaf.type.body) }
+        }
+    }
+}
+
+@Composable
+private fun SearchBar(r: ReaderState, text: String, onText: (String) -> Unit, onClose: () -> Unit, onList: () -> Unit) {
+    val c = Leaf.colors
+    val reduce = LocalReduceMotion.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Field(text, onText, "Find words in this file", Modifier.weight(1f), focus = focus, leading = LeafIcons.Search, onDone = { r.search(text, reduce) })
+            IconBtn(LeafIcons.Close, "Close find", onClose)
+        }
+        if (r.query.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+            val n = r.hits.size
+            val pages = r.hits.map { it.page }.distinct().size
+            val summary = when {
+                n == 0 && r.searching -> "Looking… page ${r.searched + 1} of ${r.pageCount}"
+                n == 0 -> "No matches for “${r.query}”."
+                else -> "${r.current + 1} of $n" + (if (r.searching) " so far" else "") + " · on $pages ${if (pages == 1) "page" else "pages"}"
+            }
+            Column(Modifier.weight(1f).padding(start = LeafSpace.s2.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                Txt(summary, Leaf.type.label, maxLines = 1)
+                if (!r.searching && r.noTextPages > 0) Txt(
+                    if (r.noTextPages == 1) "1 page is a picture of text and could not be searched." else "${r.noTextPages} pages are pictures of text and could not be searched.",
+                    Leaf.type.caption, c.textMuted, maxLines = 2,
+                )
+            }
+            IconBtn(LeafIcons.ExpandLess, "Previous match", { r.goToHit(r.current - 1, reduce) }, enabled = n > 0)
+            IconBtn(LeafIcons.ExpandMore, "Next match", { r.goToHit(r.current + 1, reduce) }, enabled = n > 0)
+            IconBtn(LeafIcons.Subject, "List of matches", onList, enabled = n > 0)
+        }
+    }
+}
+
+@Composable
+private fun GoToPageDialog(r: ReaderState, onClose: () -> Unit, reduce: Boolean) {
+    var text by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val go = {
+        val t = parseTypedPage(text, r.pageCount)
+        if (t.index != null) { r.goToPage(t.index!!, reduceMotion = reduce); onClose() } else problem = t.problem
+    }
+    LeafDialog("Go to a page", onClose, content = {
+        Field(text, { text = it.filter(Char::isDigit); problem = null }, "Page number, 1 to ${r.pageCount}", number = true, error = problem != null, onDone = go, focus = focus)
+        problem?.let { Txt(it, Leaf.type.caption, Leaf.colors.danger, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
+    }) {
+        LeafButton("Cancel", onClose)
+        LeafButton("Go", go, primary = true)
+    }
+}
+
+/** The pages, drawn from the reader state, with pinch, pan, fling, double tap and tap. */
+@Composable
+private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, onTap: (Offset) -> Unit) {
+    val c = Leaf.colors
+    val density = LocalDensity.current
+    val reduce = LocalReduceMotion.current
+    val decay = rememberSplineBasedDecay<Float>()
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val margin = with(density) { LeafSpace.s3.dp.toPx() }
+    LaunchedEffect(size, topPx, bottomPx) { r.layout(size.width, size.height, margin, margin, topPx, bottomPx) }
+    val byPage = remember(r.hits) { r.hits.withIndex().groupBy { it.value.page } }
+    Canvas(
+        Modifier.fillMaxSize().onSizeChanged { size = it }
+            .semantics { contentDescription = "Page ${r.currentPage + 1} of ${r.pageCount}. Pinch to zoom; double tap to zoom in or out." }
+            .pointerInput(r) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    r.stop()
+                    val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+                    var moving = false; var pinched = false
+                    var pan = Offset.Zero; var zoom = 1f
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        if (ev.changes.none { it.pressed }) break
+                        if (ev.changes.count { it.pressed } > 1) pinched = true
+                        val z = ev.calculateZoom(); val p = ev.calculatePan()
+                        if (!moving) {
+                            pan += p; zoom *= z
+                            if (pan.getDistance() > viewConfiguration.touchSlop || abs(1 - zoom) * ev.calculateCentroidSize(useCurrent = false) > viewConfiguration.touchSlop) moving = true
+                        }
+                        if (moving) {
+                            val cen = ev.calculateCentroid(useCurrent = false)
+                            if (z != 1f && cen.isSpecified()) r.zoomBy(z, cen.x, cen.y)
+                            r.panBy(p.x, p.y)
+                            ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                        ev.changes.firstOrNull { it.id == down.id }?.let { tracker.addPosition(it.uptimeMillis, it.position) }
+                    }
+                    if (moving && !pinched) { val v = tracker.calculateVelocity(); r.fling(v.x, v.y, decay) }
+                }
+            }
+            .pointerInput(r) { detectTapGestures(onTap = onTap, onDoubleTap = { r.toggleZoom(it, reduce) }) },
+    ) {
+        @Suppress("UNUSED_VARIABLE") val tick = r.drawn // draw again when pages arrive
+        val z = r.zoom; val sx = r.scrollX; val sy = r.scrollY
+        val hair = 1.dp.toPx()
+        for (i in r.visible()) {
+            val x = r.margin * z - sx; val y = r.tops[i] * z - sy
+            val w = r.pageW * z; val h = r.heights[i] * z
+            drawRect(c.page, Offset(x, y), Size(w, h))
+            r.pageImage(i)?.let { img ->
+                drawImage(img, dstOffset = IntOffset(x.roundToInt(), y.roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Medium)
+            }
+            r.tiles[i]?.let { t ->
+                val k = z / t.zoomAt
+                drawImage(t.image, dstOffset = IntOffset((x + t.left * k).roundToInt(), (y + t.top * k).roundToInt()),
+                    dstSize = IntSize((t.image.width * k).roundToInt(), (t.image.height * k).roundToInt()), filterQuality = FilterQuality.Medium)
+            }
+            drawRect(c.border, Offset(x, y), Size(w, h), style = Stroke(hair))
+            byPage[i]?.forEach { (k, hit) ->
+                for (b in hit.match.rects) {
+                    val bx = x + b.left * w; val by = y + b.top * h; val bw = (b.right - b.left) * w; val bh = (b.bottom - b.top) * h
+                    drawRoundRect(c.searchHighlight, Offset(bx - hair, by - hair), Size(bw + 2 * hair, bh + 2 * hair), CornerRadius(2 * hair), alpha = if (k == r.current) 1f else 0.6f, blendMode = BlendMode.Multiply)
+                    if (k == r.current) drawRoundRect(c.accent, Offset(bx - 2 * hair, by - 2 * hair), Size(bw + 4 * hair, bh + 4 * hair), CornerRadius(3 * hair), style = Stroke(2 * hair))
+                }
+            }
+        }
+    }
+}
+
+private fun Offset.isSpecified() = !x.isNaN() && !y.isNaN()
+
+private const val SEARCH_WAIT_MS = 350L

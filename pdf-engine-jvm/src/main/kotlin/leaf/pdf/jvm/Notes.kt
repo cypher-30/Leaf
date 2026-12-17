@@ -8,6 +8,7 @@ import leaf.pdf.PagePoint
 import leaf.pdf.PageRect
 import leaf.pdf.ShapeKind
 import leaf.pdf.lightTint
+import leaf.pdf.normaliseLink
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm

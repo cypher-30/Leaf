@@ -30,3 +30,5 @@ spikes/android/**/build/
 spikes/android/.gradle/
 spikes/android/.kotlin/
 spikes/android/local.properties
+
+testdata/android/

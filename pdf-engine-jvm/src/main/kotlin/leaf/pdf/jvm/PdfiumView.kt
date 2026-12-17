@@ -8,6 +8,9 @@ import leaf.pdf.PageSearch
 import leaf.pdf.TextMatch
 import leaf.pdf.PageSize
 import leaf.pdf.PdfView
+import leaf.pdf.findMatches
+import leaf.pdf.lineIds
+import leaf.pdf.normaliseLink
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination
@@ -273,32 +276,6 @@ internal class PdfiumView(private val file: File) : PdfView {
 
 /** Pages touched before the PDFium document handle is re-opened to free what it cached (see recycleIfNeeded). */
 private const val RECYCLE_EVERY = 12
-
-/**
- * Turn a box in PDF user space (left, bottom, right, top) into fractions of the displayed page, origin top-left.
- * [rotation] is the page's /Rotate (0, 90, 180, 270; clockwise). Internal so tests can check the maths directly.
- */
-internal fun normaliseLink(
-    left: Float, bottom: Float, right: Float, top: Float,
-    cropX: Float, cropY: Float, cropW: Float, cropH: Float, rotation: Int, uri: String?, dest: Int?,
-): PageLink {
-    // Unrotated, top-left origin, v pointing down.
-    fun u(x: Float) = (x - cropX) / cropW
-    fun v(y: Float) = (cropY + cropH - y) / cropH
-    val corners = listOf(u(left) to v(top), u(right) to v(bottom)).map { (x, y) ->
-        when (rotation) {
-            90 -> (1 - y) to x
-            180 -> (1 - x) to (1 - y)
-            270 -> y to (1 - x)
-            else -> x to y
-        }
-    }
-    fun c(f: Float) = f.coerceIn(0f, 1f)
-    return PageLink(
-        c(minOf(corners[0].first, corners[1].first)), c(minOf(corners[0].second, corners[1].second)),
-        c(maxOf(corners[0].first, corners[1].first)), c(maxOf(corners[0].second, corners[1].second)), uri, dest,
-    )
-}
 
 /**
  * The one thread every PDFium call in the process runs on, shared by all views. PDFium is not safe to call from two threads at

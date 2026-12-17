@@ -1,5 +1,5 @@
 import leaf.pdf.jvm.Pdf
-import leaf.pdf.jvm.normaliseLink
+import leaf.pdf.normaliseLink
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI

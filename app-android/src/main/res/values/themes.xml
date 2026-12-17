@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Global Android rule: a platform theme draws a grey status-bar strip over an edge-to-edge app unless both bars are
+      transparent. MainActivity draws Leaf's own background behind them and pads the content.
+    -->
+    <style name="Theme.Leaf" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/leaf_window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

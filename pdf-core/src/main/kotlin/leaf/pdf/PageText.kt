@@ -1,12 +1,17 @@
-package leaf.pdf.jvm
+package leaf.pdf
+
+/*
+ * Page text helpers shared by every PDF engine (PDFium on Windows and on the phone): finding words in a page's characters and
+ * turning PDF user-space boxes into fractions of the displayed page. Pure Kotlin, no PDF library.
+ */
 
 /** One match on a page, still in PDF user space: a box per line of text (left, bottom, right, top) and a snippet of the words around it. */
-internal class RawMatch(val snippet: String, val matchStart: Int, val matchEnd: Int, val lines: List<FloatArray>)
+class RawMatch(val snippet: String, val matchStart: Int, val matchEnd: Int, val lines: List<FloatArray>)
 
 private fun isBlank(cp: Int) = cp < 32 || cp == 0xA0 || cp == 0x2007 || cp == 0x202F || Character.isWhitespace(cp) || Character.isSpaceChar(cp)
 
 /** Lower-cases and collapses every run of white space (including line breaks) to one space, so "two metres" also matches across a line end. */
-internal fun normaliseQuery(q: String): String {
+fun normaliseQuery(q: String): String {
     val sb = StringBuilder()
     q.codePoints().forEach { cp ->
         if (isBlank(cp)) { if (sb.isNotEmpty() && sb.last() != ' ') sb.append(' ') }
@@ -19,7 +24,7 @@ internal fun normaliseQuery(q: String): String {
  * Finds [query] in one page's characters ([codes] and, four floats each, [boxes] = left, bottom, right, top). Case does not matter, white space
  * of any kind (including line breaks) matches one space, and a soft hyphen is ignored. Matches do not overlap. Returns at most [max].
  */
-internal fun findMatches(codes: IntArray, boxes: FloatArray, n: Int, query: String, max: Int = 500): List<RawMatch> {
+fun findMatches(codes: IntArray, boxes: FloatArray, n: Int, query: String, max: Int = 500): List<RawMatch> {
     val q = normaliseQuery(query)
     if (q.isEmpty() || n <= 0) return emptyList()
     val hay = StringBuilder()
@@ -65,7 +70,7 @@ private fun snippet(h: CharSequence, start: Int, end: Int): Triple<String, Int, 
  * The line number of every character (0, 1, 2 ... down the page), -1 for white space and characters without a box. Uses the same rule as
  * [lineBoxes]: a character joins the current line when its vertical middle is inside that line's box.
  */
-internal fun lineIds(codes: IntArray, boxes: FloatArray, n: Int): IntArray {
+fun lineIds(codes: IntArray, boxes: FloatArray, n: Int): IntArray {
     val ids = IntArray(n) { -1 }
     var line = -1
     var b = 0f; var t = 0f
@@ -97,4 +102,47 @@ private fun lineBoxes(codes: IntArray, boxes: FloatArray, first: Int, last: Int)
         }
     }
     return lines
+}
+
+/**
+ * Turn a box in PDF user space (left, bottom, right, top) into fractions of the displayed page, origin top-left.
+ * [rotation] is the page's /Rotate (0, 90, 180, 270; clockwise).
+ */
+fun normaliseLink(
+    left: Float, bottom: Float, right: Float, top: Float,
+    cropX: Float, cropY: Float, cropW: Float, cropH: Float, rotation: Int, uri: String?, dest: Int?,
+): PageLink {
+    // Unrotated, top-left origin, v pointing down.
+    fun u(x: Float) = (x - cropX) / cropW
+    fun v(y: Float) = (cropY + cropH - y) / cropH
+    val corners = listOf(u(left) to v(top), u(right) to v(bottom)).map { (x, y) ->
+        when (rotation) {
+            90 -> (1 - y) to x
+            180 -> (1 - x) to (1 - y)
+            270 -> y to (1 - x)
+            else -> x to y
+        }
+    }
+    fun c(f: Float) = f.coerceIn(0f, 1f)
+    return PageLink(
+        c(minOf(corners[0].first, corners[1].first)), c(minOf(corners[0].second, corners[1].second)),
+        c(maxOf(corners[0].first, corners[1].first)), c(maxOf(corners[0].second, corners[1].second)), uri, dest,
+    )
+}
+
+/** What a typed page number names: the zero-based [index], or the plain [problem] when it names no page. */
+class TypedPage(val index: Int?, val problem: String?)
+
+/** Reads a page number typed into the page box (Windows toolbar, phone go-to-page) for a file of [pageCount] pages. */
+fun parseTypedPage(text: String, pageCount: Int): TypedPage {
+    if (pageCount <= 0) return TypedPage(null, "No file is open.")
+    val p = text.trim().toIntOrNull() ?: return TypedPage(null, "Type a page number from 1 to $pageCount.")
+    if (p < 1 || p > pageCount) return TypedPage(null, if (pageCount == 1) "This file has only 1 page." else "There is no page $p. This file has pages 1 to $pageCount.")
+    return TypedPage(p - 1, null)
+}
+
+/** Leaf only ever opens web and email links, and only after the person confirms; every other kind of link is refused. */
+fun isOpenableAddress(uri: String): Boolean {
+    val scheme = runCatching { java.net.URI(uri.trim()).scheme?.lowercase() }.getOrNull()
+    return scheme == "http" || scheme == "https" || scheme == "mailto"
 }

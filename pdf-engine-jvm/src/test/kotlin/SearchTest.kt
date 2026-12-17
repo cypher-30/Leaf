@@ -1,5 +1,5 @@
 import leaf.pdf.jvm.Pdf
-import leaf.pdf.jvm.findMatches
+import leaf.pdf.findMatches
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
