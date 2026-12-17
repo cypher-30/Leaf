@@ -49,19 +49,17 @@ class AppendedEditsTest {
             doc.addLink(3, PageRect(0.1f, 0.1f, 0.3f, 0.15f), "https://example.org", null); doc.appendedCleanly()
             doc.addFormField(FieldSpec(FieldKind.Text, "Appended field", 4, PageRect(0.1f, 0.8f, 0.5f, 0.84f))); doc.appendedCleanly()
             doc.cropPages(PageMargins(10f, 10f, 10f, 10f), listOf(5)); doc.appendedCleanly()
-            doc.setOutline(listOf(OutlineItem("Start", 0, emptyList()), OutlineItem("Later", 6, emptyList()))); doc.appendedCleanly()
             doc.movePage(7, 9); doc.appendedCleanly()
             doc.insertPagesFrom(copy("leaf-test-2-form.pdf"), listOf(0), 0); doc.appendedCleanly()
 
             val all = bytes(doc)
-            assertTrue(startsWith(all, orig)); assertEquals(eofs(orig) + 9, eofs(all), "nine edits, nine update sections")
+            assertTrue(startsWith(all, orig)); assertEquals(eofs(orig) + 8, eofs(all), "eight edits, eight update sections")
             Loader.loadPDF(all).use { d ->
                 assertEquals(12, d.numberOfPages, "a page was put in front")
                 assertEquals(90, d.getPage(2).rotation, "the turned page (now third)")
                 assertTrue(d.getPage(1).annotations.any { it.contents == "Appended comment" })
                 assertTrue(d.getPage(4).annotations.any { it.subtype == "Link" }, "the link (its page is now fifth)")
                 assertTrue(d.documentCatalog.acroForm!!.getField("Appended field") != null)
-                assertEquals(listOf("Start", "Later"), d.documentCatalog.documentOutline.children().map { it.title })
             }
             // the page pictures come from the appended file too
             assertEquals(12, doc.view.pageCount)
@@ -80,10 +78,21 @@ class AppendedEditsTest {
             val id = doc.view.allNotes().first { it.text == "Private remark" }.id
             doc.deleteNote(id); assertFalse(doc.lastEditAppended)
             val after = bytes(doc)
-            assertEquals(1, eofs(after), "one version only"); assertFalse(String(after, Charsets.ISO_8859_1).contains("Private remark"), "the removed comment is really gone")
+            // one version only, and PDFBox finds no trace of the comment (raw-byte searches cannot fail after a whole rewrite: objects are compressed)
+            assertEquals(1, eofs(after), "one version only")
+            Loader.loadPDF(after).use { d -> assertTrue(d.pages.none { pg -> pg.annotations.any { it.contents == "Private remark" } }, "the removed comment is gone") }
 
             doc.rotatePage(0, 90); doc.appendedCleanly()
             doc.deletePage(10); assertFalse(doc.lastEditAppended); assertEquals(1, eofs(bytes(doc)))
+
+            // renaming a contents entry replaces its title: the old title must not stay in the file
+            doc.setOutline(listOf(OutlineItem("Secret chapter title", 0, emptyList()))); assertFalse(doc.lastEditAppended)
+            doc.rotatePage(0, 90); doc.appendedCleanly()
+            doc.setOutline(listOf(OutlineItem("Chapter one", 0, emptyList()))); assertFalse(doc.lastEditAppended)
+            val renamed = bytes(doc)
+            // one version only (a whole rewrite compresses objects, so searching the raw bytes would prove nothing): the file holds just the new list
+            assertEquals(1, eofs(renamed), "one version only")
+            Loader.loadPDF(renamed).use { d -> assertEquals(listOf("Chapter one"), d.documentCatalog.documentOutline.children().map { it.title }) }
 
             doc.rotatePage(0, 90); doc.appendedCleanly()
             doc.sanitise(setOf(SanitiseItem.Details)); assertFalse(doc.lastEditAppended); assertEquals(1, eofs(bytes(doc)))

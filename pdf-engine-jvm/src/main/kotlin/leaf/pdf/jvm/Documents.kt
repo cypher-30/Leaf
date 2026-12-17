@@ -405,7 +405,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         if (found.isNotEmpty()) add { d -> PdfCrop.crop(d, found.map { it.first }, found.map { it.second }) }
         return found.size
     }
-    override fun setOutline(items: List<leaf.pdf.OutlineItem>) = add { d ->
+    override fun setOutline(items: List<leaf.pdf.OutlineItem>) = edit { d ->
         val n = d.numberOfPages
         fun check(list: List<leaf.pdf.OutlineItem>) { for (i in list) { require(i.pageIndex == null || i.pageIndex!! in 0 until n) { "\"${i.title}\" points at page ${i.pageIndex!! + 1}, but this file has only $n page${if (n == 1) "" else "s"}." }; check(i.children) } }
         check(items)
@@ -433,9 +433,9 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         return blank
     }
     override fun tags(): List<leaf.pdf.TagNode> = Loader.loadPDF(output.file).use { TagEditor.list(it) }
-    override fun editTags(edit: leaf.pdf.TagEdit) = add { d -> TagEditor.apply(d, edit) }
+    override fun editTags(edit: leaf.pdf.TagEdit) = this.edit { d -> TagEditor.apply(d, edit) }
     override fun tableGrid(page: Int, area: leaf.pdf.PageRect): leaf.pdf.TableGrid = Loader.loadPDF(output.file).use { TagEditor.grid(it, page, area) }
-    override fun autoTag(language: String): Int { var n = 0; add { d -> n = PdfTagging.tag(d, language) }; return n }
+    override fun autoTag(language: String): Int { var n = 0; edit { d -> n = PdfTagging.tag(d, language) }; return n }
     override fun sidewaysPages(onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): List<leaf.pdf.PageTurn> =
         Loader.loadPDF(output.file).use { PageOrientation.find(it, view, PdfBoxTools.dataDir, onProgress, cancelled) }
     override fun resetCrop(pages: List<Int>): Int {
@@ -481,7 +481,7 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
     override fun changeFormField(name: String, change: leaf.pdf.FieldChange) = edit { d -> PdfFormBuild.change(d, name, change) }
     override fun moveFormField(name: String, spot: Int, rect: leaf.pdf.PageRect) = add { d -> PdfFormBuild.move(d, name, spot, rect) }
     override fun checkAccessibility(): List<leaf.pdf.AccessCheck> = Loader.loadPDF(output.file).use { PdfAccess.check(it) }
-    override fun fixAccessibility(fix: leaf.pdf.AccessFix, value: String) = add { d -> PdfAccess.fix(d, fix, value) }
+    override fun fixAccessibility(fix: leaf.pdf.AccessFix, value: String) = edit { d -> PdfAccess.fix(d, fix, value) }
     override fun attachments(): List<leaf.pdf.AttachmentInfo> = Loader.loadPDF(output.file).use { PdfAttachments.list(it) }
     override fun attachmentBytes(key: String): ByteArray = Loader.loadPDF(output.file).use { PdfAttachments.bytes(it, key) }
     override fun addAttachment(name: String, data: ByteArray, description: String) = add { d -> PdfAttachments.add(d, name, data, description) }
