@@ -855,3 +855,11 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
   - Phone (emulator only): organiseReplacesChosenPagesWithPagesOfAnotherPdf passes twice; light and dark pictures of the sheet and the More sheet, with no grey band.
   - Flaky test fixed: the add-pages phone test sometimes typed before its field appeared, but only when run after another test. It now waits for the field.
 - **Not checked:** the real Windows window (click, file window), the user's phone, Android's file picker (the test hands the file in directly).
+
+## 2026-12-21: first full run on the user's phone (OPPO CPH2159, Android 13, USB)
+- **Engine (pdf-engine-android):** 373/373 pass on the phone.
+- **Screens (app-android):** 57/58 in the full run. The failure, aWorkflowIsMadeInBatch..., timed out after tapping two steps in the workflow sheet. The phone shows an on-screen keyboard and the emulator does not, so the likely cause is the test tapping steps out of view. The test now scrolls each step into view and prints the sheet if it fails, and it passed 3 runs in a row on the phone. The cause is not proven. A fourth repeat run hung for over 30 minutes with nothing running on the phone and was stopped; cause unknown.
+- **Pictures:** PhoneShotsTest 3/3 on the phone; 56 pictures (28 screens, light and dark). No grey band (checked by pixel colour and by eye). Status icons readable in both themes.
+  - One to check by hand: in the light "Make your own stamp" picture, the sheet's buttons are not shown above the keyboard (in the dark one they are). Probably taken while the keyboard was still sliding up.
+- **Data:** Leaf's data was backed up before the run, because the test run uninstalls the app. Build 0.1.249 was then installed and the data put back (a test PDF and the settings file).
+- **Not checked:** the user's hands-on use: pickers, pinch, drawing, save back, TalkBack.
