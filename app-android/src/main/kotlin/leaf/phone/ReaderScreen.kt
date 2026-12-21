@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBars
@@ -156,7 +157,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         })
 
         if (chrome || searchOpen || editing) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(c.bg).statusBarsPadding()) {
-            if (editing) Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s1.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (editing) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(LeafIcons.Check, "Done editing", { tools.tool = null; editing = false })
                 Column(Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp)) {
                     Txt("Editing", Leaf.type.heading, maxLines = 1)
@@ -165,7 +166,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 IconBtn(LeafIcons.Undo, "Undo", app::undo, enabled = file.canUndo && app.busy == null)
                 IconBtn(LeafIcons.Redo, "Redo", app::redo, enabled = file.canRedo && app.busy == null)
                 LeafButton(if (file.locked) "Save a copy" else "Save", { app.save() }, enabled = file.dirty && app.busy == null, primary = true)
-            } else if (!searchOpen) Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s1.dp), verticalAlignment = Alignment.CenterVertically) {
+            } else if (!searchOpen) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(LeafIcons.ArrowBack, "Close this file and go back to Home", app::closeToHome)
                 Txt(file.name, Leaf.type.heading, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp))
                 IconBtn(LeafIcons.Search, "Find words in this file", { searchOpen = true; chrome = true })

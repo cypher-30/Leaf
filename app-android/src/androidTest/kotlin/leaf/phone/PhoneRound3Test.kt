@@ -74,7 +74,7 @@ class PhoneRound3Test {
     }
 
     @Test fun homeOpensToolsWithEveryWholeFileTool() {
-        pick("Tools: merge, split and more")
+        rule.goToTab("Tools")
         for (t in listOf("Merge files", "Split a file", "Make a file smaller", "Scan to text", "Convert", "Passwords", "Batch")) rule.onNodeWithText(t).performScrollTo()
         tap("Split a file")
         waitFor("Makes several smaller PDFs from one")
@@ -197,7 +197,7 @@ class PhoneRound3Test {
         openReport()
         rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()
         waitFor("Editing")
-        tap("Black out")
+        rule.useTool("Black out")
         waitFor("No areas chosen yet")
         val f = app.file!!
         val run = f.doc.view.textRuns(0).first { it.text.length > 4 }
@@ -232,7 +232,7 @@ class PhoneRound3Test {
         val before = f.doc.linkSpots().size
         rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()
         waitFor("Editing")
-        tap("Link")
+        rule.useTool("Link")
         val pages = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
         pages.performTouchInput { swipe(f.reader.screenOf(0, 0.3f, 0.6f), f.reader.screenOf(0, 0.7f, 0.65f), 500) }
         waitFor("Make a link")
@@ -276,7 +276,7 @@ class PhoneRound3Test {
         val run = f.doc.view.textRuns(0).first { it.text.contains("Honey") }
         rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()
         waitFor("Editing")
-        tap("Erase")
+        rule.useTool("Erase")
         waitFor("Take the words out")
         val pages = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
         pages.performTouchInput { swipe(f.reader.screenOf(0, run.rect.left - 0.01f, run.rect.top - 0.005f), f.reader.screenOf(0, run.rect.right + 0.01f, run.rect.bottom + 0.005f), 500) }

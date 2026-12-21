@@ -136,12 +136,12 @@ class PhoneRound1Test {
     }
 
     @Test fun theLookIsChosenInSettingsAndKept() {
-        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.goToTab("Settings")
         waitFor("Follows your phone")
         rule.onNodeWithContentDescription("Dark").performClick()
         waitFor("Always dark")
         assertEquals(ThemeChoice.Dark, app.prefs.theme)
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.goToTab("Files")
         waitFor("Open a PDF")
     }
 

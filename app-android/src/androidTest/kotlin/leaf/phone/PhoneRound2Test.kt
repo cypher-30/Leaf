@@ -68,7 +68,7 @@ class PhoneRound2Test {
 
     /** Chooses a tool in the bottom row, scrolling the row to it first (the later tools are off screen on a phone). */
     private fun choose(tool: String) {
-        rule.onNode(hasText(tool) and androidx.compose.ui.test.hasClickAction()).performScrollTo().performClick(); rule.waitForIdle()
+        rule.useTool(tool)
     }
 
     /** The canvas the pages are drawn on: gestures go here, in screen pixels. */
@@ -123,7 +123,7 @@ class PhoneRound2Test {
         pages.performTouchInput { click(f.reader.screenOf(0, 0.8f, 0.3f)) }
         waitFor("Add a comment")
         rule.onNode(hasContentDescription("Your comment") and hasSetTextAction()).performTextInput("Check this figure")
-        rule.onNodeWithText("Add").performClick()
+        rule.tapInDialog("Add")
         idle()
         assertEquals(listOf("Check this figure"), notes(0).filter { it.kind == NoteKind.Comment }.map { it.text })
         choose("Text box")
@@ -131,7 +131,7 @@ class PhoneRound2Test {
         waitFor("Add a text box")
         rule.onNode(hasContentDescription("Words to show on the page") and hasSetTextAction()).performTextInput("Seen on the phone")
         rule.onNodeWithText("Large").performClick()
-        rule.onNodeWithText("Add").performClick()
+        rule.tapInDialog("Add")
         idle()
         val box = notes(0).single { it.kind == NoteKind.Text }
         assertEquals("Seen on the phone", box.text)
@@ -187,8 +187,8 @@ class PhoneRound2Test {
         pages.performTouchInput { click(f.reader.screenOf(0, (run.rect.left + run.rect.right) / 2, (run.rect.top + run.rect.bottom) / 2)) }
         waitUntil { rule.onAllNodes(hasContentDescription("The words on the page") and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasContentDescription("The words on the page") and hasSetTextAction()).performTextReplacement(run.text + " A")
-        waitUntil { rule.onAllNodes(hasText("Change") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(hasText("Change") and androidx.compose.ui.test.hasClickAction()).performClick()
+        waitUntil { rule.onAllNodes(hasText("Change") and androidx.compose.ui.test.isEnabled() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).fetchSemanticsNodes().isNotEmpty() }
+        rule.tapInDialog("Change")
         idle()
         assertTrue(f.doc.view.text(0).contains(run.text + " A"), "the page now says the new words")
     }
@@ -238,8 +238,7 @@ class PhoneRound2Test {
         rule.runOnUiThread { app.open(file("leaf-test-1-report.pdf")) }
         waitFor("Page 1 of 11")
         File(rule.activity.filesDir, "certificates").deleteRecursively()
-        rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Sign with a certificate").performClick()
+        rule.moreItem("Sign with a certificate")
         waitFor("Choose your certificate file")
         rule.onNodeWithText("Make one").performClick()
         rule.onNode(hasContentDescription("Your name") and hasSetTextAction()).performTextInput("Wanjiru Kamau")
@@ -264,7 +263,7 @@ class PhoneRound2Test {
         pages.performTouchInput { click(f.reader.screenOf(0, 0.5f, 0.5f)) }
         waitFor("Add a comment") // a single tap counts once the double-tap time has passed
         rule.onNode(hasContentDescription("Your comment") and hasSetTextAction()).performTextInput("Note")
-        rule.onNodeWithText("Add").performClick()
+        rule.tapInDialog("Add")
         idle()
         rule.onNodeWithText("Save a copy").performClick()
         waitFor("opened with a password")

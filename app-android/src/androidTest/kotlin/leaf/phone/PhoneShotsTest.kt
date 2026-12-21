@@ -64,7 +64,7 @@ class PhoneShotsTest {
 
                 rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()
                 waitFor("Editing")
-                rule.onNode(hasText("Black out") and hasClickAction()).performScrollTo().performClick()
+                rule.useTool("Black out")
                 waitFor("No areas chosen yet")
                 val f = app.file!!
                 val pages = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
@@ -77,8 +77,8 @@ class PhoneShotsTest {
                 rule.onNode(hasText("Cancel") and hasClickAction()).performClick()
                 rule.onNode(hasText("Take the last back") and hasClickAction()).performClick()
                 rule.runOnUiThread { app.closeToHome(discard = true) }
-                waitFor("Tools: merge, split and more")
-                rule.onNodeWithText("Tools: merge, split and more").performClick()
+                waitFor("Open a PDF")
+                rule.goToTab("Tools")
                 rule.onNodeWithText("New blank PDF").performScrollTo().performClick()
                 waitFor("US Letter")
                 shot("blank-pdf-$tag")

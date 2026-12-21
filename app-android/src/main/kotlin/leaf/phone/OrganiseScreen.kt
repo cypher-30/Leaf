@@ -114,7 +114,7 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
     }
 
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(LeafIcons.ArrowBack, "Back to reading", app::backFromTool)
             Column(Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp)) {
                 Txt("Organise pages", Leaf.type.heading, maxLines = 1)
