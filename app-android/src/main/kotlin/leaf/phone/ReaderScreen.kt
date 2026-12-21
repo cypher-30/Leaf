@@ -440,7 +440,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: 
     if (t.inkPage == i) t.strokes.forEach(::line)
     if (t.page == i) line(t.stroke)
     val a = t.from; val b = t.to
-    if (t.tool == PhoneTool.Link && t.page == i && a != null && b != null) {
+    if ((t.tool == PhoneTool.Link || t.tool == PhoneTool.Erase) && t.page == i && a != null && b != null) {
         drawRect(selection, Offset(x + minOf(a.x, b.x) * w, y + minOf(a.y, b.y) * h), Size(abs(b.x - a.x) * w, abs(b.y - a.y) * h), alpha = 0.35f)
         return
     }

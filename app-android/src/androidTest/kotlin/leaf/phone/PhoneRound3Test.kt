@@ -267,4 +267,19 @@ class PhoneRound3Test {
         rule.runOnUiThread { app.undo() }
         rule.waitUntil(15_000) { leaf.pdf.OutlineEdit.count(f.doc.view.outline()) == before }
     }
+
+    @Test fun eraseTakesWordsOutOfThePageAndUndoBringsThemBack() {
+        openReport()
+        val f = app.file!!
+        val run = f.doc.view.textRuns(0).first { it.text.contains("Honey") }
+        rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()
+        waitFor("Editing")
+        tap("Erase")
+        waitFor("Take the words out")
+        val pages = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
+        pages.performTouchInput { swipe(f.reader.screenOf(0, run.rect.left - 0.01f, run.rect.top - 0.005f), f.reader.screenOf(0, run.rect.right + 0.01f, run.rect.bottom + 0.005f), 500) }
+        rule.waitUntil(15_000) { !f.doc.view.text(0).contains("Honey") }
+        rule.runOnUiThread { app.undo() }
+        rule.waitUntil(15_000) { f.doc.view.text(0).contains("Honey") }
+    }
 }
