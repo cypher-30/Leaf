@@ -422,4 +422,20 @@ class PhoneRound3Test {
         waitFor("Crop or size them")
         rule.tapInDialog("Close")
     }
+
+    @Test fun compareFindsAPageOnlyTheFirstFileHas() {
+        openReport()
+        rule.runOnUiThread { app.openTool(Screen.Compare) }
+        waitFor("Compare two files")
+        val use = "Use ${app.file!!.name}"
+        rule.onAllNodes(hasText(use) and hasClickAction())[0].performClick()
+        waitFor("11 pages")
+        rule.runOnUiThread { app.edit("Taking a page out", { it.arrange(leaf.pdf.Arrange.delete(11, setOf(10))!!.specs) }) }
+        rule.waitUntil(15_000) { app.file!!.doc.view.pageCount == 10 }
+        rule.onNode(hasText(use) and hasClickAction()).performClick()
+        rule.waitUntil(15_000) { rule.onAllNodes(hasText("Compare") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasText("Compare") and hasClickAction()).performClick()
+        waitFor("Page 11: only in the first file", 60_000)
+        waitFor("1 of 11 pages differs")
+    }
 }

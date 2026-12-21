@@ -105,6 +105,7 @@ private fun Root(app: PhoneApp) {
             Screen.Convert -> ConvertScreen(app)
             Screen.Batch -> BatchScreen(app)
             Screen.Scan -> ConvertScreen(app, ConvertWay.FromPictures)
+            Screen.Compare -> CompareScreen(app)
             Screen.Settings -> {
                 val back = { app.screen = if (app.settingsFrom == Screen.Reader && app.file != null) Screen.Reader else Screen.Home }
                 val fromReader = app.settingsFrom == Screen.Reader && app.file != null

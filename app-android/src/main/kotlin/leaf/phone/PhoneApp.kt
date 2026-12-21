@@ -21,7 +21,7 @@ import leaf.pdf.jvm.Pdf
 import java.io.File
 import leaf.ui.theme.ThemeChoice
 
-enum class Screen { Home, Reader, Settings, Tools, Merge, Split, Organise, Compress, Protect, Ocr, Convert, Batch, Scan }
+enum class Screen { Home, Reader, Settings, Tools, Merge, Split, Organise, Compress, Protect, Ocr, Convert, Batch, Scan, Compare }
 
 /** A plain-words problem to show: what happened and what to do. */
 class Problem(val title: String, val body: String, val forget: String? = null)
