@@ -39,8 +39,8 @@ val windowsOnly = listOf(
     "PdfiumNative.kt", "PdfiumView.kt", // PDFium on Windows: the phone has PdfiumAndroidView
     "PictureOverlay.kt", // a fix for how Windows PDFium draws form fields over pictures in Leaf's view
     "Platform.kt", // the phone has its own (src/main/kotlin/leaf/pdf/jvm/Platform.kt)
-    "Printing.kt", "Ocr.kt", "PageOrientation.kt", // javax.print and Tess4J: phone versions come in round 3 (Later.kt until then)
-    "Compress.kt", // PDFBox 3 stream-engine and save options: round 3
+    "Printing.kt", // javax.print: the phone prints through Android's print screen (Later.kt)
+    "Ocr.kt", "PageOrientation.kt", // Tess4J: the phone has its own, on Tesseract4Android (src/main/kotlin/leaf/pdf/jvm)
 )
 
 val portedEngine by tasks.registering(Sync::class) {
@@ -50,9 +50,9 @@ val portedEngine by tasks.registering(Sync::class) {
 }
 tasks.named("preBuild") { dependsOn(portedEngine) }
 
-// Only the fonts: the OCR language files (16 MB) come with OCR in round 3
+// The fonts and the seven OCR languages (about 16 MB, copied into the app's own folder the first time words are read)
 val portedResources by tasks.registering(Sync::class) {
-    from(rootProject.file("pdf-engine-jvm/src/main/resources")) { include("fonts/**") }
+    from(rootProject.file("pdf-engine-jvm/src/main/resources")) { include("fonts/**", "tessdata/*.traineddata", "tessdata/LICENSE-tessdata.txt") }
     into(layout.buildDirectory.dir("portedResources"))
 }
 tasks.named("preBuild") { dependsOn(portedResources) }
@@ -63,6 +63,9 @@ val phoneTests = listOf(
     "PictureNoteTest", "PictureChangeTest", "PictureTiltTest", "PageImagesTest",
     "FormsTest", "FormBuildTest", "FormDataTest", "FormAndColourTest", "FieldDetectTest", "CertSignTest",
     "DocumentTest", "SnapshotTest", "SearchTest", "LinksTest", "LinkEditTest", "SelectionTest", "ShapeMathTest", "AttachmentsTest", "EraseTest", "MarksTest", "PropertiesTest", "ProtectTest",
+    // round 3: page tools and whole-file tools
+    "MergeTest", "MergeMixTest", "SplitTest", "SplitSmartTest", "SplitByTextTest", "OrganiseTest", "InsertPagesTest", "BlankPagesTest",
+    "CropTest", "OutlineEditTest", "SanitiseTest", "FlattenTest", "BatesTest", "TextExportTest", "PicturesTest", "RedactTest", "CopyLimitToolsTest", "CompressTest",
 )
 val portedTests by tasks.registering(Sync::class) {
     from(rootProject.file("pdf-engine-jvm/src/test/kotlin")) { include(phoneTests.map { "$it.kt" }) }
@@ -80,10 +83,15 @@ val portedTests by tasks.registering(Sync::class) {
             .replace("chk.replacementFont!!.startsWith(\"Calibri\")", "chk.replacementFont!!.startsWith(\"Roboto\")")
             .replace("assertEquals(\"Arial\", chk.replacementFont)", "assertEquals(\"Roboto\", chk.replacementFont)")
             // reading words from a picture needs OCR, which comes to the phone in round 3
-            .replace("@Test fun theWordsInAScannedPageCanBeReadFromItsPicture", "@org.junit.Ignore(\"OCR comes to the phone in round 3\") @Test fun theWordsInAScannedPageCanBeReadFromItsPicture")
+            // (OCR is on the phone since round 3: the picture-words test runs as it is)
             // the few tests that draw a sample picture use a small phone stand-in for these desktop classes
             .replace("java.awt.image.BufferedImage", "leaf.phonetest.awt.BufferedImage").replace("javax.imageio.ImageIO", "leaf.phonetest.awt.ImageIO")
             .replace("java.awt.Color", "leaf.phonetest.awt.Color")
+            // PDFBox 2 on the phone takes no AWT colour or picture: the stand-ins pass red/green/blue and the Bitmap
+            .replace(Regex("""(\w+)\.setNonStrokingColor\(Color"""), "leaf.phonetest.awt.fillColour($1, Color")
+            .replace("LosslessFactory.createFromImage(d, ", "leaf.phonetest.awt.lossless(d, ")
+            // a test that keeps a sample of its output writes it to the app's own cache instead of the build folder
+            .replace("File(\"build/", "File(leaf.phonetest.phoneScratch(), \"")
     }
 }
 tasks.named("preBuild") { dependsOn(portedTests) }
@@ -91,6 +99,8 @@ tasks.named("preBuild") { dependsOn(portedTests) }
 dependencies {
     // PDFBox 2.0 for Android (Apache 2.0): Leaf's editing on the phone
     api("com.tom-roush:pdfbox-android:2.0.27.0")
+    // Tesseract for reading words in scans (Apache 2.0), with Leaf's seven bundled languages
+    implementation("com.github.adaptech-cz.Tesseract4Android:tesseract4android:4.8.0")
     // Certificate signatures use the BouncyCastle that PdfBox-Android brings (bcprov/bcpkix jdk15to18 1.72, MIT-style licence)
     api(project(":pdf-core"))
     implementation("io.legere:pdfiumandroid:2.0.3")

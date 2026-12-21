@@ -423,7 +423,7 @@ internal object NoteText {
     }
 
     /** The bundled font, embedded as a subset, for words stamped on pages (see [PdfMarks]). Throws the plain-words refusal for a character it lacks. */
-    fun stampFont(d: PDDocument, text: String): PDFont { check(text); return PDType0Font.load(d, bundled.inputStream(), true) }
+    fun stampFont(d: PDDocument, text: String): PDFont { check(text); return bundled.inputStream().use { PDType0Font.load(d, it, SUBSET_FONTS) } }
 
     /** Number of lines [text] takes at [sizePt] in a box [widthPt] wide: words wrap at spaces, a new line starts at each Enter. */
     internal fun lineCount(font: PDFont, text: String, sizePt: Float, widthPt: Float): Int {

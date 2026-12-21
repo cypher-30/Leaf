@@ -97,9 +97,23 @@ class PdfiumAndroidView private constructor(
 
     override val pageCount: Int = live { doc.getPageCount() }
 
+    /**
+     * pdfiumandroid gives page sizes in whole points (A4 comes back 595 x 841, not 595.28 x 841.89). The crop box has the fractions:
+     * used, turned with the page, when it agrees with the whole-point size; otherwise (no usable box) the whole points are kept.
+     */
+    /** PDFium answers a box the page does not have with an empty or -1 box. */
+    private fun usable(r: android.graphics.RectF?): Boolean = r != null && kotlin.math.abs(r.right - r.left) > 1f && kotlin.math.abs(r.top - r.bottom) > 1f
+
+    private fun exactSize(wInt: Int, hInt: Int, box: android.graphics.RectF?, rotation: Int): PageSize {
+        if (box == null) return PageSize(wInt.toFloat(), hInt.toFloat())
+        var w = kotlin.math.abs(box.right - box.left); var h = kotlin.math.abs(box.top - box.bottom)
+        if (rotation % 2 == 1) { val t = w; w = h; h = t }
+        return if (kotlin.math.abs(w - wInt) <= 1f && kotlin.math.abs(h - hInt) <= 1f) PageSize(w, h) else PageSize(wInt.toFloat(), hInt.toFloat())
+    }
+
     /** Page sizes in points as shown (turn applied), read once: the reader lays out every page from these. */
     private val sizes: List<PageSize> = live {
-        List(pageCount) { i -> doc.openPage(i)!!.use { p -> PageSize(p.getPageWidthPoint().toFloat(), p.getPageHeightPoint().toFloat()) } }
+        List(pageCount) { i -> doc.openPage(i)!!.use { p -> exactSize(p.getPageWidthPoint(), p.getPageHeightPoint(), p.getPageCropBox().takeIf(::usable) ?: p.getPageMediaBox(), p.getPageRotation()) } }
     }
 
     override fun pageSize(index: Int): PageSize = sizes[index]

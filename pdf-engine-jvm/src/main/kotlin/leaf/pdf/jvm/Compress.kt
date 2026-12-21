@@ -6,16 +6,10 @@ import leaf.pdf.CompressSurvey
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.contentstream.PDFStreamEngine
 import org.apache.pdfbox.contentstream.operator.Operator
-import org.apache.pdfbox.contentstream.operator.state.Concatenate
-import org.apache.pdfbox.contentstream.operator.state.Restore
-import org.apache.pdfbox.contentstream.operator.state.Save
-import org.apache.pdfbox.contentstream.operator.state.SetGraphicsStateParameters
-import org.apache.pdfbox.contentstream.operator.state.SetMatrix
 import org.apache.pdfbox.cos.COSBase
 import org.apache.pdfbox.cos.COSName
 import org.apache.pdfbox.cos.COSStream
 import org.apache.pdfbox.io.RandomAccessReadBufferedFile
-import org.apache.pdfbox.pdfwriter.compress.CompressParameters
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDResources
@@ -33,7 +27,7 @@ import java.util.IdentityHashMap
  */
 private class PictureSizes(private val sizes: IdentityHashMap<COSBase, FloatArray>) : PDFStreamEngine() {
     init {
-        addOperator(Concatenate(this)); addOperator(Restore(this)); addOperator(Save(this)); addOperator(SetGraphicsStateParameters(this)); addOperator(SetMatrix(this))
+        addStateOperators() // Platform.kt: the matrix and save/restore operators (built differently in PDFBox 2 and 3)
     }
 
     fun run(page: PDPage) { try { processPage(page) } catch (_: Exception) { /* a page whose instructions cannot be read keeps its pictures as they are */ } }
@@ -108,7 +102,7 @@ internal object PdfCompressor {
                     onProgress(pages + minOf(pages, ++step), pages * 2)
                 }
                 PdfProtect.keepLimits(d, password)
-                d.save(tmp, CompressParameters.DEFAULT_COMPRESSION) // also packs the file's own structure
+                saveCompact(d, tmp) // Platform.kt: also packs the file's own structure where the PDF library can
                 require(Loader.loadPDF(tmp).use { it.numberOfPages } == pages) { "The smaller copy lost pages, so Leaf did not keep it." }
             }
             val after = tmp.length()

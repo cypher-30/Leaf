@@ -147,6 +147,16 @@ internal fun Matrix.moved(x: Float, y: Float): Pair<Float, Float> = transformPoi
 internal fun parseTokens(stream: PDContentStream): MutableList<Any> = PDFStreamParser(stream).parse()
 internal fun parseTokens(bytes: ByteArray): MutableList<Any> = PDFStreamParser(bytes).parse()
 
+/** The operators that track where things are drawn (matrix, save and restore), for engines that measure pictures. */
+internal fun org.apache.pdfbox.contentstream.PDFStreamEngine.addStateOperators() {
+    addOperator(org.apache.pdfbox.contentstream.operator.state.Concatenate(this)); addOperator(org.apache.pdfbox.contentstream.operator.state.Restore(this))
+    addOperator(org.apache.pdfbox.contentstream.operator.state.Save(this)); addOperator(org.apache.pdfbox.contentstream.operator.state.SetGraphicsStateParameters(this))
+    addOperator(org.apache.pdfbox.contentstream.operator.state.SetMatrix(this))
+}
+
+/** Saves with object streams, which also packs the file's own structure (PDFBox 3). */
+internal fun saveCompact(d: org.apache.pdfbox.pdmodel.PDDocument, f: File) = d.save(f, org.apache.pdfbox.pdfwriter.compress.CompressParameters.DEFAULT_COMPRESSION)
+
 internal fun helvetica(): PDType1Font = PDType1Font(Standard14Fonts.FontName.HELVETICA)
 
 internal fun loadFdf(file: File): FDFDocument = Loader.loadFDF(file)
@@ -185,6 +195,9 @@ internal fun openView(file: File): PdfView = PdfiumView(file)
 
 /** Big files may get edits appended instead of written whole (PDFBox 3 records what changed by itself). */
 internal const val APPENDING_ALLOWED = true
+
+/** Fonts are embedded with only the letters used (the phone embeds whole fonts: see its Platform.kt). */
+internal const val SUBSET_FONTS = true
 
 // ---- fonts the device has, for lines a PDF's own font cannot draw ----
 /** How messages name this computer. */

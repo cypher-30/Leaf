@@ -471,7 +471,7 @@ internal class FallbackFonts(private val dir: java.io.File = defaultDir()) {
     /** Embeds the chosen font (only the letters used) into [d]. */
     fun load(d: PDDocument, font: PDFont, text: String): PDFont {
         val pick = choose(font, text) ?: throw IllegalStateException("No font on $THIS_DEVICE has every letter you typed.")
-        return try { PDType0Font.load(d, pick.file) } catch (e: java.io.IOException) {
+        return try { pick.file.inputStream().use { PDType0Font.load(d, it, SUBSET_FONTS) } } catch (e: java.io.IOException) {
             throw IllegalStateException("$THIS_DEVICE_SYSTEM does not let Leaf copy ${pick.display} into a PDF.".replaceFirstChar { it.uppercase() })
         }
     }

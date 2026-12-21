@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.click
@@ -65,7 +66,10 @@ class PhoneRound2Test {
         waitFor("Editing")
     }
 
-    private fun choose(tool: String) { rule.onNode(hasText(tool) and androidx.compose.ui.test.hasClickAction()).performClick(); rule.waitForIdle() }
+    /** Chooses a tool in the bottom row, scrolling the row to it first (the later tools are off screen on a phone). */
+    private fun choose(tool: String) {
+        rule.onNode(hasText(tool) and androidx.compose.ui.test.hasClickAction()).performScrollTo().performClick(); rule.waitForIdle()
+    }
 
     /** The canvas the pages are drawn on: gestures go here, in screen pixels. */
     private val pages get() = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
@@ -242,7 +246,8 @@ class PhoneRound2Test {
         waitFor("Belongs to Wanjiru Kamau", 30_000)
         rule.onNode(hasContentDescription("Certificate password") and hasSetTextAction()).performTextReplacement("wrong")
         rule.onNodeWithText("Sign").performClick()
-        rule.waitUntil(30_000) { rule.onAllNodes(hasText("password", substring = true, ignoreCase = true)).fetchSemanticsNodes().size > 1 }
+        // the plain refusal names the password (the masked box itself shows no words once something is typed)
+        waitFor("the password is right", 30_000)
         File(rule.activity.filesDir, "certificates").deleteRecursively()
     }
 
@@ -255,6 +260,7 @@ class PhoneRound2Test {
         rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()
         choose("Comment")
         pages.performTouchInput { click(f.reader.screenOf(0, 0.5f, 0.5f)) }
+        waitFor("Add a comment") // a single tap counts once the double-tap time has passed
         rule.onNode(hasContentDescription("Your comment") and hasSetTextAction()).performTextInput("Note")
         rule.onNodeWithText("Add").performClick()
         idle()

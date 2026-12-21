@@ -17,3 +17,6 @@ fun phoneTestFile(name: String): File {
     }
     return f
 }
+
+/** Where a test keeps a sample of what it made (the Windows tests use the build folder). */
+fun phoneScratch(): File = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "test-output").apply { mkdirs() }

@@ -39,6 +39,8 @@ object LeafEngine {
     fun init(c: Context) {
         context = c.applicationContext
         PDFBoxResourceLoader.init(context)
+        // Leaf's own data (OCR languages): kept in the app's files, which Android does not clear by itself as it does the cache
+        PdfBoxTools.dataDir = File(context.filesDir, "engine")
     }
 }
 
@@ -129,10 +131,24 @@ internal fun Matrix.moved(x: Float, y: Float): Pair<Float, Float> = transformPoi
 internal fun parseTokens(stream: PDContentStream): MutableList<Any> = PDFStreamParser(stream).let { it.parse(); it.tokens.toMutableList() }
 internal fun parseTokens(bytes: ByteArray): MutableList<Any> = PDFStreamParser(bytes).let { it.parse(); it.tokens.toMutableList() }
 
+/** The operators that track where things are drawn (matrix, save and restore), for engines that measure pictures. */
+internal fun com.tom_roush.pdfbox.contentstream.PDFStreamEngine.addStateOperators() {
+    addOperator(com.tom_roush.pdfbox.contentstream.operator.state.Concatenate()); addOperator(com.tom_roush.pdfbox.contentstream.operator.state.Restore())
+    addOperator(com.tom_roush.pdfbox.contentstream.operator.state.Save()); addOperator(com.tom_roush.pdfbox.contentstream.operator.state.SetGraphicsStateParameters())
+    addOperator(com.tom_roush.pdfbox.contentstream.operator.state.SetMatrix())
+}
+
+/** PDFBox 2 has no object streams: a plain save (pictures are where the size goes anyway). */
+internal fun saveCompact(d: com.tom_roush.pdfbox.pdmodel.PDDocument, f: File) = d.save(f)
+
 internal fun helvetica(): PDType1Font = PDType1Font.HELVETICA
 
 internal fun loadFdf(file: File): FDFDocument = FDFDocument.load(file)
-internal fun loadXfdf(file: File): FDFDocument = FDFDocument.loadXFDF(file)
+/**
+ * PdfBox-Android's own XFDF loader asks Android's XML parser for a switch it does not have ("disallow-doctype-decl") and always fails.
+ * Leaf refuses a DOCTYPE itself (no outside files, no entity tricks, as on Windows) and hands the parsed answers to PDFBox.
+ */
+internal fun loadXfdf(file: File): FDFDocument = FDFDocument(safeXmlBuilder().parse(java.io.ByteArrayInputStream(checkedXml(file.readBytes()))))
 
 /** PDFBox 2 reads several kinds of note as general classes: wrap the same dictionary in the class of its kind. */
 internal fun typedNote(a: PDAnnotation): PDAnnotation {
@@ -182,6 +198,12 @@ internal fun openView(file: File): PdfView = PdfiumAndroidView.openFile(LeafEngi
  * so an appended edit could be silently empty (the phone spike's false pass, 2026-12-17).
  */
 internal const val APPENDING_ALLOWED = false
+
+/**
+ * PdfBox-Android's font subsetter writes a text map that does not match the letters drawn (a line redrawn in Roboto read back as
+ * other letters, in PDFBox and PDFium alike), so the phone embeds whole fonts: bigger files, right words.
+ */
+internal const val SUBSET_FONTS = false
 
 // ---- fonts the phone has, for lines a PDF's own font cannot draw ----
 internal const val THIS_DEVICE = "this phone"
