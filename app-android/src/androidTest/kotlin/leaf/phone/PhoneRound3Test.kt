@@ -543,11 +543,36 @@ class PhoneRound3Test {
         waitFor("Add pages from")
         rule.onNode(hasContentDescription("Pages to add") and hasSetTextAction()).performTextInput("1")
         rule.tapInDialog("After every few pages")
+        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("Pages between each copy") and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasContentDescription("Pages between each copy") and hasSetTextAction()).performTextReplacement("5")
         rule.tapInDialog("Add")
         idle()
         assertEquals(13, app.file!!.doc.view.pageCount, "page 1 of the form goes in after page 5 and after page 10")
         waitFor("Added 1 page 2 times")
+    }
+
+    /** F038: More > Replace takes the chosen pages out and puts the other file's pages where the first was, in one undoable step. */
+    @Test fun organiseReplacesChosenPagesWithPagesOfAnotherPdf() {
+        openReport()
+        val orig = (0 until 11).map { app.file!!.doc.view.text(it).trim().take(40) }
+        rule.moreItem("Organise pages")
+        waitFor("Tap pages to choose them")
+        rule.onNodeWithContentDescription("Page 3").performClick()
+        rule.onNodeWithContentDescription("Page 4").performClick()
+        waitFor("More")
+        rule.runOnUiThread { app.organiseReplacing = listOf(2, 3); app.organiseAdd = file("leaf-test-2-form.pdf") } // what More > Replace and the picker hand over
+        waitFor("Replace pages")
+        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("Pages from", substring = true) and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasContentDescription("Pages from", substring = true) and hasSetTextAction()).performTextInput("2")
+        waitFor("Pages 3-4 of this file come out, and 1 page goes in where page 3 was. This file becomes 10 pages.")
+        rule.tapInDialog("Replace")
+        idle()
+        val doc = app.file!!.doc
+        assertEquals(10, doc.view.pageCount)
+        assertEquals(orig.subList(0, 2) + orig.subList(4, 11), (0 until 10).filter { it != 2 }.map { doc.view.text(it).trim().take(40) })
+        waitFor("Replaced 2 pages")
+        rule.runOnUiThread { doc.undo() }
+        assertEquals(orig, (0 until 11).map { doc.view.text(it).trim().take(40) })
     }
 
     @Test fun batchStepsRunOneAfterAnotherAndPasswordStepsKeepTheirPlace() {

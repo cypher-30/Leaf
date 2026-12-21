@@ -842,5 +842,16 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Bug found in review and fixed:** Organise > Add a PDF deleted Leaf's copy of the chosen file before adding its pages, so every add failed; my first test never opened that sheet. Now tested through `app.organiseAdd` (11 -> 13 pages). Workflows: a password step may only be last (add) or first (take off); results are named after the workflow, as on Windows.
 - **Checked (emulator only):** full screen suite 56 tests, 54 passed in one run; the 2 failures used the panel button's old name and pass after the rename; the new and changed tests pass after the last changes. Light and dark pictures of the 15 newest screens at 100% and 130% text: no grey band, labels fit after the fixes. One set of pictures was spoiled by the notification shade being open; they were taken again and not used.
 - **Not checked:** the user's phone; Android's file pickers (choosing files in Compare, Form answers, Batch, Add a PDF): tests hand files in directly; running a workflow from Batch end to end (the step chain itself is tested without pickers); TalkBack; tablets and landscape.
-- **Not on the phone:** replace pages (not on Windows either); the tag editor; radio and list fields, moving or resizing fields, tab order; snapshot and magnifier; Windows-only Batch steps (watermark and the like).
+- **Not on the phone:** the tag editor; radio and list fields, moving or resizing fields, tab order; snapshot and magnifier; Windows-only Batch steps (watermark and the like).
 
+
+## 2026-12-21: replace pages (F038), both apps
+- **Built:** one shared engine step, `replacePages(replace, source, pages)`: the chosen pages come out and the chosen pages of another PDF go where the first of them was (the counts need not match; pages that are apart all come out), one undoable step. `pageListText` words a page list ("pages 3-5, 8").
+- **Windows:** Organise has "Replace with pages from a PDF..." (button and the page right-click menu), on only when pages are chosen. After the file window, the add-pages dialog asks which of the other file's pages and says what comes out, where the new pages go and how many pages the file will have. Owner-password files go through the same password question as adding.
+- **Phone:** Organise > More (with pages chosen) > "Replace them with pages from a PDF", then a sheet asking which pages of the other file.
+- **Checked:**
+  - Engine: InsertPagesTest 6/6 (3 new: pages next to each other, pages apart, the last page, every page, undo, a page the other file lacks).
+  - Windows: OrganiseUiTest 13/13 and ContextMenuTest 6/6; driver scenario f038_replace 4/4, offscreen, not the real window.
+  - Phone (emulator only): organiseReplacesChosenPagesWithPagesOfAnotherPdf passes twice; light and dark pictures of the sheet and the More sheet, with no grey band.
+  - Flaky test fixed: the add-pages phone test sometimes typed before its field appeared, but only when run after another test. It now waits for the field.
+- **Not checked:** the real Windows window (click, file window), the user's phone, Android's file picker (the test hands the file in directly).

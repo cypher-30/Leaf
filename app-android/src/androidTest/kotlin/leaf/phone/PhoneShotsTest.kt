@@ -162,6 +162,9 @@ class PhoneShotsTest {
                 rule.runOnUiThread { app.organiseAdd = Uri.fromFile(File(rule.activity.cacheDir, "shots-report2.pdf")) }
                 waitFor("Add pages from"); shot("organise-add-$tag")
                 rule.onNode(hasText("Cancel") and hasClickAction()).performClick(); rule.waitForIdle()
+                rule.runOnUiThread { app.organiseReplacing = listOf(1); app.organiseAdd = Uri.fromFile(File(rule.activity.cacheDir, "shots-report2.pdf")) }
+                waitFor("in where page 2 was"); shot("organise-replace-$tag")
+                rule.onNode(hasText("Cancel") and hasClickAction()).performClick(); rule.waitForIdle()
                 rule.runOnUiThread { app.closeToHome(discard = true); app.openTool(Screen.Compare) }
                 waitFor("Page 1 is set against page 1"); shot("compare-$tag")
                 rule.runOnUiThread { app.backFromTool(); app.openTool(Screen.Batch) }
