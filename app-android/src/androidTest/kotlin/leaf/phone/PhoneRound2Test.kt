@@ -150,6 +150,27 @@ class PhoneRound2Test {
         waitFor("Stamp added")
     }
 
+    @Test fun aStampOfYourOwnIsMadeKeptPlacedAndDeleted() {
+        java.io.File(rule.activity.filesDir, "stamps").deleteRecursively()
+        openAndEdit("leaf-test-1-report.pdf", 11)
+        choose("Stamp")
+        waitFor("Choose a stamp")
+        rule.tapInDialog("Make your own…")
+        waitFor("Make your own stamp")
+        rule.onNode(hasContentDescription("Words on the stamp") and hasSetTextAction()).performTextInput("Checked by HR")
+        rule.tapInDialog("Save and use")
+        pages.performTouchInput { click(f.reader.screenOf(0, 0.5f, 0.6f)) }
+        waitUntil { notes(0).any { it.kind == NoteKind.Picture } }
+        idle()
+        assertEquals(1, PhoneStamps(rule.activity).list().size, "the stamp is kept on the phone")
+        choose("Stamp")
+        waitFor("Your stamps")
+        rule.onNodeWithContentDescription("CHECKED BY HR").assertExists()
+        rule.onNodeWithContentDescription("Delete your stamp Checked by HR").performClick()
+        rule.waitForIdle()
+        assertEquals(0, PhoneStamps(rule.activity).list().size, "delete takes it off the phone")
+    }
+
     @Test fun aTypedSignatureIsKeptAndPlaced() {
         openAndEdit("leaf-test-1-report.pdf", 11)
         choose("Sign")

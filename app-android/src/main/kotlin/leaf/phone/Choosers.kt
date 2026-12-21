@@ -68,6 +68,22 @@ class PhoneSignatures(context: Context) {
     fun delete(f: File) { f.delete() }
 }
 
+/** The person's own stamps on this phone, one small text file each (first line the colour, then the words), the same format as Windows. */
+class PhoneStamps(context: Context) {
+    private val dir = File(context.filesDir, "stamps")
+    class Own(val id: String, val stamp: BuiltInStamp)
+    fun list(): List<Own> = dir.listFiles { f -> f.extension == "txt" }?.sortedBy { it.lastModified() }?.mapNotNull { f ->
+        runCatching { val l = f.readLines(Charsets.UTF_8); val words = l.drop(1).joinToString(" ").trim(); if (words.isEmpty()) null else Own(f.nameWithoutExtension, BuiltInStamp(words, l[0].trim().toInt(16))) }.getOrNull()
+    } ?: emptyList()
+    fun add(words: String, rgb: Int): Own {
+        dir.mkdirs()
+        val id = java.util.UUID.randomUUID().toString().take(12)
+        File(dir, "$id.txt").writeText("%06X\n%s".format(rgb and 0xFFFFFF, words), Charsets.UTF_8)
+        return Own(id, BuiltInStamp(words, rgb))
+    }
+    fun delete(id: String) { File(dir, "$id.txt").delete() }
+}
+
 private fun ByteArray.toImage(): ImageBitmap? = BitmapFactory.decodeByteArray(this, 0, size)?.asImageBitmap()
 
 /** The chooser for the Stamp, Sign or Picture tool, while [ToolState.choosing]. Closing it without a choice puts the tool down. */
@@ -86,30 +102,74 @@ fun Choosers(app: PhoneApp, tools: ToolState) {
 @Composable
 private fun StampChooser(tools: ToolState, close: () -> Unit) {
     val c = Leaf.colors
+    val ctx = LocalContext.current
+    val store = remember { PhoneStamps(ctx) }
+    val own = remember { mutableStateListOf<PhoneStamps.Own>().also { it.addAll(store.list()) } }
     var withDate by remember { mutableStateOf(false) }
+    var making by remember { mutableStateOf(false) }
+    var words by remember { mutableStateOf("") }
+    var ink by remember { mutableStateOf(PhoneImages.stamps[0].rgb) }
+    fun use(png: ByteArray) { tools.ready = Ready(png, "Stamp", PhoneImages.aspect(png) ?: 3f, STAMP_WIDTH); tools.choosing = false }
+    if (making) {
+        val clean = words.trim().replace(Regex("\\s+"), " ")
+        val preview = remember(clean, ink, withDate) { if (clean.isEmpty()) null else PhoneImages.stamp(BuiltInStamp(clean, ink), withDate) }
+        LeafDialog("Make your own stamp", { making = false }, content = {
+            Field(words, { words = it.take(40) }, "Words on the stamp, for example Checked by HR", label = "Words on the stamp")
+            Txt("Ink", Leaf.type.label)
+            ColourRow(PhoneImages.stamps.map { it.rgb }.distinct(), ink) { ink = it }
+            Segmented(listOf(false to "Words only", true to "With today's date"), withDate, { withDate = it })
+            val shape = RoundedCornerShape(LeafRadius.md.dp)
+            Box(Modifier.fillMaxWidth().height((LeafSpace.s10 + LeafSpace.s6).dp).background(c.page, shape).border(1.dp, c.border, shape).padding(LeafSpace.s2.dp), contentAlignment = Alignment.Center) {
+                val img = remember(preview) { preview?.toImage() }
+                if (img != null) Image(img, "How the stamp will look", contentScale = ContentScale.Fit) else Txt("Type the words to see the stamp.", Leaf.type.caption, c.textMuted)
+            }
+            Hint("Kept on this phone for next time. Each stamp is the words, in capitals, in a double frame.")
+        }) {
+            LeafButton("Cancel", { making = false })
+            LeafButton("Save and use", {
+                own += store.add(clean, ink); words = ""; making = false
+                use(PhoneImages.stamp(BuiltInStamp(clean, ink), withDate))
+            }, primary = true, enabled = clean.isNotEmpty())
+        }
+        return
+    }
     val pictures = remember(withDate) { PhoneImages.stamps.map { it to PhoneImages.stamp(it, withDate) } }
+    val ownPictures = remember(withDate, own.size) { own.map { it to PhoneImages.stamp(it.stamp, withDate) } }
     LeafDialog("Choose a stamp", close, content = {
         Segmented(listOf(false to "Words only", true to "With today's date"), withDate, { withDate = it })
+        LeafButton("Make your own…", { making = true }, Modifier.fillMaxWidth(), icon = LeafIcons.Add)
         Column(Modifier.heightIn(max = (LeafSpace.s10 * 9).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
-            for (row in pictures.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
-                for ((s, png) in row) {
-                    val img = remember(png) { png.toImage() }
-                    val shape = RoundedCornerShape(LeafRadius.md.dp)
-                    Box(
-                        Modifier.weight(1f).height((LeafSpace.s10 + LeafSpace.s6).dp).background(c.page, shape).border(1.dp, c.border, shape)
-                            .clickable(role = Role.Button, onClickLabel = "Use this stamp") {
-                                tools.ready = Ready(png, "Stamp", PhoneImages.aspect(png) ?: 3f, STAMP_WIDTH)
-                                tools.choosing = false
-                            }
-                            .semantics { contentDescription = PhoneImages.stampWords(s) + if (withDate && s.words != null) " with today's date" else "" }
-                            .padding(LeafSpace.s2.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { img?.let { Image(it, null, contentScale = ContentScale.Fit) } }
+            if (ownPictures.isNotEmpty()) {
+                SectionTitle("Your stamps")
+                for (row in ownPictures.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                    for ((o, png) in row) Box(Modifier.weight(1f)) {
+                        StampTile(png, PhoneImages.stampWords(o.stamp) + if (withDate) " with today's date" else "") { use(png) }
+                        Box(Modifier.align(Alignment.TopEnd)) { IconBtn(LeafIcons.Close, "Delete your stamp ${o.stamp.words}", { store.delete(o.id); own.remove(o) }) }
+                    }
+                    if (row.size == 1) Box(Modifier.weight(1f))
                 }
+                SectionTitle("Leaf's stamps")
+            }
+            for (row in pictures.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                for ((s, png) in row) Box(Modifier.weight(1f)) { StampTile(png, PhoneImages.stampWords(s) + if (withDate && s.words != null) " with today's date" else "") { use(png) } }
                 if (row.size == 1) Box(Modifier.weight(1f))
             }
         }
     }) { LeafButton("Cancel", close) }
+}
+
+@Composable
+private fun StampTile(png: ByteArray, words: String, onUse: () -> Unit) {
+    val c = Leaf.colors
+    val img = remember(png) { png.toImage() }
+    val shape = RoundedCornerShape(LeafRadius.md.dp)
+    Box(
+        Modifier.fillMaxWidth().height((LeafSpace.s10 + LeafSpace.s6).dp).background(c.page, shape).border(1.dp, c.border, shape)
+            .clickable(role = Role.Button, onClickLabel = "Use this stamp", onClick = onUse)
+            .semantics { contentDescription = words }
+            .padding(LeafSpace.s2.dp),
+        contentAlignment = Alignment.Center,
+    ) { img?.let { Image(it, null, contentScale = ContentScale.Fit) } }
 }
 
 private enum class SignWay(val label: String) { Saved("Saved"), Draw("Draw"), Type("Type"), Photo("Photo") }

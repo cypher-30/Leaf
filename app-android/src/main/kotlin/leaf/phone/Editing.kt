@@ -428,7 +428,7 @@ private fun colourName(rgb: Int): String {
 
 /** The note colours to choose from. The swatches are the colours the note will have in the file, so they are document colours, not theme colours. */
 @Composable
-private fun ColourRow(colours: List<Int>, chosen: Int, onPick: (Int) -> Unit) {
+internal fun ColourRow(colours: List<Int>, chosen: Int, onPick: (Int) -> Unit) {
     val c = Leaf.colors
     Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
         for (rgb in colours) {
