@@ -278,6 +278,16 @@
       "date": "2026-12-17",
       "by": "user",
       "decision": "Phone app ships the same seven OCR languages as Windows."
+    },
+    {
+      "date": "2026-12-21",
+      "by": "user",
+      "decision": "Phone design pass: make Leaf a proper phone app without changing its look from Windows (same colours, Atkinson fonts, green accent, radii, icons, plain wording)."
+    },
+    {
+      "date": "2026-12-21",
+      "by": "claude",
+      "decision": "Phone text sizes and touch metrics live in replica/design/tokens.phone.json (not in the Claude Design export), generated into Tokens.kt as LeafPhoneType and LeafTouch; Windows sizes unchanged. Values checked against the Material 3 library's own token classes (body large 16/24, top bar 64, navigation bar 80, list row 56/72, touch 48)."
     }
   ]
 }

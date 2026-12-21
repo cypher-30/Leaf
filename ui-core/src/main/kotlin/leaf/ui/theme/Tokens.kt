@@ -170,3 +170,26 @@ object LeafFocus {
     const val width = 2
     const val offset = 2
 }
+
+/** Phone text sizes (tokens.phone.json); the phone app's theme uses these in place of [LeafType]. */
+object LeafPhoneType {
+    val display = TypeSpec(28, 34, 700)
+    val title = TypeSpec(22, 28, 600)
+    val heading = TypeSpec(17, 24, 600)
+    val body = TypeSpec(16, 24, 400)
+    val label = TypeSpec(15, 20, 500)
+    val caption = TypeSpec(13, 18, 400)
+    val mono = TypeSpec(13, 18, 400)
+}
+
+/** Phone touch metrics in dp (tokens.phone.json). */
+object LeafTouch {
+    const val target = 48
+    const val row = 56
+    const val rowTwoLine = 72
+    const val topBar = 64
+    const val tabBar = 80
+    const val handleWidth = 32
+    const val handleHeight = 4
+    const val icon = 24
+}

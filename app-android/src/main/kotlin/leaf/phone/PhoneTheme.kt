@@ -15,8 +15,8 @@ import androidx.compose.ui.unit.sp
 import leaf.phone.R
 
 /*
- * The phone's half of Leaf's theme. The colours, sizes and type scale come from Tokens.kt, the same generated file Windows uses
- * (copied in at build time); only font loading differs (Android resources instead of Skia).
+ * The phone's half of Leaf's theme. Colours, spacing and radii come from Tokens.kt, the same generated file Windows uses (copied in at
+ * build time); text sizes come from its phone scale (LeafPhoneType, tokens.phone.json), and fonts load from Android resources.
  */
 
 enum class ThemeChoice { System, Light, Dark }
@@ -44,9 +44,10 @@ private fun style(t: TypeSpec, res: Int) = TextStyle(fontFamily = family(res, t.
 
 private val phoneType by lazy {
     val sans = R.font.atkinson_next
+    // the phone scale (tokens.phone.json): the same Atkinson faces and weights as Windows, sized for reading at hand's length
     LeafTypography(
-        style(LeafType.display, sans), style(LeafType.title, sans), style(LeafType.heading, sans), style(LeafType.body, sans),
-        style(LeafType.label, sans), style(LeafType.caption, sans), style(LeafType.mono, R.font.atkinson_mono),
+        style(LeafPhoneType.display, sans), style(LeafPhoneType.title, sans), style(LeafPhoneType.heading, sans), style(LeafPhoneType.body, sans),
+        style(LeafPhoneType.label, sans), style(LeafPhoneType.caption, sans), style(LeafPhoneType.mono, R.font.atkinson_mono),
     )
 }
 

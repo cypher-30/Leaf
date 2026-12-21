@@ -64,6 +64,18 @@ for k, v in light["chrome"].items():
     w("    const val %s = %d" % (k, v))
 w("}\n")
 w("object LeafFocus {\n    const val width = %d\n    const val offset = %d\n}" % (light["focus"]["width"], light["focus"]["offset"]))
+# Phone-only sizes (tokens.phone.json): a type scale for reading at hand's length and touch metrics. Windows does not use them.
+phone = json.load(open(os.path.join(d, "tokens.phone.json"), encoding="utf-8"))
+w("\n/** Phone text sizes (tokens.phone.json); the phone app's theme uses these in place of [LeafType]. */")
+w("object LeafPhoneType {")
+for k, v in phone["type"].items():
+    w("    val %s = TypeSpec(%d, %d, %d)" % (k, v["size"], v["line"], v["weight"]))
+w("}\n")
+w("/** Phone touch metrics in dp (tokens.phone.json). */")
+w("object LeafTouch {")
+for k, v in phone["touch"].items():
+    w("    const val %s = %d" % (k, v))
+w("}")
 p = os.path.join(root, "ui-core", "src", "main", "kotlin", "leaf", "ui", "theme", "Tokens.kt")
 open(p, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
 print("wrote", p)

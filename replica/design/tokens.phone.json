@@ -1,0 +1,22 @@
+{
+  "_about": "Phone-only sizes for Leaf on Android (added 2026-12-21). Colours, fonts, radii and spacing stay the shared ones from claude-design-tokens.json; only text sizes and touch metrics differ, because a phone is read at hand's length and used with a thumb. Reference values read from the Material 3 library (androidx.compose.material3 1.3.0 token classes): body large 16/24, label large 14/20, title large 22/28, top app bar 64, navigation bar 80, one-line list row 56, two-line 72, sheet handle 4x32; touch target 48 (Material density guidance) and 44pt (Apple). Leaf's buttons and hints sit one step above Material's because Leaf's hints carry real explanation.",
+  "type": {
+    "display": { "size": 28, "line": 34, "weight": 700 },
+    "title": { "size": 22, "line": 28, "weight": 600 },
+    "heading": { "size": 17, "line": 24, "weight": 600 },
+    "body": { "size": 16, "line": 24, "weight": 400 },
+    "label": { "size": 15, "line": 20, "weight": 500 },
+    "caption": { "size": 13, "line": 18, "weight": 400 },
+    "mono": { "size": 13, "line": 18, "weight": 400 }
+  },
+  "touch": {
+    "target": 48,
+    "row": 56,
+    "rowTwoLine": 72,
+    "topBar": 64,
+    "tabBar": 80,
+    "handleWidth": 32,
+    "handleHeight": 4,
+    "icon": 24
+  }
+}
