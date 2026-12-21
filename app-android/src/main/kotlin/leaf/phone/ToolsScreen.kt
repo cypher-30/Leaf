@@ -3,7 +3,11 @@ package leaf.phone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,10 +50,15 @@ val phoneTools = listOf(
 @Composable
 fun ToolsScreen(app: PhoneApp) {
     var blank by remember { mutableStateOf(false) }
-    ToolPage("Tools", onBack = { app.screen = Screen.Home }) {
-        Hint("Each tool makes a new file. The files you choose are never changed.")
-        for (t in phoneTools) ToolRow(t.icon, t.title, t.does) { app.openTool(t.screen) }
-        ToolRow(LeafIcons.Add, "New blank PDF", "Empty pages to write or draw on.") { blank = true }
+    TabPage(app, Tab.Tools) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
+            verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
+        ) {
+            Hint("Each tool makes a new file. The files you choose are never changed.")
+            ListGroup(phoneTools) { t -> ListRow(t.title, t.does, icon = t.icon, onClickLabel = "Open ${t.title}", onClick = { app.openTool(t.screen) }) }
+            ListGroup(listOf(Unit)) { ListRow("New blank PDF", "Empty pages to write or draw on.", icon = LeafIcons.Add, onClick = { blank = true }) }
+        }
     }
     if (blank) BlankPdfDialog(app) { blank = false }
 }

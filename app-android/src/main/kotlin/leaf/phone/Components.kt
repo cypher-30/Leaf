@@ -42,6 +42,15 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.window.DialogProperties
+import leaf.ui.theme.LeafTouch
 import leaf.ui.theme.Leaf
 import leaf.ui.theme.LeafFocus
 import leaf.ui.theme.LeafRadius
@@ -89,7 +98,7 @@ fun LeafButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
     val fg = when { !enabled -> c.textDisabled; primary -> c.onAccent; danger -> c.danger; else -> c.text }
     val shape = RoundedCornerShape(LeafRadius.md.dp)
     Row(
-        modifier.defaultMinSize(minHeight = LeafSpace.s10.dp)
+        modifier.defaultMinSize(minHeight = LeafTouch.target.dp)
             .then(if (focused) Modifier.border(LeafFocus.width.dp, c.accent, shape) else Modifier)
             .background(bg, shape)
             .then(if (!primary) Modifier.border(1.dp, if (enabled) c.borderInput else c.border, shape) else Modifier)
@@ -154,20 +163,52 @@ fun Field(
     )
 }
 
-/** Leaf's dialog: a title, plain words, then the buttons (main action last, on the right). */
+/**
+ * Leaf's dialog on the phone: a sheet that rises from the bottom (within thumb reach), with a handle, the title, plain words, then the
+ * buttons sharing the width, main action last (right). It is still a dialog window, so Back and tapping outside close it.
+ */
 @Composable
 fun LeafDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit = {}, buttons: @Composable () -> Unit) {
     val c = Leaf.colors
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(LeafRadius.xl.dp)).border(1.dp, c.border, RoundedCornerShape(LeafRadius.xl.dp))
-                .padding(LeafSpace.s7.dp),
-            verticalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp),
-        ) {
-            Txt(title, Leaf.type.title)
-            content()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp, Alignment.End)) { buttons() }
+    val shape = RoundedCornerShape(topStart = LeafRadius.xl.dp, topEnd = LeafRadius.xl.dp)
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.border, shape)
+                    .clickable(remember { MutableInteractionSource() }, null) {} // taps inside stay inside
+                    .navigationBarsPadding().imePadding()
+                    .padding(start = LeafSpace.s5.dp, end = LeafSpace.s5.dp, bottom = LeafSpace.s5.dp),
+                verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp),
+            ) {
+                SheetHandle()
+                Txt(title, Leaf.type.title, modifier = Modifier.semantics { heading() })
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) { content() }
+                EqualRow { buttons() }
+            }
         }
+    }
+}
+
+/** The small bar at the top of a sheet that says it can be put away. */
+@Composable
+fun SheetHandle() {
+    val c = Leaf.colors
+    Box(Modifier.fillMaxWidth().padding(top = LeafSpace.s3.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(LeafTouch.handleWidth.dp, LeafTouch.handleHeight.dp).background(c.borderInput, RoundedCornerShape(LeafRadius.full.dp)))
+    }
+}
+
+/** Lays its children side by side with the same width each (a sheet's buttons), filling the row. */
+@Composable
+fun EqualRow(content: @Composable () -> Unit) {
+    val gap = LeafSpace.s3.dp
+    Layout(content, Modifier.fillMaxWidth()) { ms, cs ->
+        if (ms.isEmpty()) return@Layout layout(cs.maxWidth, 0) {}
+        val g = gap.roundToPx()
+        val w = ((cs.maxWidth - g * (ms.size - 1)) / ms.size).coerceAtLeast(0)
+        val ps = ms.map { it.measure(androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w)) }
+        val h = ps.maxOf { it.height }
+        layout(cs.maxWidth, h) { var x = 0; ps.forEach { p -> p.placeRelative(x, (h - p.height) / 2); x += w + g } }
     }
 }
 

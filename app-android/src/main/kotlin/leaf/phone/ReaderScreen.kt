@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -172,30 +173,41 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 IconBtn(LeafIcons.Edit, "Mark up, sign and edit this file", { editing = true; chrome = true })
                 Box {
                     IconBtn(LeafIcons.MoreHoriz, "More", { menu = true })
-                    if (menu) MoreMenu(
+                    if (menu) MoreSheet(
                         onDismiss = { menu = false },
-                        items = listOfNotNull(
-                            "Go to a page" to { goTo = true },
-                            "Print" to { printOpenFile(ctx, app, file) },
-                            (if (readAloud.reading) "Stop reading aloud" to { readAloud.stop() } else "Read aloud from this page" to { readAloud.start(file, r.currentPage) }),
-                            ("Save" to { app.save() }).takeIf { file.dirty && !file.locked },
-                            "Organise pages" to { app.openTool(Screen.Organise) },
-                            "Split this file" to { app.splitState = SplitState(app, app.scope).also { it.chooseOpen(file) }; app.openTool(Screen.Split) },
-                            "Sign with a certificate" to { certOpen = true },
-                            "Edit the contents list" to { fileTool = FileTool.Contents },
-                            "Links in this file" to { fileTool = FileTool.Links },
-                            "Pictures on this page" to { fileTool = FileTool.Pictures },
-                            "Change colours" to { fileTool = FileTool.Colours },
-                            "Pages per sheet and booklets" to { fileTool = FileTool.Sheets },
-                            "Put another PDF on the pages" to { fileTool = FileTool.Overlay },
-                            "Files inside this PDF" to { fileTool = FileTool.Attachments },
-                            "Document details" to { fileTool = FileTool.Details },
-                            "Watermark, header and page numbers" to { fileTool = FileTool.Marks },
-                            "Make notes part of the page" to { fileTool = FileTool.Flatten },
-                            "Remove hidden details" to { fileTool = FileTool.Hidden },
-                            "Save a copy" to { app.saveRefused = SaveRefused("Leaf writes this file, with any changes, to a new file you choose. The original stays as it is.") },
-                            app.shareIntent()?.let { i -> "Share this file" to { ctx.startActivity(i) } },
-                            "Settings" to { app.rememberPlace(); app.openSettings() },
+                        sections = listOf(
+                            MenuSection("Read", listOfNotNull(
+                                MenuItem("Go to a page", LeafIcons.MenuBook) { goTo = true },
+                                if (readAloud.reading) MenuItem("Stop reading aloud", LeafIcons.VolumeUp) { readAloud.stop() }
+                                else MenuItem("Read aloud from this page", LeafIcons.VolumeUp) { readAloud.start(file, r.currentPage) },
+                                MenuItem("Print", LeafIcons.Print) { printOpenFile(ctx, app, file) },
+                                app.shareIntent()?.let { i -> MenuItem("Share this file", LeafIcons.Share) { ctx.startActivity(i) } },
+                            )),
+                            MenuSection("Pages", listOf(
+                                MenuItem("Organise pages", LeafIcons.GridView) { app.openTool(Screen.Organise) },
+                                MenuItem("Split this file", LeafIcons.CallSplit) { app.splitState = SplitState(app, app.scope).also { it.chooseOpen(file) }; app.openTool(Screen.Split) },
+                                MenuItem("Pages per sheet and booklets", LeafIcons.PageLayout) { fileTool = FileTool.Sheets },
+                                MenuItem("Pictures on this page", LeafIcons.Image) { fileTool = FileTool.Pictures },
+                            )),
+                            MenuSection("Change this file", listOf(
+                                MenuItem("Document details", LeafIcons.InfoOutline) { fileTool = FileTool.Details },
+                                MenuItem("Edit the contents list", LeafIcons.Subject) { fileTool = FileTool.Contents },
+                                MenuItem("Links in this file", LeafIcons.Link) { fileTool = FileTool.Links },
+                                MenuItem("Watermark, header and page numbers", LeafIcons.Title) { fileTool = FileTool.Marks },
+                                MenuItem("Change colours", LeafIcons.DarkMode) { fileTool = FileTool.Colours },
+                                MenuItem("Put another PDF on the pages", LeafIcons.UploadFile) { fileTool = FileTool.Overlay },
+                                MenuItem("Files inside this PDF", LeafIcons.FolderOpen) { fileTool = FileTool.Attachments },
+                            )),
+                            MenuSection("Finish", listOf(
+                                MenuItem("Sign with a certificate", LeafIcons.Signature) { certOpen = true },
+                                MenuItem("Make notes part of the page", LeafIcons.Stamp) { fileTool = FileTool.Flatten },
+                                MenuItem("Remove hidden details", LeafIcons.Lock) { fileTool = FileTool.Hidden },
+                            )),
+                            MenuSection("Save", listOfNotNull(
+                                MenuItem("Save", LeafIcons.Save) { app.save() }.takeIf { file.dirty && !file.locked },
+                                MenuItem("Save a copy", LeafIcons.Download) { app.saveRefused = SaveRefused("Leaf writes this file, with any changes, to a new file you choose. The original stays as it is.") },
+                                MenuItem("Settings", LeafIcons.Settings) { app.rememberPlace(); app.openSettings() },
+                            )),
                         ),
                     )
                 }
@@ -252,20 +264,36 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     }
 }
 
+class MenuItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val action: () -> Unit)
+class MenuSection(val title: String, val items: List<MenuItem>)
+
+/** The reader's More: a sheet from the bottom with the file's actions in named groups, each with its icon (thumb reach, no long dropdown). */
 @Composable
-private fun MoreMenu(onDismiss: () -> Unit, items: List<Pair<String, () -> Unit>>) {
+private fun MoreSheet(onDismiss: () -> Unit, sections: List<MenuSection>) {
     val c = Leaf.colors
-    val shape = RoundedCornerShape(LeafRadius.lg.dp)
-    Popup(alignment = Alignment.TopEnd, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(Modifier.background(c.surface, shape).border(1.dp, c.border, shape).menuScroll().padding(vertical = LeafSpace.s2.dp)) {
-            for ((label, action) in items) Box(
-                Modifier.defaultMinSize(minWidth = (LeafSpace.s10 * 4).dp, minHeight = LeafSpace.s10.dp).clickable(role = Role.Button) { onDismiss(); action() }
-                    .padding(horizontal = LeafSpace.s5.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) { Txt(label, Leaf.type.body) }
+    val shape = RoundedCornerShape(topStart = LeafRadius.xl.dp, topEnd = LeafRadius.xl.dp)
+    androidx.compose.ui.window.Dialog(onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.fillMaxWidth().fillMaxHeight(MORE_HEIGHT).background(c.bg, shape).border(1.dp, c.border, shape)
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.navigationBarsPadding(),
+            ) {
+                SheetHandle()
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
+                    verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+                ) {
+                    for (sec in sections.filter { it.items.isNotEmpty() }) {
+                        SectionTitle(sec.title)
+                        ListGroup(sec.items) { item -> ListRow(item.label, icon = item.icon, onClick = { onDismiss(); item.action() }) }
+                    }
+                }
+            }
         }
     }
 }
+
+private const val MORE_HEIGHT = 0.85f
 
 @Composable
 private fun SearchBar(r: ReaderState, text: String, onText: (String) -> Unit, onClose: () -> Unit, onList: () -> Unit) {
@@ -417,10 +445,6 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
 private fun Offset.isSpecified() = !x.isNaN() && !y.isNaN()
 
 private const val SEARCH_WAIT_MS = 350L
-
-/** A long menu scrolls instead of running off a short screen. */
-@Composable
-private fun Modifier.menuScroll(): Modifier = heightIn(max = (LeafSpace.s10 * 12).dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
 
 /**
  * What the finger is making on page [i] (at [x], [y], [w] x [h] on screen) before it becomes a note: marked words, the line being drawn,

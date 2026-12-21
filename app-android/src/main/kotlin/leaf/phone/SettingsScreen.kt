@@ -1,6 +1,8 @@
 package leaf.phone
 
 import androidx.compose.foundation.background
+import leaf.ui.theme.LeafTouch
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,32 +26,36 @@ import leaf.ui.theme.LeafSpace
 import leaf.ui.theme.ThemeChoice
 
 @Composable
-fun SettingsScreen(app: PhoneApp, onBack: () -> Unit) {
+fun SettingsScreen(app: PhoneApp, onBack: () -> Unit, asTab: Boolean) {
     val c = Leaf.colors
     val version = LocalContext.current.let { ctx -> runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s2.dp, vertical = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(LeafIcons.ArrowBack, "Back", onBack)
-            Txt("Settings", Leaf.type.title, modifier = Modifier.padding(start = LeafSpace.s2.dp).semantics { heading() })
-        }
+    val body: @Composable () -> Unit = {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
             verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
         ) {
-            Txt("Look", Leaf.type.heading, modifier = Modifier.semantics { heading() })
+            SectionTitle("Look")
             Segmented(listOf(ThemeChoice.System to "System", ThemeChoice.Light to "Light", ThemeChoice.Dark to "Dark"), app.theme, app::chooseTheme)
-            Txt(
+            Hint(
                 when (app.theme) {
                     ThemeChoice.System -> "Follows your phone's own light or dark setting."
                     ThemeChoice.Light -> "Always light, whatever your phone is set to."
                     ThemeChoice.Dark -> "Always dark, whatever your phone is set to. Pages stay as they were made."
                 },
-                Leaf.type.caption, c.textMuted,
             )
-            Txt("About Leaf", Leaf.type.heading, modifier = Modifier.padding(top = LeafSpace.s5.dp).semantics { heading() })
-            Txt("Leaf $version", Leaf.type.body)
-            Txt("Works fully offline. No account, no ads, no tracking and nothing to pay. Your files never leave this phone.", Leaf.type.body, c.textMuted)
-            Txt("Leaf is free software (GPL-3.0). Pages are drawn by PDFium (BSD and Apache 2.0) through pdfiumandroid (Apache 2.0). Fonts: Atkinson Hyperlegible (SIL Open Font License). Icons: Material Design (Apache 2.0).", Leaf.type.caption, c.textMuted)
+            SectionTitle("About Leaf")
+            ListGroup(listOf(
+                "Leaf $version" to "Works fully offline. No account, no ads, no tracking and nothing to pay. Your files never leave this phone.",
+                "Made with" to "Leaf is free software (GPL-3.0). Pages are drawn by PDFium (BSD and Apache 2.0) through pdfiumandroid (Apache 2.0). Fonts: Atkinson Hyperlegible (SIL Open Font License). Icons: Material Design (Apache 2.0).",
+            )) { (t, d) -> ListRow(t, d, detailLines = Int.MAX_VALUE) }
         }
+    }
+    if (asTab) TabPage(app, Tab.Settings) { body() }
+    else Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(LeafIcons.ArrowBack, "Back", onBack)
+            Txt("Settings", Leaf.type.title, modifier = Modifier.padding(start = LeafSpace.s2.dp).semantics { heading() })
+        }
+        body()
     }
 }

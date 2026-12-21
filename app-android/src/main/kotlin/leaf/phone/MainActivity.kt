@@ -107,8 +107,9 @@ private fun Root(app: PhoneApp) {
             Screen.Scan -> ConvertScreen(app, ConvertWay.FromPictures)
             Screen.Settings -> {
                 val back = { app.screen = if (app.settingsFrom == Screen.Reader && app.file != null) Screen.Reader else Screen.Home }
-                BackHandler(onBack = back)
-                SettingsScreen(app, onBack = back)
+                val fromReader = app.settingsFrom == Screen.Reader && app.file != null
+                if (fromReader) BackHandler(onBack = back)
+                SettingsScreen(app, onBack = back, asTab = !fromReader)
             }
         }
         app.askPassword?.let { PasswordDialog(app, it) }

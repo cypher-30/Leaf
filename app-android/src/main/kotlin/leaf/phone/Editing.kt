@@ -3,6 +3,8 @@ package leaf.phone
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import leaf.ui.theme.LeafTouch
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.size
@@ -67,8 +69,21 @@ enum class PhoneTool(val label: String, val icon: ImageVector, val hint: String,
     Link("Link", LeafIcons.Link, "Drag over the words that should open a web page or another page."),
     BlackOut("Black out", LeafIcons.Redact, "Drag over what must go for good. Nothing changes until you press Black out.");
 
+    /** The group the tool sits in on the phone's tool bar (each group fits across the screen). */
+    val group: ToolGroup get() = ToolGroup.entries.first { this in it.tools }
+
     /** Tools that put down a picture the person chooses or makes first. */
     val picks get() = this == Stamp || this == Sign || this == Picture
+}
+
+/** The tool bar's three groups: marking what is there, adding something new, and changing the page's own content. */
+enum class ToolGroup(val label: String) {
+    Mark("Mark"), Add("Add"), Change("Change");
+    val tools: List<PhoneTool> get() = when (this) {
+        Mark -> listOf(PhoneTool.Highlight, PhoneTool.Underline, PhoneTool.Strike, PhoneTool.Draw, PhoneTool.Shapes)
+        Add -> listOf(PhoneTool.Comment, PhoneTool.TextBox, PhoneTool.Stamp, PhoneTool.Sign, PhoneTool.Picture, PhoneTool.Link)
+        Change -> listOf(PhoneTool.EditText, PhoneTool.Erase, PhoneTool.BlackOut)
+    }
 }
 
 /** A picture ready to be put down with a tap: [png], what it is ([label]: Stamp, Signature or Picture), its width over height, and how wide it lands. */
@@ -86,10 +101,12 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     /** The tool in use; changing it keeps any lines just drawn and drops a half-made mark. */
     var tool: PhoneTool?
         get() = chosen
-        set(v) { if (chosen != v) { flushInk(); ready = null }; chosen = v; clear(); choosing = v?.picks == true }
+        set(v) { if (chosen != v) { flushInk(); ready = null }; chosen = v; v?.let { group = it.group }; clear(); choosing = v?.picks == true }
     /** The picture the next tap puts down (Stamp, Sign and Picture tools), and whether its chooser is open. */
     var ready by mutableStateOf<Ready?>(null)
     var choosing by mutableStateOf(false)
+    /** The group shown in the tool bar; choosing a tool shows its group. */
+    var group by mutableStateOf(ToolGroup.Mark)
     /** Colour of pens, shapes and words (0xRRGGBB), and of highlights. Document colours, the same choices as on Windows. */
     var pen by mutableStateOf(NoteColours.pens[3])
     var marker by mutableStateOf(NoteColours.markers[0])
@@ -282,41 +299,57 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
 fun ToolBar(tools: ToolState, modifier: Modifier = Modifier) {
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.lg.dp)
-    Column(modifier.navigationBarsPadding().padding(LeafSpace.s3.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        tools.tool?.let { t ->
-            Column(
-                Modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.border, shape).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp),
-                verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
-            ) {
-                val hint = if (t.picks && tools.ready == null) "Choose what to put on the page first." else t.hint
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Txt(hint, Leaf.type.caption, c.textMuted, maxLines = 3, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                    if (t.picks) LeafButton(if (tools.ready == null) "Choose" else "Change", { tools.choosing = true })
+    Column(modifier.fillMaxWidth()) {
+        // what the chosen tool needs (hint, colour, shape...) floats just above the bar
+        Column(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s2.dp)) {
+            tools.tool?.let { t ->
+                Column(
+                    Modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.border, shape).padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+                ) {
+                    val hint = if (t.picks && tools.ready == null) "Choose what to put on the page first." else t.hint
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Txt(hint, Leaf.type.caption, c.textMuted, maxLines = 3, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                        if (t.picks) LeafButton(if (tools.ready == null) "Choose" else "Change", { tools.choosing = true })
+                    }
+                    if (t == PhoneTool.Shapes) Segmented(ShapeKind.entries.map { it to shapeLabel(it) }, tools.shape, { tools.shape = it })
+                    if (t == PhoneTool.BlackOut) BlackOutControls(tools)
+                    if (t == PhoneTool.Erase) Segmented(listOf(true to "Take the words out", false to "Cover with paper colour"), tools.eraseWords, { tools.eraseWords = it })
+                    val markerTool = t.markup == MarkupKind.Highlight
+                    if (!t.picks && t != PhoneTool.BlackOut && t != PhoneTool.Link && t != PhoneTool.Erase) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
                 }
-                if (t == PhoneTool.Shapes) Segmented(ShapeKind.entries.map { it to shapeLabel(it) }, tools.shape, { tools.shape = it })
-                if (t == PhoneTool.BlackOut) BlackOutControls(tools)
-                if (t == PhoneTool.Erase) Segmented(listOf(true to "Take the words out", false to "Cover with paper colour"), tools.eraseWords, { tools.eraseWords = it })
-                val markerTool = t.markup == MarkupKind.Highlight
-                if (!t.picks && t != PhoneTool.BlackOut && t != PhoneTool.Link && t != PhoneTool.Erase) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.border, shape).horizontalScroll(rememberScrollState()).padding(LeafSpace.s1.dp),
-            horizontalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp),
-        ) {
-            for (t in PhoneTool.entries) {
-                val on = tools.tool == t
-                val itemShape = RoundedCornerShape(LeafRadius.md.dp)
-                Column(
-                    Modifier.defaultMinSize(minWidth = (LeafSpace.s10 + LeafSpace.s6).dp, minHeight = (LeafSpace.s10 + LeafSpace.s4).dp)
-                        .background(if (on) c.accentSoft else c.surface, itemShape)
-                        .clickable(role = Role.Tab, onClickLabel = if (on) "Stop using ${t.label}" else "Use ${t.label}") { tools.tool = if (on) null else t }
-                        .semantics { selected = on }
-                        .padding(horizontal = LeafSpace.s2.dp, vertical = LeafSpace.s1.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    LeafIcon(t.icon, if (on) c.accent else c.text)
-                    Txt(t.label, Leaf.type.caption, if (on) c.accent else c.text, maxLines = 1)
+        // the bar itself, docked at the bottom like the tab bar: the three groups, then the group's tools, all on screen at once
+        Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+            Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s2.dp)) {
+                for (g in ToolGroup.entries) {
+                    val on = g == tools.group
+                    Box(
+                        Modifier.weight(1f).defaultMinSize(minHeight = LeafSpace.s9.dp)
+                            .background(if (on) c.accentSoft else c.surface, RoundedCornerShape(LeafRadius.full.dp))
+                            .clickable(role = Role.Tab, onClickLabel = "Show the ${g.label} tools") { tools.group = g }
+                            .semantics { selected = on; contentDescription = "${g.label} tools" + if (on) ", shown" else "" },
+                        contentAlignment = Alignment.Center,
+                    ) { Txt(g.label, Leaf.type.label, if (on) c.accent else c.textMuted, maxLines = 1) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s2.dp).padding(bottom = LeafSpace.s2.dp)) {
+                for (t in tools.group.tools) {
+                    val on = tools.tool == t
+                    val itemShape = RoundedCornerShape(LeafRadius.md.dp)
+                    Column(
+                        Modifier.weight(1f).defaultMinSize(minHeight = LeafTouch.rowTwoLine.dp)
+                            .background(if (on) c.accentSoft else c.surface, itemShape)
+                            .clickable(role = Role.Tab, onClickLabel = if (on) "Stop using ${t.label}" else "Use ${t.label}") { tools.tool = if (on) null else t }
+                            .semantics { selected = on }
+                            .padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        LeafIcon(t.icon, if (on) c.accent else c.text)
+                        Txt(t.label, Leaf.type.caption, if (on) c.accent else c.text, maxLines = 1)
+                    }
                 }
             }
         }

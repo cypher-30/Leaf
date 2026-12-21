@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import leaf.ui.theme.LeafTouch
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -115,40 +119,40 @@ fun ToolPage(title: String, onBack: () -> Unit, footer: (@Composable () -> Unit)
     val c = Leaf.colors
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s1.dp, vertical = LeafSpace.s1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(LeafIcons.ArrowBack, "Back", onBack)
-            Txt(title, Leaf.type.heading, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp).semantics { heading() })
+            Txt(title, Leaf.type.title, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp).semantics { heading() })
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(LeafSpace.s5.dp),
-            verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s6.dp),
+            verticalArrangement = Arrangement.spacedBy(LeafSpace.s5.dp),
             content = body,
         )
         if (footer != null) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-            Box(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp)) { footer() }
+            Box(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s4.dp)) { footer() }
         }
     }
 }
 
 /** A section heading inside a tool. */
 @Composable
-fun SectionTitle(text: String) = Txt(text, Leaf.type.label, Leaf.colors.textMuted, Modifier.semantics { heading() })
+fun SectionTitle(text: String) = Txt(text, Leaf.type.label, Leaf.colors.textMuted, Modifier.padding(top = LeafSpace.s3.dp, start = LeafSpace.s2.dp).semantics { heading() })
 
 /** An on/off choice with a line explaining what it does. */
 @Composable
 fun TickRow(label: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     val c = Leaf.colors
     Row(
-        Modifier.fillMaxWidth().defaultMinSize(minHeight = LeafSpace.s10.dp)
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = LeafTouch.row.dp)
             .clickable(enabled = enabled, role = Role.Checkbox) { onChange(!checked) }
             .semantics { stateDescription = if (checked) "On" else "Off" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val shape = RoundedCornerShape(LeafRadius.sm.dp)
         Box(
-            Modifier.size(LeafSpace.s6.dp).background(if (checked && enabled) c.accent else c.surface, shape).border(1.dp, if (enabled) c.borderInput else c.border, shape),
+            Modifier.size(LeafTouch.icon.dp).background(if (checked && enabled) c.accent else c.surface, shape).border(1.dp, if (enabled) c.borderInput else c.border, shape),
             contentAlignment = Alignment.Center,
         ) { if (checked) LeafIcon(LeafIcons.Check, if (enabled) c.onAccent else c.textDisabled, Modifier.size(LeafSpace.s5.dp)) }
         Column(Modifier.weight(1f).padding(start = LeafSpace.s4.dp, top = LeafSpace.s2.dp, bottom = LeafSpace.s2.dp)) {
@@ -158,27 +162,66 @@ fun TickRow(label: String, detail: String?, checked: Boolean, onChange: (Boolean
     }
 }
 
-/** A list of choices, one picked, each with a line saying what it does. */
+/**
+ * A phone list group: one rounded panel holding [items] as rows, with thin lines between them (as phone settings lists look), instead of
+ * a bordered box for each row. Leaf's surface and border colours, as on Windows.
+ */
+@Composable
+fun <T> ListGroup(items: List<T>, modifier: Modifier = Modifier, row: @Composable (T) -> Unit) {
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.lg.dp)
+    Column(modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.border, shape).clip(shape)) {
+        items.forEachIndexed { i, it ->
+            if (i > 0) Box(Modifier.fillMaxWidth().padding(start = LeafSpace.s5.dp).height(1.dp).background(c.border))
+            row(it)
+        }
+    }
+}
+
+/** One row of a [ListGroup]: an optional icon, a title and a line under it, something at the end; phone row heights. */
+@Composable
+fun ListRow(
+    title: String, detail: String? = null, modifier: Modifier = Modifier, icon: ImageVector? = null, iconTint: Color? = null,
+    selected: Boolean = false, enabled: Boolean = true, role: Role = Role.Button, onClickLabel: String? = null, detailLines: Int = 3,
+    end: @Composable () -> Unit = {},
+    // last, so a trailing { } block is the tap (it once landed in [end] and ran while drawing)
+    onClick: (() -> Unit)? = null,
+) {
+    val c = Leaf.colors
+    Row(
+        modifier.fillMaxWidth().defaultMinSize(minHeight = (if (detail != null) LeafTouch.rowTwoLine else LeafTouch.row).dp)
+            .background(if (selected) c.accentSoft else Color.Transparent)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = role, onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+            .padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp),
+    ) {
+        if (icon != null) LeafIcon(icon, if (!enabled) c.textDisabled else iconTint ?: c.accent)
+        Column(Modifier.weight(1f)) {
+            Txt(title, Leaf.type.body, if (enabled) c.text else c.textDisabled, maxLines = 2)
+            if (detail != null) Txt(detail, Leaf.type.caption, c.textMuted, maxLines = detailLines)
+        }
+        end()
+    }
+}
+
+/** A list of choices, one picked, each with a line saying what it does: a [ListGroup] with a round mark at the start of each row. */
 @Composable
 fun <T> ChoiceList(options: List<Triple<T, String, String?>>, selected: T, onSelect: (T) -> Unit) {
     val c = Leaf.colors
-    Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
-        for ((value, label, detail) in options) {
-            val on = value == selected
-            val shape = RoundedCornerShape(LeafRadius.md.dp)
-            Row(
-                Modifier.fillMaxWidth().defaultMinSize(minHeight = LeafSpace.s10.dp)
-                    .background(if (on) c.accentSoft else c.surface, shape).border(1.dp, if (on) c.accent else c.border, shape)
-                    .clickable(role = Role.RadioButton) { onSelect(value) }
-                    .semantics { stateDescription = if (on) "Chosen" else "Not chosen" }
-                    .padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(LeafSpace.s5.dp).border(if (on) LeafSpace.s2.dp else 1.dp, if (on) c.accent else c.borderInput, RoundedCornerShape(LeafRadius.full.dp)))
-                Column(Modifier.weight(1f).padding(start = LeafSpace.s4.dp)) {
-                    Txt(label, Leaf.type.label)
-                    if (detail != null) Txt(detail, Leaf.type.caption, c.textMuted)
-                }
+    ListGroup(options) { (value, label, detail) ->
+        val on = value == selected
+        Row(
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = (if (detail != null) LeafTouch.rowTwoLine else LeafTouch.row).dp)
+                .clickable(role = Role.RadioButton) { onSelect(value) }
+                .semantics { stateDescription = if (on) "Chosen" else "Not chosen" }
+                .padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(LeafTouch.icon.dp).border(if (on) LeafSpace.s3.dp else leaf.ui.theme.LeafFocus.width.dp, if (on) c.accent else c.borderInput, RoundedCornerShape(LeafRadius.full.dp)))
+            Column(Modifier.weight(1f).padding(start = LeafSpace.s4.dp)) {
+                Txt(label, Leaf.type.body)
+                if (detail != null) Txt(detail, Leaf.type.caption, c.textMuted)
             }
         }
     }
