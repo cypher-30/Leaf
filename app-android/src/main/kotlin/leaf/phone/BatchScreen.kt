@@ -32,7 +32,7 @@ import leaf.ui.theme.LeafSpace
 import java.io.File
 
 /** What Batch does to every file. */
-private enum class BatchAction(val label: String, val help: String, val suffix: String, val step: String, val fileName: String) {
+internal enum class BatchAction(val label: String, val help: String, val suffix: String, val step: String, val fileName: String) {
     Smaller("Make each smaller", "Balanced: a good size for email.", "smaller", "Make smaller", "Compress:Balanced"),
     Searchable("Scan each to text", "Makes the words of scanned pages searchable (English).", "searchable", "Scan to text", "ScanToText:Standard"),
     AddPassword("Add a password to each", "The same password to open every copy.", "protected", "Add a password", "AddPassword"),
@@ -41,13 +41,15 @@ private enum class BatchAction(val label: String, val help: String, val suffix: 
 }
 
 /** A saved chain of Batch steps (F070), run on each file in order; only the last result is kept. Passwords are never saved in it. */
-private class Workflow(val name: String, val steps: List<BatchAction>) {
+internal class Workflow(val name: String, val steps: List<BatchAction>) {
     fun problem(): String? = when {
         name.isBlank() -> "Give the workflow a name."
         name.any { it in "\\/:*?\"<>|" } -> "The name cannot have any of these: \\ / : * ? \" < > |"
         steps.isEmpty() -> "Add at least one step."
         steps.dropLast(1).any { it == BatchAction.Pictures } -> "Pages to pictures has to be the last step, because pictures cannot go through the other steps."
         steps.count { it == BatchAction.AddPassword || it == BatchAction.RemovePassword } > 1 -> "Use at most one password step."
+        steps.dropLast(1).any { it == BatchAction.AddPassword } -> "Add a password has to be the last step, because the other steps cannot open a locked file."
+        steps.drop(1).any { it == BatchAction.RemovePassword } -> "Take the password off has to be the first step, so the other steps can open the file."
         else -> null
     }
     val needsPassword get() = steps.any { it == BatchAction.AddPassword || it == BatchAction.RemovePassword }
@@ -67,6 +69,22 @@ private class WorkflowStore(context: android.content.Context) {
     }
     fun save(w: Workflow) { dir.mkdirs(); File(dir, w.name.trim() + ".workflow").writeText((listOf("name=" + w.name.trim()) + w.steps.map { "step=" + it.fileName }).joinToString("\n"), Charsets.UTF_8) }
     fun delete(w: Workflow) { File(dir, w.name.trim() + ".workflow").delete() }
+}
+
+/**
+ * Runs [steps] on [input] one after another inside [dir], each step working on the last one's result; a step with nothing to do
+ * passes the file on. Returns the final files (empty when no step made anything) and what each step said. No pickers: tests call it.
+ */
+internal fun runChain(steps: List<BatchAction>, input: File, dir: File, base: String, pw: String, stopped: () -> Boolean, onStep: (Int) -> Unit = {}): Pair<List<File>, List<String>> {
+    var current = input; var made: List<File> = emptyList(); val said = ArrayList<String>()
+    for ((n, st) in steps.withIndex()) {
+        if (stopped()) throw java.util.concurrent.CancellationException()
+        onStep(n)
+        val (out, words) = runStep(st, current, File(dir, "s$n").apply { mkdirs() }, base, pw, stopped)
+        said += words
+        if (out.isNotEmpty()) { made = out; current = out.first() }
+    }
+    return made to said
 }
 
 /** Does one step to [input]: the files it made (empty when there was nothing to do, such as a file already small) and a few words on how it went. */
@@ -126,18 +144,11 @@ fun BatchScreen(app: PhoneApp) {
                 val dir = app.files.runFolder()
                 try {
                     val base = it.name.substringBeforeLast('.')
-                    var current = it.file; var made: List<File> = emptyList(); val said = ArrayList<String>()
-                    for ((n, st) in steps.withIndex()) {
-                        if (stopped()) throw java.util.concurrent.CancellationException()
-                        if (steps.size > 1) it.status = "Step ${n + 1} of ${steps.size}: ${st.step.lowercase()}…"
-                        val (out, words) = runStep(st, current, File(dir, "s$n").apply { mkdirs() }, base, pw, stopped)
-                        said += words
-                        if (out.isNotEmpty()) { made = out; current = out.first() }
-                    }
-                    // a step with nothing to do passes the file on; when no step changed anything there is nothing new to keep
+                    val (made, said) = runChain(steps, it.file, dir, base, pw, stopped) { n -> if (steps.size > 1) it.status = "Step ${n + 1} of ${steps.size}: ${steps[n].step.lowercase()}…" }
                     it.status = said.joinToString("; ")
                     if (made.isNotEmpty()) {
-                        val named = if (steps.size > 1 && steps.last() != BatchAction.Pictures) listOf(File(dir, "$base (${steps.last().suffix}).pdf").also { f -> made.first().copyTo(f, overwrite = true) }) else made
+                        // a workflow's result is named after the workflow, as on Windows ("report (Scans for email).pdf"); pictures keep their own names
+                        val named = flow?.takeIf { made.size == 1 && made[0].extension == "pdf" }?.let { w -> listOf(File(dir, "$base (${w.name.trim()}).pdf").also { f -> made[0].copyTo(f, overwrite = true) }) } ?: made
                         app.files.copyOutToFolder(named, tree)
                     } else it.status += ": nothing new made"
                     it.done = true; ok++

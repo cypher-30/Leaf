@@ -103,12 +103,13 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
 
     var adding by remember { mutableStateOf<Pair<java.io.File, Int>?>(null) } // the PDF chosen to add and its page count
     var moreOpen by remember { mutableStateOf(false) }
-    val addFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        app.scope.launch {
-            val got = withContext(Dispatchers.IO) { runCatching { app.files.copyIn(uri).let { it to leaf.pdf.jvm.PdfBoxTools.pageCount(it) } }.getOrNull() }
-            if (got == null) app.toast = "Leaf could not read that file. It may be damaged, or need a password." else adding = got
-        }
+    val addFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.organiseAdd = uri }
+    // the PDF chosen to add (from the picker, or handed in by a test): Leaf's own copy and its page count, then the sheet asks which pages and where
+    LaunchedEffect(app.organiseAdd) {
+        val uri = app.organiseAdd ?: return@LaunchedEffect
+        val got = withContext(Dispatchers.IO) { runCatching { app.files.copyIn(uri).let { it to leaf.pdf.jvm.PdfBoxTools.pageCount(it) } }.getOrNull() }
+        if (got == null) app.toast = "Leaf could not read that file. It may be damaged, or need a password." else adding = got
+        app.organiseAdd = null // last: clearing the key earlier would stop this effect before the copy is made
     }
     val saveChosen = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -215,7 +216,7 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
             Triple(LeafIcons.Crop, "Crop or size them", "Cut edges, trim empty edges or change the paper size.") to { sizeOpen = true },
         )) { (t, go) -> ListRow(t.second, t.third, icon = t.first, onClick = { moreOpen = false; go() }) }
     }) { LeafButton("Close", { moreOpen = false }) }
-    adding?.let { (src, count) -> AddPdfSheet(app, file, src, count, n, chosen) { adding = null; src.parentFile?.deleteRecursively() } }
+    adding?.let { (src, count) -> AddPdfSheet(app, src, count, n, chosen, onAdded = { adding = null }, onCancel = { adding = null; src.parentFile?.deleteRecursively() }) }
     if (sizeOpen) PageSizeDialog(app, if (chosen.isEmpty()) (0 until n).toList() else chosen.sorted(), all = chosen.isEmpty() || chosen.size == n) { sizeOpen = false }
 }
 
@@ -298,7 +299,7 @@ private const val TRIM_PADDING_PT = 6f
 
 /** After choosing a PDF to add: which of its pages, and where (after a page, or after every N pages, such as a cover sheet). */
 @Composable
-private fun AddPdfSheet(app: PhoneApp, file: OpenFile, src: java.io.File, count: Int, n: Int, chosen: Set<Int>, onClose: () -> Unit) {
+private fun AddPdfSheet(app: PhoneApp, src: java.io.File, count: Int, n: Int, chosen: Set<Int>, onAdded: () -> Unit, onCancel: () -> Unit) {
     var range by remember { mutableStateOf("") }
     var every by remember { mutableStateOf(false) }
     var after by remember { mutableStateOf("${if (chosen.isEmpty()) n else chosen.max() + 1}") }
@@ -306,7 +307,7 @@ private fun AddPdfSheet(app: PhoneApp, file: OpenFile, src: java.io.File, count:
     val pages = when (val r = leaf.pdf.parsePageRange(range, count)) { is leaf.pdf.RangeResult.Pages -> r.pages; else -> null }
     val places = (if (every) gap.toIntOrNull()?.let { leaf.pdf.InsertPlace.Every(it) } else after.toIntOrNull()?.let { leaf.pdf.InsertPlace.At(it) })
         ?.let { leaf.pdf.insertPlaces(n, it) }
-    LeafDialog("Add pages from ${src.name}", onClose, content = {
+    LeafDialog("Add pages from ${src.name}", onCancel, content = {
         Field(range, { range = it }, "Pages: all $count (or for example 1-2)", label = "Pages to add", error = pages == null)
         if (pages == null) Hint((leaf.pdf.parsePageRange(range, count) as leaf.pdf.RangeResult.Problem).message)
         ChoiceList(listOf(Triple(false, "After one page", null), Triple(true, "After every few pages", "For example a cover sheet before each part.")), every, { every = it })
@@ -314,11 +315,11 @@ private fun AddPdfSheet(app: PhoneApp, file: OpenFile, src: java.io.File, count:
         else Field(after, { after = it.filter(Char::isDigit).take(5) }, "After page (0 puts them first)", label = "After page", number = true)
         places?.exceptionOrNull()?.let { Hint(it.message ?: "") }
     }) {
-        LeafButton("Cancel", onClose)
+        LeafButton("Cancel", onCancel)
         LeafButton("Add", {
             val ps = pages ?: return@LeafButton; val at = places?.getOrNull() ?: return@LeafButton
-            onClose()
-            app.edit("Adding the pages", { it.insertPagesAt(src, ps, at) }, after = {
+            onAdded() // closes the sheet; Leaf's copy of the file is deleted only after the pages are in
+            app.edit("Adding the pages", { doc -> try { doc.insertPagesAt(src, ps, at) } finally { src.parentFile?.deleteRecursively() } }, after = {
                 app.toast = if (at.size > 1) "Added ${ps.size} ${if (ps.size == 1) "page" else "pages"} ${at.size} times. Undo takes them out." else "Pages added. Undo takes them out."
             })
         }, primary = true, enabled = pages != null && places?.isSuccess == true && app.busy == null)

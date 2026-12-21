@@ -534,4 +534,37 @@ class PhoneRound3Test {
         rule.waitForIdle()
         rule.onAllNodes(hasText("Workflow: Scans for email")).assertCountEquals(0)
     }
+
+    @Test fun organiseAddsChosenPagesOfAnotherPdfAfterEveryFewPages() {
+        openReport()
+        rule.moreItem("Organise pages")
+        waitFor("Tap pages to choose them")
+        rule.runOnUiThread { app.organiseAdd = file("leaf-test-2-form.pdf") }
+        waitFor("Add pages from")
+        rule.onNode(hasContentDescription("Pages to add") and hasSetTextAction()).performTextInput("1")
+        rule.tapInDialog("After every few pages")
+        rule.onNode(hasContentDescription("Pages between each copy") and hasSetTextAction()).performTextReplacement("5")
+        rule.tapInDialog("Add")
+        idle()
+        assertEquals(13, app.file!!.doc.view.pageCount, "page 1 of the form goes in after page 5 and after page 10")
+        waitFor("Added 1 page 2 times")
+    }
+
+    @Test fun batchStepsRunOneAfterAnotherAndPasswordStepsKeepTheirPlace() {
+        val src = File(rule.activity.cacheDir, "chain-in.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } }
+        fun run(vararg steps: BatchAction): Pair<List<File>, List<String>> {
+            val dir = File(rule.activity.cacheDir, "chain-" + System.nanoTime()).apply { mkdirs() }
+            return runChain(steps.toList(), src, dir, "report", "leaf-pw-1", { false })
+        }
+        val (one, _) = run(BatchAction.AddPassword)
+        assertEquals(leaf.pdf.Protection.NeedsPassword, leaf.pdf.jvm.PdfBoxTools.protection(one.single()))
+        val (two, said) = run(BatchAction.Smaller, BatchAction.AddPassword)
+        assertEquals(2, said.size, "both steps ran")
+        assertEquals(leaf.pdf.Protection.NeedsPassword, leaf.pdf.jvm.PdfBoxTools.protection(two.single()), "the last step's file is the result")
+        val (pics, _) = run(BatchAction.Pictures)
+        assertEquals(11, pics.size, "one picture per page")
+        assertTrue(Workflow("x", listOf(BatchAction.AddPassword, BatchAction.Smaller)).problem()!!.contains("last step"))
+        assertTrue(Workflow("x", listOf(BatchAction.Smaller, BatchAction.RemovePassword)).problem()!!.contains("first step"))
+        assertEquals(null, Workflow("x", listOf(BatchAction.RemovePassword, BatchAction.Smaller, BatchAction.Pictures)).problem())
+    }
 }

@@ -84,6 +84,9 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     private var toolFrom = Screen.Home
 
     /** Opens a tool screen; Back returns to the screen it was opened from. */
+    /** A PDF chosen in Organise to add pages from (its picker, or a test); Organise copies it and asks which pages and where. */
+    var organiseAdd by mutableStateOf<Uri?>(null)
+
     fun openTool(s: Screen) { if (screen != s) { if (screen == Screen.Home || screen == Screen.Reader) toolFrom = screen; screen = s } }
 
     fun backFromTool() {
