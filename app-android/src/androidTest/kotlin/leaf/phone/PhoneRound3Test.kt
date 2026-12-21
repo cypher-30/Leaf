@@ -59,6 +59,9 @@ class PhoneRound3Test {
 
     private fun waitFor(text: String, timeoutMs: Long = 20_000) = rule.waitUntil(timeoutMs) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     private fun idle() { rule.waitUntil(20_000) { app.busy == null }; rule.waitForIdle() }
+    /** Taps the item with exactly [text] (for example in the More menu, which scrolls once it is long). */
+    private fun pick(text: String) { val n = rule.onNodeWithText(text); runCatching { n.performScrollTo() }; n.performClick() }
+
     /** Taps the button with [text], scrolling to it first when it sits in a scrolling part of the screen. */
     private fun tap(text: String) { val n = rule.onNode(hasText(text) and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick() }
 
@@ -71,7 +74,7 @@ class PhoneRound3Test {
     }
 
     @Test fun homeOpensToolsWithEveryWholeFileTool() {
-        rule.onNodeWithText("Tools: merge, split and more").performClick()
+        pick("Tools: merge, split and more")
         for (t in listOf("Merge files", "Split a file", "Make a file smaller", "Scan to text", "Convert", "Passwords", "Batch")) rule.onNodeWithText(t).performScrollTo()
         tap("Split a file")
         waitFor("Makes several smaller PDFs from one")
@@ -125,7 +128,7 @@ class PhoneRound3Test {
     @Test fun organiseTurnsAndDeletesPagesAndUndoBringsThemBack() {
         openReport()
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Organise pages").performClick()
+        pick("Organise pages")
         waitFor("Tap pages to choose them")
         rule.onNodeWithContentDescription("Page 2").performClick()
         waitFor("1 of 11 pages chosen")
@@ -150,7 +153,7 @@ class PhoneRound3Test {
     @Test fun aWatermarkAndPageNumbersGoOnTheOpenFileAndComeOff() {
         openReport()
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Watermark, header and page numbers").performClick()
+        pick("Watermark, header and page numbers")
         waitFor("Across the page at a slant")
         tap("Put it on the pages")
         idle()
@@ -168,7 +171,7 @@ class PhoneRound3Test {
     @Test fun documentDetailsAreChangedAsOneStep() {
         openReport()
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Document details").performClick()
+        pick("Document details")
         waitFor("About the file")
         rule.onNode(hasContentDescription("Title")).performTextReplacement("Changed on the phone")
         tap("Change the details")
@@ -181,7 +184,7 @@ class PhoneRound3Test {
         rule.runOnUiThread { app.open(file("leaf-test-4-hidden.pdf")) }
         waitFor("Page 1 of")
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Remove hidden details").performClick()
+        pick("Remove hidden details")
         waitFor("Scripts that run by themselves")
         tap("Remove what is ticked")
         idle()
@@ -213,7 +216,7 @@ class PhoneRound3Test {
     @Test fun readAloudStartsOnThisPageAndStops() {
         openReport()
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Read aloud from this page").performClick()
+        pick("Read aloud from this page")
         rule.waitUntil(20_000) {
             rule.onAllNodes(hasText("Reading page 1 aloud")).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodes(hasText("Could not read aloud")).fetchSemanticsNodes().isNotEmpty()
         }
@@ -241,7 +244,7 @@ class PhoneRound3Test {
         assertTrue(made.rect.left in 0.28f..0.32f, "the link covers the dragged area")
         rule.onNodeWithContentDescription("Done editing").performClick()
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Links in this file").performClick()
+        pick("Links in this file")
         waitFor("Page 11")
         // the sample's contents page also links to page 11; page 1 (the new link) is listed first
         rule.onAllNodes(hasContentDescription("Delete the link to Page 11"))[0].performScrollTo().performClick()
@@ -254,7 +257,7 @@ class PhoneRound3Test {
         val f = app.file!!
         val before = leaf.pdf.OutlineEdit.count(f.doc.view.outline())
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Edit the contents list").performClick()
+        pick("Edit the contents list")
         waitFor("Add page 1")
         tap("Add page 1")
         waitFor("Add an entry")
@@ -287,7 +290,7 @@ class PhoneRound3Test {
         openReport()
         val f = app.file!!
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Watermark, header and page numbers").performClick()
+        pick("Watermark, header and page numbers")
         tap("Bates numbers")
         rule.onNode(hasText("Words before the number, for example CASE-") and androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("CASE-")
         waitFor("The first page gets CASE-000001")
@@ -304,7 +307,7 @@ class PhoneRound3Test {
         rule.runOnUiThread { f.reader.goToPage(page, reduceMotion = true) }
         waitFor("Page ${page + 1} of 11")
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Pictures on this page").performClick()
+        pick("Pictures on this page")
         waitFor("Picture 1")
         waitFor("pixels")
         rule.onAllNodes(hasText("Take off") and hasClickAction())[0].performScrollTo().performClick()
@@ -319,7 +322,7 @@ class PhoneRound3Test {
         openReport()
         val f = app.file!!
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Change colours").performScrollTo().performClick()
+        pick("Change colours")
         tap("Change the colours")
         rule.waitUntil(20_000) { f.doc.pageMarks().count(PageMarkKind.Colour) > 0 }
         tap("Take the colour change off")
@@ -331,7 +334,7 @@ class PhoneRound3Test {
         openReport()
         val f = app.file!!
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Pages per sheet and booklets").performScrollTo().performClick()
+        pick("Pages per sheet and booklets")
         tap("Arrange the pages")
         rule.waitUntil(30_000) { f.doc.view.pageCount == 6 }
         waitFor("of 6")
@@ -345,7 +348,7 @@ class PhoneRound3Test {
         fun bees() = Regex("Honey Bee").findAll(f.doc.view.text(0)).count()
         val before = bees()
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Put another PDF on the pages").performScrollTo().performClick()
+        pick("Put another PDF on the pages")
         tap("Use r3-leaf-test-1-report.pdf")
         waitFor("11 pages")
         tap("Put it on the pages")
@@ -358,7 +361,7 @@ class PhoneRound3Test {
         rule.runOnUiThread { app.edit("Adding", { it.addAttachment("notes.txt", "hello".toByteArray()) }) }
         rule.waitUntil(15_000) { f.doc.attachments().any { it.name == "notes.txt" } }
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Files inside this PDF").performScrollTo().performClick()
+        pick("Files inside this PDF")
         waitFor("notes.txt")
         tap("Take it out")
         waitFor("Take notes.txt out of the PDF?")
@@ -370,7 +373,7 @@ class PhoneRound3Test {
         rule.runOnUiThread { app.open(file("leaf-test-3-scan.pdf")) }
         waitFor("Page 1 of")
         rule.onNodeWithContentDescription("More").performClick()
-        rule.onNodeWithText("Pictures on this page").performScrollTo().performClick()
+        pick("Pictures on this page")
         waitFor("Picture 1")
         tap("Read its words")
         waitFor("Words in the picture", 90_000)
