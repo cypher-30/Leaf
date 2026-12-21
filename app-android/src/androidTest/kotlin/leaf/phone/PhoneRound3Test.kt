@@ -282,4 +282,17 @@ class PhoneRound3Test {
         rule.runOnUiThread { app.undo() }
         rule.waitUntil(15_000) { f.doc.view.text(0).contains("Honey") }
     }
+
+    @Test fun batesNumbersRunAcrossTheChosenPages() {
+        openReport()
+        val f = app.file!!
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Watermark, header and page numbers").performClick()
+        tap("Bates numbers")
+        rule.onNode(hasText("Words before the number, for example CASE-") and androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("CASE-")
+        waitFor("The first page gets CASE-000001")
+        tap("Put it on the pages")
+        rule.waitUntil(20_000) { f.doc.view.text(0).contains("CASE-000001") }
+        assertTrue(f.doc.view.text(10).contains("CASE-000011"), "the last page has the eleventh number")
+    }
 }

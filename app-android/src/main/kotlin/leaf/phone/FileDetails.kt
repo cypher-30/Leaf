@@ -150,7 +150,13 @@ private fun FlattenPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
 
 // ---- Watermark, header and footer, page numbers ----
 
-private enum class MarkWay(val label: String) { Watermark("Watermark"), Header("Header and footer"), Numbers("Page numbers"), TakeOff("Take marks off") }
+private enum class MarkWay(val label: String, val help: String?) {
+    Watermark("Watermark", "Words across every page, such as DRAFT."),
+    Header("Header and footer", "Words at the top and bottom of every page."),
+    Numbers("Page numbers", null),
+    Bates("Bates numbers", "A running reference such as CASE-000001 on every page, used by law offices to name each page."),
+    TakeOff("Take marks off", "Removes the marks Leaf added."),
+}
 
 @Composable
 private fun MarksPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
@@ -161,6 +167,11 @@ private fun MarksPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
     var place by remember { mutableStateOf(MarkPlace.BottomCentre) }
     var style by remember { mutableStateOf(NumberStyle.PageOf) }
     var range by remember { mutableStateOf("") }
+    var prefix by remember { mutableStateOf("") }; var digits by remember { mutableStateOf("6") }; var start by remember { mutableStateOf("1") }
+    val bates = run {
+        val d = digits.toIntOrNull()?.takeIf { it in 1..9 }; val s = start.toIntOrNull()?.takeIf { it >= 0 }
+        if (d == null || s == null) null else leaf.pdf.BatesSpec(prefix = prefix.trim(), digits = d, startAt = s, place = place)
+    }
     val n = file.reader.pageCount
     val pages = when (val r = leaf.pdf.parsePageRange(range, n)) { is leaf.pdf.RangeResult.Pages -> r.pages; else -> null }
     ToolPage("Watermark, header and page numbers", onBack = onClose, footer = {
@@ -170,13 +181,15 @@ private fun MarksPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
                 MarkWay.Watermark -> app.edit("Adding the watermark", { it.addWatermark(WatermarkSpec(text.trim(), diagonal = diagonal), ps) }, after = { app.toast = "Watermark added. Undo takes it off." })
                 MarkWay.Header -> app.edit("Adding the header and footer", { it.addHeaderFooter(HeaderFooterSpec(headerCentre = top, footerCentre = bottom), ps) }, after = { app.toast = "Header and footer added. Undo takes them off." })
                 MarkWay.Numbers -> app.edit("Numbering the pages", { it.addPageNumbers(NumberSpec(place, style), ps) }, after = { app.toast = "Pages numbered. Undo takes the numbers off." })
+                MarkWay.Bates -> { val b = bates ?: return@LeafButton; app.edit("Adding Bates numbers", { it.addBatesNumbers(b, ps) }, after = { app.toast = "Bates numbers ${b.label(0)} to ${b.label(ps.size - 1)} added. Undo takes them off." }) }
                 MarkWay.TakeOff -> { var k = 0; app.edit("Taking marks off", { k = it.removePageMarks(setOf(PageMarkKind.Watermark, PageMarkKind.Header, PageMarkKind.Footer, PageMarkKind.Numbers, PageMarkKind.Bates)) }, after = { app.toast = if (k == 0) "There were no marks added by Leaf." else "Took $k marks off." }) }
             }
         }, Modifier.fillMaxWidth(), primary = true, enabled = app.busy == null && pages != null && when (way) {
-            MarkWay.Watermark -> text.isNotBlank(); MarkWay.Header -> top.isNotBlank() || bottom.isNotBlank(); else -> true
+            MarkWay.Watermark -> text.isNotBlank(); MarkWay.Header -> top.isNotBlank() || bottom.isNotBlank(); MarkWay.Bates -> bates != null; else -> true
         })
     }) {
-        Segmented(MarkWay.entries.map { it to it.label }, way, { way = it })
+        SectionTitle("What to add")
+        ChoiceList(MarkWay.entries.map { Triple(it, it.label, it.help) }, way, { way = it })
         when (way) {
             MarkWay.Watermark -> {
                 Field(text, { text = it }, "Words, for example DRAFT or CONFIDENTIAL")
@@ -190,6 +203,14 @@ private fun MarksPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
             MarkWay.Numbers -> {
                 SectionTitle("How they read")
                 ChoiceList(NumberStyle.entries.map { Triple(it, it.label, null) }, style, { style = it })
+                SectionTitle("Where")
+                ChoiceList(MarkPlace.entries.map { Triple(it, it.label, null) }, place, { place = it })
+            }
+            MarkWay.Bates -> {
+                Field(prefix, { prefix = it.take(30) }, "Words before the number, for example CASE-", label = "Before the number")
+                Field(digits, { digits = it.filter(Char::isDigit).take(1) }, "Digits, 1 to 9", number = true, error = digits.toIntOrNull() !in 1..9, label = "Digits")
+                Field(start, { start = it.filter(Char::isDigit).take(9) }, "First number", number = true, error = start.toIntOrNull() == null, label = "First number")
+                bates?.let { Hint("The first page gets ${it.label(0)}.") }
                 SectionTitle("Where")
                 ChoiceList(MarkPlace.entries.map { Triple(it, it.label, null) }, place, { place = it })
             }
