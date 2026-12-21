@@ -11,6 +11,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -520,10 +522,11 @@ class PhoneRound3Test {
         tap("Make a workflow…")
         waitFor("Steps, in order")
         rule.onNode(hasContentDescription("Name of the workflow") and hasSetTextAction()).performTextInput("Scans for email")
-        rule.onNode(hasText("Pages to pictures") and hasClickAction()).performClick()
-        rule.onNode(hasText("Make smaller") and hasClickAction()).performClick()
-        waitFor("has to be the last step")
-        rule.onNodeWithContentDescription("Take step 1 out").performClick()
+        // on a real phone the keyboard is up and the sheet is shorter: scroll each step into view before tapping, as a person would
+        rule.waitForIdle()
+        for (step in listOf("Pages to pictures", "Make smaller")) rule.onNode(hasText(step) and hasClickAction()).also { runCatching { it.performScrollTo() } }.performClick()
+        try { waitFor("has to be the last step") } catch (e: Throwable) { rule.onAllNodes(androidx.compose.ui.test.isDialog()).onFirst().printToLog("WFDEBUG", 200); throw e }
+        rule.onNodeWithContentDescription("Take step 1 out").also { runCatching { it.performScrollTo() } }.performClick()
         val ocr = rule.onNode(hasText("Scan to text") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())); runCatching { ocr.performScrollTo() }; ocr.performClick()
         rule.tapInDialog("Save")
         waitFor("Workflow: Scans for email")
