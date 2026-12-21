@@ -447,6 +447,7 @@ fun LeafRoot(
                 if (state.organiseOpen && state.doc != null) OrganiseScreen(
                     state,
                     onInsertFile = { pickers.file("Choose the PDF to take pages from", false)?.let { state.askInsert(it) } },
+                    onReplaceFile = { pickers.file("Choose the PDF with the new pages", false)?.let { state.askReplace(it) } },
                     onExtract = {
                         val name = (state.doc?.sourceName ?: "pages").removeSuffix(".pdf").removeSuffix(".PDF") + " (pages).pdf"
                         pickers.file("Save the chosen pages as", true, name, state.active?.file?.parentFile)?.let { state.extractSelection(it) }

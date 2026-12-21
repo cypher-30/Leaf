@@ -20,8 +20,8 @@ fun main(args: Array<String>) {
     val pdf = File(work, "Allotment plan.pdf").also { File(args[1], "leaf-test-1-report.pdf").copyTo(it) }
     for (choice in listOf(ThemeChoice.Light, ThemeChoice.Dark)) for ((name, make) in listOf<Pair<String, (AppState) -> List<MenuItem>>>(
         "reader" to { s -> readerPageMenu(s, 2) },
-        "organise" to { s -> s.selectPage(1); s.selectPage(3, ctrl = true); organisePageMenu(s) {} },
-        "organise-none" to { s -> s.clearSelection(); organisePageMenu(s) {} },
+        "organise" to { s -> s.selectPage(1); s.selectPage(3, ctrl = true); organisePageMenu(s, {}) },
+        "organise-none" to { s -> s.clearSelection(); organisePageMenu(s, {}) },
     )) {
         val state = AppState().also { it.themeChoice = choice; it.open(pdf, wait = true) }
         val items = make(state)

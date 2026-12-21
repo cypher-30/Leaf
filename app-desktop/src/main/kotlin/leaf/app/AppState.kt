@@ -1725,7 +1725,8 @@ class AppState(
     }
 
     // ---- Add pages from another PDF: which pages and where (F047) ----
-    class InsertAsk(val file: File, val pages: Int)
+    /** [replacing]: the pages of this file (zero-based) the new ones take the place of (F038); null when adding. */
+    class InsertAsk(val file: File, val pages: Int, val replacing: List<Int>? = null)
     /** The question shown after choosing the PDF to take pages from; null when none. */
     var insertAsk by mutableStateOf<InsertAsk?>(null)
         private set
@@ -1736,7 +1737,16 @@ class AppState(
     var insertEvery by mutableStateOf("")
 
     /** Reads how many pages [file] has and asks which of them to add, and where. */
-    fun askInsert(file: File, wait: Boolean = false) {
+    fun askInsert(file: File, wait: Boolean = false) = askFor(file, null, wait)
+
+    /** F038: reads how many pages [file] has and asks which of them take the place of the chosen pages. */
+    fun askReplace(file: File, wait: Boolean = false) {
+        val chosen = active?.selection?.sorted().orEmpty()
+        if (chosen.isEmpty()) { message = Message("Choose the pages to replace", "Click the pages that should go, then choose Replace with pages from a PDF.", false); return }
+        askFor(file, chosen, wait)
+    }
+
+    private fun askFor(file: File, replacing: List<Int>?, wait: Boolean) {
         val t = active ?: return
         if (!file.isFile || !file.name.endsWith(".pdf", ignoreCase = true)) { message = Message("That is not a PDF", "${file.name} is not a PDF file, so its pages were not added.", false); return }
         if (sameFile(t.file, file)) { message = Message("That is this file", "Choose a different PDF to take pages from.", false); return }
@@ -1744,7 +1754,7 @@ class AppState(
         background("Reading ${file.name}", wait, onError = { message = Message("Could not read that PDF", "${file.name} is damaged or protected by a password. (${it.message ?: "no detail"})", true) }) {
             val n = tools.pageCount(file)
             insertRange = ""; insertWhere = 0; insertAfterPage = ""; insertEvery = ""
-            insertAsk = InsertAsk(file, n); message = null
+            insertAsk = InsertAsk(file, n, replacing); message = null
         }
     }
     fun cancelInsert() { insertAsk = null }
@@ -1758,6 +1768,7 @@ class AppState(
             is leaf.pdf.RangeResult.Pages -> r.pages.takeIf { it.isNotEmpty() } ?: return Result.failure(IllegalArgumentException("Choose at least one page."))
             is leaf.pdf.RangeResult.Problem -> return Result.failure(IllegalArgumentException(r.message))
         }
+        a.replacing?.let { return Result.success(pages to listOf(it.first())) } // replacing: the new pages go where the first chosen page was
         val place = when (insertWhere) {
             1 -> leaf.pdf.InsertPlace.At(insertAfterPage.trim().toIntOrNull() ?: return Result.failure(IllegalArgumentException("Type the page number to add them after (0 puts them first).")))
             2 -> leaf.pdf.InsertPlace.Every(insertEvery.trim().toIntOrNull() ?: return Result.failure(IllegalArgumentException("Type how many pages go between each copy.")))
@@ -1773,16 +1784,19 @@ class AppState(
         val (pages, places) = insertChoice().getOrElse { return }
         val file = a.file
         insertAsk = null
-        background("Adding pages from ${file.name}", wait, onError = {
+        background("${if (a.replacing != null) "Replacing pages with pages from" else "Adding pages from"} ${file.name}", wait, onError = {
             if (it.message == WRONG_PASSWORD) askOwnerPassword(file, "take pages from", true) { insertAsk = a; confirmInsert(wait) }
-            else message = Message("Could not add the pages", "${file.name}: ${it.message ?: "no detail"}", true)
+            else message = Message(if (a.replacing != null) "Could not replace the pages" else "Could not add the pages", "${file.name}: ${it.message ?: "no detail"}", true)
         }) {
             if (copyLimits.loadNow(file) && copyLimits.password(file).isEmpty()) { askOwnerPassword(file, "take pages from", false) { insertAsk = a; confirmInsert(wait) }; return@background }
             val before = t.doc.revision
-            t.doc.insertPagesAt(file, pages, places, copyLimits.passwordFor(file))
+            val out = a.replacing
+            if (out != null) t.doc.replacePages(out, file, pages, copyLimits.passwordFor(file))
+            else t.doc.insertPagesAt(file, pages, places, copyLimits.passwordFor(file))
             if (t.doc.revision != before) { t.cache.clear(); t.linkCache.clear() }
             t.selection = if (places.size == 1) (places[0] until places[0] + pages.size).toSet() else emptySet()
-            message = if (places.size > 1) Message("Added ${pages.size} page${if (pages.size == 1) "" else "s"} ${places.size} times", "A copy goes after every ${insertEvery.trim()} pages. Undo with Ctrl+Z.", false) else null
+            message = if (out != null) Message("Replaced ${out.size} page${if (out.size == 1) "" else "s"}", "${pages.size} page${if (pages.size == 1) "" else "s"} from ${file.name} took their place. Undo with Ctrl+Z.", false)
+            else if (places.size > 1) Message("Added ${pages.size} page${if (pages.size == 1) "" else "s"} ${places.size} times", "A copy goes after every ${insertEvery.trim()} pages. Undo with Ctrl+Z.", false) else null
             t.refresh()
             if (t.doc.revision != before) researchAfterEdit(t)
         }

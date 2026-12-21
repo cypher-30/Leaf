@@ -2662,3 +2662,7 @@ test,feature,result,note,evidence,date
 "T-PAGEBOX-04","F001","pass","Esc puts the page number back and hides the message","","2026-12-21"
 "T-PAGEBOX-05","F001","pass","Ctrl+G focuses the box; the reading keys leave it alone; 2 and Enter go to page 2 [page 2]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\pagebox-ctrlg.png","2026-12-21"
 "T-PAGEBOX-06","F001","pass","after Enter the keyboard is back with the reader: Page Down goes on to page 3 [page 3]","","2026-12-21"
+"T-F038-01","F038","pass","Organise has a Replace with pages from a PDF button [button shown]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f038-none.png","2026-12-21"
+"T-F038-02","F038","pass","choosing a page and a PDF asks which of its pages go in [['insert:leaf-test-2-form.pdf']]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f038-ask.png","2026-12-21"
+"T-F038-03","F038","pass","page 3 out, both form pages in (11 -> 12) [pages=12 dialogs=[]]","C:\Users\Alvin\AppData\Local\Temp\leaf-agent-data\shots\f038-done.png","2026-12-21"
+"T-F038-04","F038","pass","one Undo puts the old page back [pages=11]","","2026-12-21"

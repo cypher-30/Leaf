@@ -79,12 +79,13 @@ class ContextMenuTest {
 
     @Test fun theOrganiseMenuActsOnTheChosenPagesAndSaveAsNewPdfHandsOver() {
         val s = opened(); s.selectPage(1); s.selectPage(3, ctrl = true)
-        var extracted = 0
-        val items = organisePageMenu(s) { extracted++ }
+        var extracted = 0; var replaced = 0
+        val items = organisePageMenu(s, { extracted++ }, { replaced++ })
         assertEquals("2 pages selected", (items.first() as MenuHeader).text)
         entry(items, "Save as new PDF...").onClick(); assertEquals(1, extracted)
+        entry(items, "Replace with pages from a PDF...").onClick(); assertEquals(1, replaced)
         entry(items, "Copy").onClick(); idle(s); assertEquals(13, s.doc!!.view.pageCount)
-        s.selectPage(0); entry(organisePageMenu(s) {}, "Delete").onClick(); idle(s); assertEquals(12, s.doc!!.view.pageCount)
+        s.selectPage(0); entry(organisePageMenu(s, {}), "Delete").onClick(); idle(s); assertEquals(12, s.doc!!.view.pageCount)
     }
 
     @Test fun aRightClickCallsTheActionOnceAndNeverReachesTheClickUnderneathButALeftClickDoesNot() {

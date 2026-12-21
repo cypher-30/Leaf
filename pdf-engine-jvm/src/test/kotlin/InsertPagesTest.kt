@@ -46,4 +46,43 @@ class InsertPagesTest {
             assertEquals(orig[0], d.view.text(2).trim().take(40))
         }
     }
+
+    /** F038: chosen pages come out and the other file's pages go where the first of them was, in one undoable step. */
+    @Test fun replacePagesPutsTheNewOnesWhereTheFirstOldOneWas() {
+        Pdf.open(report).use { d ->
+            val orig = (0 until 11).map { d.view.text(it).trim().take(40) }
+            val f = Pdf.open(form).use { v -> (0 until 2).map { v.view.text(it).trim().take(40) } }
+            d.replacePages(listOf(4, 2, 3), form, listOf(0, 1)) // pages 3-5 out, the form's two pages in
+            assertEquals(10, d.view.pageCount); assertEquals(1, d.revision)
+            val now = (0 until 10).map { d.view.text(it).trim().take(40) }
+            assertEquals(orig.subList(0, 2), now.subList(0, 2))
+            assertEquals(f, now.subList(2, 4))
+            assertEquals(orig.subList(5, 11), now.subList(4, 10))
+            d.undo(); assertEquals(orig, (0 until 11).map { d.view.text(it).trim().take(40) })
+        }
+    }
+
+    @Test fun replacingPagesThatAreApartAndTheLastPage() {
+        Pdf.open(report).use { d ->
+            val orig = (0 until 11).map { d.view.text(it).trim().take(40) }
+            val f = Pdf.open(form).use { v -> (0 until 2).map { v.view.text(it).trim().take(40) } }
+            d.replacePages(listOf(10), form, listOf(1))
+            assertEquals(11, d.view.pageCount); assertEquals(f[1], d.view.text(10).trim().take(40)); assertEquals(orig[9], d.view.text(9).trim().take(40))
+            d.undo()
+            d.replacePages(listOf(1, 6), form, listOf(0)) // apart: both come out, the new page goes where page 2 was
+            assertEquals(10, d.view.pageCount)
+            val expected = listOf(orig[0], f[0]) + orig.subList(2, 6) + orig.subList(7, 11)
+            assertEquals(expected, (0 until 10).map { d.view.text(it).trim().take(40) })
+            assertTrue(runCatching { d.replacePages(listOf(0), form, listOf(5)) }.exceptionOrNull()!!.message!!.contains("has 2 pages"))
+            assertTrue(runCatching { d.replacePages(emptyList(), form, listOf(0)) }.isFailure)
+        }
+    }
+
+    @Test fun replacingEveryPage() {
+        Pdf.open(report).use { d ->
+            d.replacePages((0 until 11).toList(), form, listOf(0, 1))
+            assertEquals(2, d.view.pageCount)
+            d.undo(); assertEquals(11, d.view.pageCount)
+        }
+    }
 }

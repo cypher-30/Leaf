@@ -189,7 +189,7 @@ fun readerPageMenu(state: AppState, i: Int): List<MenuItem> {
 }
 
 /** The menu for a page picture in Organise. Right-clicking a page that is not chosen chooses it alone first, so the menu always acts on what is highlighted. */
-fun organisePageMenu(state: AppState, onExtract: () -> Unit): List<MenuItem> {
+fun organisePageMenu(state: AppState, onExtract: () -> Unit, onReplace: () -> Unit = {}): List<MenuItem> {
     val n = state.doc?.view?.pageCount ?: 0
     val sel = state.selection
     val idle = state.busy == null
@@ -202,6 +202,7 @@ fun organisePageMenu(state: AppState, onExtract: () -> Unit): List<MenuItem> {
         MenuEntry("Move later", leaf.ui.icons.LeafIcons.ChevronRight, enabled = has && idle) { state.nudgeSelection(1) },
         MenuEntry("Copy", leaf.ui.icons.LeafIcons.ContentCopy, enabled = has && idle) { state.duplicateSelection() },
         MenuEntry("Save as new PDF...", leaf.ui.icons.LeafIcons.Save, enabled = has && idle) { onExtract() },
+        MenuEntry("Replace with pages from a PDF...", leaf.ui.icons.LeafIcons.PictureAsPdf, enabled = has && idle) { onReplace() },
         MenuEntry("Delete", leaf.ui.icons.LeafIcons.Delete, danger = true, enabled = has && idle && sel.size < n) { state.deleteSelection() },
         MenuDivider,
         MenuEntry("Add a blank page after", leaf.ui.icons.LeafIcons.Add, enabled = idle) { state.insertBlank() },

@@ -66,7 +66,7 @@ internal fun selectedText(n: Int) = when (n) { 0 -> "No pages selected"; 1 -> "1
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> Unit, modifier: Modifier = Modifier) {
+fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> Unit, onReplaceFile: () -> Unit = {}, modifier: Modifier = Modifier) {
     val c = Leaf.colors
     val doc = state.doc ?: return
     val n = doc.view.pageCount
@@ -110,6 +110,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                 LeafButton("Copy", { state.duplicateSelection() }, kind = ButtonKind.Secondary, icon = LeafIcons.ContentCopy, enabled = has && idle)
                 LeafButton("Crop or resize...", { state.openSizeFor(sel) }, kind = ButtonKind.Secondary, icon = LeafIcons.Crop, enabled = has && idle)
                 LeafButton("Save as new PDF", onExtract, kind = ButtonKind.Secondary, icon = LeafIcons.Save, enabled = has && idle)
+                LeafButton("Replace with pages from a PDF...", onReplaceFile, kind = ButtonKind.Secondary, icon = LeafIcons.PictureAsPdf, enabled = has && idle)
                 LeafButton("Delete", { state.deleteSelection() }, kind = ButtonKind.Danger, icon = LeafIcons.Delete, enabled = has && idle)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -155,7 +156,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
                 ) {
                     Box(Modifier.width(CELL_W).onSecondaryClick(i) { if (i !in state.selection) state.selectPage(i); menuAt = androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) }) {
-                        menuAt?.let { ContextMenu(it, organisePageMenu(state, onExtract), "Page ${i + 1} menu") { menuAt = null } }
+                        menuAt?.let { ContextMenu(it, organisePageMenu(state, onExtract, onReplaceFile), "Page ${i + 1} menu") { menuAt = null } }
                         PageImage(
                             state, i, wPx,
                             Modifier.width(CELL_W).height((maxOf(1, (wPx * s.heightPt / s.widthPt).toInt()) / density.density).dp)

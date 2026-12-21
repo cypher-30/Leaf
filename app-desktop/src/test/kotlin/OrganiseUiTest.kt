@@ -115,6 +115,25 @@ class OrganiseUiTest {
         done(s)
     }
 
+    /** F038: the chosen pages come out and the other file's pages go where the first of them was, in one undoable step. */
+    @Test fun replacingTheChosenPagesWithPagesFromAnotherPdf() {
+        val s = ready(); val orig = texts(s)
+        s.askReplace(form, wait = true); idle(s)
+        assertEquals(null, s.insertAsk, "nothing chosen: nothing to replace"); assertEquals("Choose the pages to replace", s.message!!.title)
+        s.selectPage(3); s.selectPage(5, shift = true) // pages 4-6
+        s.askReplace(form, wait = true); idle(s)
+        assertEquals(listOf(3, 4, 5), s.insertAsk!!.replacing)
+        s.insertRange = "9"; assertTrue(s.insertChoice().isFailure, "a page the other file does not have")
+        s.insertRange = "2"; s.confirmInsert(wait = true); idle(s)
+        assertEquals(null, s.insertAsk); assertEquals(9, s.doc!!.view.pageCount); assertEquals(1, s.doc!!.revision, "one undoable step")
+        val f2 = leaf.pdf.jvm.Pdf.open(form).use { it.view.text(1).trim() }
+        assertEquals(orig.subList(0, 3) + f2 + orig.subList(6, 11), texts(s))
+        assertEquals(setOf(3), s.selection, "the new page is chosen"); assertEquals("Replaced 3 pages", s.message!!.title)
+        s.undo(); idle(s); assertEquals(orig, texts(s))
+        assertEquals("pages 4-6, 9", leaf.pdf.pageListText(listOf(5, 3, 4, 8))); assertEquals("page 1", leaf.pdf.pageListText(listOf(0)))
+        done(s)
+    }
+
     @Test fun homeCardWithNoFileAsksForOneThenOpensOrganise() {
         val s = AppState(); assertFalse(s.openOrganise())
         s.open(report, wait = true); assertTrue(s.organiseOpen, "it opens as soon as the file is open")

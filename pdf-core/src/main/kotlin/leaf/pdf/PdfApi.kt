@@ -521,6 +521,11 @@ interface PdfDocument : AutoCloseable {
     fun insertPagesFrom(source: java.io.File, pages: List<Int>, at: Int, ownerPassword: String? = null)
     /** Adds a copy of [pages] (zero-based) of [source] at each of [places] (see [insertPlaces]) in one undoable step. */
     fun insertPagesAt(source: java.io.File, pages: List<Int>, places: List<Int>, ownerPassword: String? = null)
+    /**
+     * F038: takes out [replace] (zero-based pages of this document) and puts [pages] (zero-based) of [source] where the first of them was,
+     * in one undoable step. The counts need not match. [ownerPassword] as for [insertPagesFrom].
+     */
+    fun replacePages(replace: List<Int>, source: java.io.File, pages: List<Int>, ownerPassword: String? = null)
     /** Adds [notes] in one undoable step. */
     fun addNotes(notes: List<Note>)
     /** A plain-words reason why [text] cannot be written in a text box (for example a script Leaf has no font for), or null when it can. */
@@ -747,6 +752,22 @@ interface PdfDocument : AutoCloseable {
 sealed class RangeResult {
     class Pages(val pages: List<Int>) : RangeResult()
     class Problem(val message: String) : RangeResult()
+}
+
+/** The other way round: zero-based [pages] as people write them, "page 3" or "pages 3-5, 8". */
+fun pageListText(pages: Collection<Int>): String {
+    val s = pages.toSortedSet().toList()
+    if (s.isEmpty()) return "no pages"
+    if (s.size == 1) return "page ${s[0] + 1}"
+    val runs = ArrayList<String>()
+    var i = 0
+    while (i < s.size) {
+        var j = i
+        while (j + 1 < s.size && s[j + 1] == s[j] + 1) j++
+        runs += if (j == i) "${s[i] + 1}" else "${s[i] + 1}-${s[j] + 1}"
+        i = j + 1
+    }
+    return "pages " + runs.joinToString(", ")
 }
 
 fun parsePageRange(text: String, pageCount: Int): RangeResult {

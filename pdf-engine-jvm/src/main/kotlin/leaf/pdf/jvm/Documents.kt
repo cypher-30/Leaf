@@ -334,6 +334,26 @@ internal class LeafDocument(private val file: File?, initial: Snapshot, name: St
         }
     }
 
+    override fun replacePages(replace: List<Int>, source: File, pages: List<Int>, ownerPassword: String?) = editWith { d, openUntilSaved ->
+        require(replace.isNotEmpty()) { "Choose the pages to replace first." }
+        require(pages.isNotEmpty()) { "No pages chosen." }
+        val before = d.numberOfPages
+        val out = replace.toSortedSet()
+        require(out.all { it in 0 until before }) { "Those pages do not exist." }
+        val password = PdfProtect.requireMayCopy(source, ownerPassword)
+        val src = Loader.loadPDF(org.apache.pdfbox.io.RandomAccessReadBufferedFile(source), password); openUntilSaved += src
+        val keepSet = pages.toSet()
+        require(keepSet.all { it in 0 until src.numberOfPages }) { "${source.name} has ${src.numberOfPages} pages, so those pages do not fit." }
+        for (p in src.numberOfPages - 1 downTo 0) if (p !in keepSet) src.removePage(p)
+        org.apache.pdfbox.multipdf.PDFMergerUtility().appendDocument(d, src)
+        val added = (before until d.numberOfPages).map { d.getPage(it) }
+        for (k in added.indices.reversed()) d.removePage(before + k)
+        // Take the old pages out (last first, so the numbers still hold), then put the new ones where the first of them was.
+        for (p in out.reversed()) d.removePage(p)
+        val at = out.first()
+        added.forEachIndexed { k, page -> if (at + k >= d.numberOfPages) d.pages.add(page) else d.pages.insertBefore(page, d.getPage(at + k)) }
+    }
+
     override fun addNotes(notes: List<leaf.pdf.Note>) = add { d ->
         require(notes.isNotEmpty()) { "No notes to add." }
         notes.forEach { NoteWriter.add(d, it) }
