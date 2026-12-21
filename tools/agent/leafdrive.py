@@ -73,7 +73,13 @@ class Leaf:
         return self.call("get_state")
 
     def tree(self, filter=None, limit=200):
-        return self.call("ui_tree", **({"limit": limit} | ({"filter": filter} if filter else {})))
+        nodes = self.call("ui_tree", **({"limit": limit} | ({"filter": filter} if filter else {})))
+        # The toolbar's page box (2026-12-13) is always on screen and editable. Scenarios written before it look for "the first
+        # editable box" of a panel or dialog, so it is not counted as one here; page_box.py finds it by its description instead.
+        for n in nodes if isinstance(nodes, list) else []:
+            if n.get("editable") and "Type a page number" in (n.get("description") or ""):
+                n["editable"] = False
+        return nodes
 
     def click(self, text, **kw):
         return self.call("click_text", text=text, **kw)
