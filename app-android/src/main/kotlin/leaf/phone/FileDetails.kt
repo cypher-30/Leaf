@@ -33,7 +33,7 @@ import leaf.ui.theme.LeafSpace
 
 /** The tools that change the open file as a whole, each a full page over the reader. */
 enum class FileTool(val label: String) {
-    Details("Document details"), Contents("Edit the contents list"), Links("Links in this file"), Pictures("Pictures on this page"), Hidden("Remove hidden details"), Flatten("Make notes part of the page"), Marks("Watermark, header and page numbers"),
+    Details("Document details"), Contents("Edit the contents list"), Links("Links in this file"), Pictures("Pictures on this page"), Colours("Change colours"), Hidden("Remove hidden details"), Flatten("Make notes part of the page"), Marks("Watermark, header and page numbers"),
 }
 
 @Composable
@@ -42,6 +42,7 @@ fun FileToolPage(app: PhoneApp, file: OpenFile, tool: FileTool, onClose: () -> U
     FileTool.Contents -> ContentsEditPage(app, file, onClose)
     FileTool.Links -> LinksPage(app, file, onClose)
     FileTool.Pictures -> PicturesPage(app, file, onClose)
+    FileTool.Colours -> ColoursPage(app, file, onClose)
     FileTool.Hidden -> HiddenPage(app, file, onClose)
     FileTool.Flatten -> FlattenPage(app, file, onClose)
     FileTool.Marks -> MarksPage(app, file, onClose)
@@ -219,6 +220,32 @@ private fun MarksPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
         }
         if (way != MarkWay.TakeOff) {
             Field(range, { range = it }, "Pages: all (or for example 2-$n)", label = "Pages to mark", error = pages == null)
+            if (pages == null) Hint((leaf.pdf.parsePageRange(range, n) as leaf.pdf.RangeResult.Problem).message)
+        }
+        AppliedNote(file)
+    }
+}
+
+// ---- Change colours ----
+
+/** Greys only, or opposite colours, on chosen pages; or take Leaf's colour change off again. Same engine as Windows. */
+@Composable
+private fun ColoursPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
+    var change by remember { mutableStateOf<leaf.pdf.ColourChange?>(leaf.pdf.ColourChange.Grey) }
+    var range by remember { mutableStateOf("") }
+    val n = file.reader.pageCount
+    val pages = when (val r = leaf.pdf.parsePageRange(range, n)) { is leaf.pdf.RangeResult.Pages -> r.pages; else -> null }
+    ToolPage("Change colours", onBack = onClose, footer = {
+        LeafButton(if (change == null) "Put the colours back" else "Change the colours", {
+            val c = change
+            if (c == null) { var k = 0; app.edit("Taking the colour change off", { k = it.removePageMarks(setOf(PageMarkKind.Colour)) }, after = { app.toast = if (k == 0) "There was no colour change made by Leaf." else "Colours are back as they were." }) }
+            else { val ps = pages ?: return@LeafButton; app.edit("Changing the colours", { it.changeColours(c, ps) }, after = { app.toast = "Colours changed. Undo takes it back." }) }
+        }, Modifier.fillMaxWidth(), primary = true, enabled = app.busy == null && (change == null || pages != null))
+    }) {
+        Hint("The words and drawings stay as they are; only how they show changes, in every PDF app.")
+        ChoiceList(leaf.pdf.ColourChange.entries.map { Triple<leaf.pdf.ColourChange?, String, String?>(it, it.label, it.help) } + Triple(null, "Take the colour change off", "Puts back the colours Leaf changed, even after saving."), change, { change = it })
+        if (change != null) {
+            Field(range, { range = it }, "Pages: all (or for example 2-$n)", label = "Pages to change", error = pages == null)
             if (pages == null) Hint((leaf.pdf.parsePageRange(range, n) as leaf.pdf.RangeResult.Problem).message)
         }
         AppliedNote(file)

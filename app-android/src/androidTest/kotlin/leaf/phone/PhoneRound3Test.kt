@@ -314,4 +314,16 @@ class PhoneRound3Test {
         rule.runOnUiThread { app.undo() }
         rule.waitUntil(15_000) { f.doc.pageImages(page).size == before }
     }
+
+    @Test fun colourChangeIsAddedAndTakenOff() {
+        openReport()
+        val f = app.file!!
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Change colours").performScrollTo().performClick()
+        tap("Change the colours")
+        rule.waitUntil(20_000) { f.doc.pageMarks().count(PageMarkKind.Colour) > 0 }
+        tap("Take the colour change off")
+        tap("Put the colours back")
+        rule.waitUntil(20_000) { f.doc.pageMarks().count(PageMarkKind.Colour) == 0 }
+    }
 }
