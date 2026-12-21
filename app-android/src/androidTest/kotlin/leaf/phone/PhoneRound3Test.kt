@@ -512,4 +512,26 @@ class PhoneRound3Test {
         waitFor("area ")
         assertEquals(rev, f.doc.revision, "measuring changes nothing in the file")
     }
+
+    @Test fun aWorkflowIsMadeInBatchCheckedForOrderKeptAndDeleted() {
+        java.io.File(rule.activity.filesDir, "workflows").deleteRecursively()
+        rule.runOnUiThread { app.openTool(Screen.Batch) }
+        waitFor("Does one thing to many PDFs")
+        tap("Make a workflow…")
+        waitFor("Steps, in order")
+        rule.onNode(hasContentDescription("Name of the workflow") and hasSetTextAction()).performTextInput("Scans for email")
+        rule.onNode(hasText("Pages to pictures") and hasClickAction()).performClick()
+        rule.onNode(hasText("Make smaller") and hasClickAction()).performClick()
+        waitFor("has to be the last step")
+        rule.onNodeWithContentDescription("Take step 1 out").performClick()
+        val ocr = rule.onNode(hasText("Scan to text") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())); runCatching { ocr.performScrollTo() }; ocr.performClick()
+        rule.tapInDialog("Save")
+        waitFor("Workflow: Scans for email")
+        waitFor("Make smaller, then scan to text.")
+        val saved = java.io.File(rule.activity.filesDir, "workflows/Scans for email.workflow").readText()
+        assertEquals("name=Scans for email\nstep=Compress:Balanced\nstep=ScanToText:Standard", saved, "saved as Windows writes it")
+        tap("Delete this workflow")
+        rule.waitForIdle()
+        rule.onAllNodes(hasText("Workflow: Scans for email")).assertCountEquals(0)
+    }
 }

@@ -32,12 +32,62 @@ import leaf.ui.theme.LeafSpace
 import java.io.File
 
 /** What Batch does to every file. */
-private enum class BatchAction(val label: String, val help: String, val suffix: String) {
-    Smaller("Make each smaller", "Balanced: a good size for email.", "smaller"),
-    Searchable("Scan each to text", "Makes the words of scanned pages searchable (English).", "searchable"),
-    AddPassword("Add a password to each", "The same password to open every copy.", "protected"),
-    RemovePassword("Take the password off each", "Type the password the files share.", "unlocked"),
-    Pictures("Each page to a picture", "PNG pictures, one per page, named after each file.", "pictures"),
+private enum class BatchAction(val label: String, val help: String, val suffix: String, val step: String, val fileName: String) {
+    Smaller("Make each smaller", "Balanced: a good size for email.", "smaller", "Make smaller", "Compress:Balanced"),
+    Searchable("Scan each to text", "Makes the words of scanned pages searchable (English).", "searchable", "Scan to text", "ScanToText:Standard"),
+    AddPassword("Add a password to each", "The same password to open every copy.", "protected", "Add a password", "AddPassword"),
+    RemovePassword("Take the password off each", "Type the password the files share.", "unlocked", "Take the password off", "RemovePassword"),
+    Pictures("Each page to a picture", "PNG pictures, one per page, named after each file.", "pictures", "Pages to pictures", "ToPictures:Png|Normal"),
+}
+
+/** A saved chain of Batch steps (F070), run on each file in order; only the last result is kept. Passwords are never saved in it. */
+private class Workflow(val name: String, val steps: List<BatchAction>) {
+    fun problem(): String? = when {
+        name.isBlank() -> "Give the workflow a name."
+        name.any { it in "\\/:*?\"<>|" } -> "The name cannot have any of these: \\ / : * ? \" < > |"
+        steps.isEmpty() -> "Add at least one step."
+        steps.dropLast(1).any { it == BatchAction.Pictures } -> "Pages to pictures has to be the last step, because pictures cannot go through the other steps."
+        steps.count { it == BatchAction.AddPassword || it == BatchAction.RemovePassword } > 1 -> "Use at most one password step."
+        else -> null
+    }
+    val needsPassword get() = steps.any { it == BatchAction.AddPassword || it == BatchAction.RemovePassword }
+    fun describe() = steps.joinToString(", then ") { it.step.lowercase() }.replaceFirstChar { it.uppercase() } + "."
+}
+
+/** Saved workflows on this phone, one small text file each (name= and step= lines, the same as Windows writes). */
+private class WorkflowStore(context: android.content.Context) {
+    private val dir = File(context.filesDir, "workflows")
+    fun list(): List<Workflow> = (dir.listFiles { f -> f.extension == "workflow" } ?: emptyArray()).sortedBy { it.name.lowercase() }.mapNotNull { f ->
+        runCatching {
+            val lines = f.readLines(Charsets.UTF_8)
+            val name = lines.first { it.startsWith("name=") }.removePrefix("name=").trim()
+            val steps = lines.filter { it.startsWith("step=") }.mapNotNull { l -> val b = l.removePrefix("step=").substringBefore(':'); BatchAction.entries.firstOrNull { it.fileName.substringBefore(':') == b } }
+            Workflow(name, steps).takeIf { it.problem() == null }
+        }.getOrNull()
+    }
+    fun save(w: Workflow) { dir.mkdirs(); File(dir, w.name.trim() + ".workflow").writeText((listOf("name=" + w.name.trim()) + w.steps.map { "step=" + it.fileName }).joinToString("\n"), Charsets.UTF_8) }
+    fun delete(w: Workflow) { File(dir, w.name.trim() + ".workflow").delete() }
+}
+
+/** Does one step to [input]: the files it made (empty when there was nothing to do, such as a file already small) and a few words on how it went. */
+private fun runStep(act: BatchAction, input: File, dir: File, base: String, pw: String, stopped: () -> Boolean): Pair<List<File>, String> = when (act) {
+    BatchAction.Smaller -> {
+        val out = File(dir, "$base (smaller).pdf")
+        val r = PdfBoxTools.compress(input, CompressPreset.Balanced, out)
+        if (r.written) listOf(out) to "${sizeLabel(r.beforeBytes)} → ${sizeLabel(r.afterBytes)}" else emptyList<File>() to "Already small"
+    }
+    BatchAction.Searchable -> {
+        val out = File(dir, "$base (searchable).pdf")
+        val r = PdfBoxTools.ocr(input, listOf("eng"), OcrQuality.Standard, true, out, cancelled = stopped)
+        if (r.written) listOf(out) to "${r.words} words read" else emptyList<File>() to "Already searchable"
+    }
+    BatchAction.AddPassword -> { val out = File(dir, "$base (protected).pdf"); PdfBoxTools.addPassword(input, pw, "", PdfPermissions(), out); listOf(out) to "Protected" }
+    BatchAction.RemovePassword -> { val out = File(dir, "$base (unlocked).pdf"); PdfBoxTools.removePassword(input, pw, out); listOf(out) to "Password taken off" }
+    BatchAction.Pictures -> {
+        val pages = PdfBoxTools.pageCount(input)
+        val r = PdfBoxTools.pdfToPictures(input, (0 until pages).toList(), PictureFormat.Png, PictureDetail.Normal, File(dir, base), cancelled = stopped)
+        (r.folder.listFiles()?.sortedBy { f -> f.name } ?: emptyList()) to "${r.files} pictures"
+    }
 }
 
 /** One file in a batch and how it went. */
@@ -54,6 +104,11 @@ fun BatchScreen(app: PhoneApp) {
     val scope = rememberCoroutineScope()
     val items = remember { mutableStateListOf<BatchItem>() }
     var action by remember { mutableStateOf(BatchAction.Smaller) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { WorkflowStore(ctx) }
+    val flows = remember { mutableStateListOf<Workflow>().also { it.addAll(store.list()) } }
+    var flow by remember { mutableStateOf<Workflow?>(null) } // a saved workflow chosen instead of one action
+    var editing by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(0) }
     val job = remember { ToolJob(app.scope) }
@@ -61,41 +116,34 @@ fun BatchScreen(app: PhoneApp) {
     val folderOnce = remember { app.files.runFolder() }
 
     fun run(tree: Uri, only: List<BatchItem>) {
-        val act = action; val pw = password
+        val steps = flow?.steps ?: listOf(action); val pw = password
         only.forEach { it.status = "Waiting"; it.failed = false; it.done = false }
-        job.run(act.label) { progress, stopped ->
+        job.run(flow?.name ?: action.label) { progress, stopped ->
             var ok = 0
             only.forEachIndexed { k, it ->
                 if (stopped()) { it.status = "Not done: stopped"; return@forEachIndexed }
                 it.status = "Working…"
+                val dir = app.files.runFolder()
                 try {
-                    val dir = app.files.runFolder()
                     val base = it.name.substringBeforeLast('.')
-                    val made: List<File> = when (act) {
-                        BatchAction.Smaller -> {
-                            val out = File(dir, "$base (smaller).pdf")
-                            val r = PdfBoxTools.compress(it.file, CompressPreset.Balanced, out)
-                            if (r.written) { it.status = "${sizeLabel(r.beforeBytes)} → ${sizeLabel(r.afterBytes)}"; listOf(out) } else { it.status = "Already small: nothing made"; emptyList() }
-                        }
-                        BatchAction.Searchable -> {
-                            val out = File(dir, "$base (searchable).pdf")
-                            val r = PdfBoxTools.ocr(it.file, listOf("eng"), OcrQuality.Standard, true, out, cancelled = stopped)
-                            if (r.written) { it.status = "${r.words} words read"; listOf(out) } else { it.status = "Already searchable: nothing made"; emptyList() }
-                        }
-                        BatchAction.AddPassword -> { val out = File(dir, "$base (protected).pdf"); PdfBoxTools.addPassword(it.file, pw, "", PdfPermissions(), out); it.status = "Protected"; listOf(out) }
-                        BatchAction.RemovePassword -> { val out = File(dir, "$base (unlocked).pdf"); PdfBoxTools.removePassword(it.file, pw, out); it.status = "Password taken off"; listOf(out) }
-                        BatchAction.Pictures -> {
-                            val pages = PdfBoxTools.pageCount(it.file)
-                            val r = PdfBoxTools.pdfToPictures(it.file, (0 until pages).toList(), PictureFormat.Png, PictureDetail.Normal, File(dir, base), cancelled = stopped)
-                            it.status = "${r.files} pictures"; r.folder.listFiles()?.sortedBy { f -> f.name } ?: emptyList()
-                        }
+                    var current = it.file; var made: List<File> = emptyList(); val said = ArrayList<String>()
+                    for ((n, st) in steps.withIndex()) {
+                        if (stopped()) throw java.util.concurrent.CancellationException()
+                        if (steps.size > 1) it.status = "Step ${n + 1} of ${steps.size}: ${st.step.lowercase()}…"
+                        val (out, words) = runStep(st, current, File(dir, "s$n").apply { mkdirs() }, base, pw, stopped)
+                        said += words
+                        if (out.isNotEmpty()) { made = out; current = out.first() }
                     }
-                    if (made.isNotEmpty()) app.files.copyOutToFolder(made, tree)
-                    dir.deleteRecursively()
+                    // a step with nothing to do passes the file on; when no step changed anything there is nothing new to keep
+                    it.status = said.joinToString("; ")
+                    if (made.isNotEmpty()) {
+                        val named = if (steps.size > 1 && steps.last() != BatchAction.Pictures) listOf(File(dir, "$base (${steps.last().suffix}).pdf").also { f -> made.first().copyTo(f, overwrite = true) }) else made
+                        app.files.copyOutToFolder(named, tree)
+                    } else it.status += ": nothing new made"
                     it.done = true; ok++
                 } catch (e: java.util.concurrent.CancellationException) { it.status = "Not done: stopped"
                 } catch (e: Exception) { it.failed = true; it.status = e.message ?: "Could not finish this file."
-                }
+                } finally { dir.deleteRecursively() }
                 progress(k + 1, only.size)
             }
             val bad = only.count { it.failed }
@@ -118,7 +166,7 @@ fun BatchScreen(app: PhoneApp) {
             }
         }
     }
-    val needsPassword = action == BatchAction.AddPassword || action == BatchAction.RemovePassword
+    val needsPassword = flow?.needsPassword ?: (action == BatchAction.AddPassword || action == BatchAction.RemovePassword)
     val problem = when {
         items.isEmpty() -> "Add the PDFs to work on."
         needsPassword && password.isEmpty() -> "Type the password."
@@ -138,8 +186,14 @@ fun BatchScreen(app: PhoneApp) {
     }) {
         Hint("Does one thing to many PDFs. Each result is a new file in the folder you choose; the files you pick are not changed.")
         SectionTitle("What to do")
-        ChoiceList(BatchAction.entries.map { Triple(it, it.label, it.help) }, action, { action = it; job.reset() })
-        if (needsPassword) Field(password, { password = it }, if (action == BatchAction.AddPassword) "Password for every copy" else "The files' password", password = true)
+        ChoiceList<Any>(BatchAction.entries.map { Triple(it, it.label, it.help) } + flows.map { Triple(it, "Workflow: ${it.name}", it.describe()) }, flow ?: action, { pick ->
+            if (pick is Workflow) flow = pick else { flow = null; action = pick as BatchAction }; job.reset()
+        })
+        Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+            LeafButton("Make a workflow…", { editing = true }, Modifier.weight(1f), icon = LeafIcons.Add, enabled = !busy)
+            flow?.let { w -> LeafButton("Delete this workflow", { store.delete(w); flows.remove(w); flow = null }, Modifier.weight(1f), icon = LeafIcons.Delete, enabled = !busy) }
+        }
+        if (needsPassword) Field(password, { password = it }, if ((flow?.steps?.contains(BatchAction.AddPassword)) ?: (action == BatchAction.AddPassword)) "Password for every copy" else "The files' password", password = true)
         SectionTitle("Files (${items.size})")
         items.forEachIndexed { i, it ->
             FileCard(it.name, it.status, problem = if (it.failed) "Not done" else null, actions = {
@@ -148,5 +202,27 @@ fun BatchScreen(app: PhoneApp) {
         }
         if (adding > 0) Txt("Adding $adding ${if (adding == 1) "file" else "files"}…", Leaf.type.body, c.textMuted)
         LeafButton(if (items.isEmpty()) "Choose PDFs" else "Add more PDFs", { pick.launch(arrayOf("application/pdf")) }, Modifier.fillMaxWidth(), icon = LeafIcons.Add, enabled = !busy)
+    }
+    if (editing) WorkflowSheet(flows.map { it.name }, onSave = { w -> store.save(w); flows.removeAll { it.name.equals(w.name, true) }; flows += w; flows.sortBy { it.name.lowercase() }; flow = w; editing = false }, onClose = { editing = false })
+}
+
+/** Making a workflow: a name and the steps in order (each file goes through them one after another). */
+@Composable
+private fun WorkflowSheet(taken: List<String>, onSave: (Workflow) -> Unit, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    val steps = remember { mutableStateListOf<BatchAction>() }
+    val w = Workflow(name.trim(), steps.toList())
+    val problem = w.problem() ?: if (taken.any { it.equals(name.trim(), true) }) "There is already a workflow called ${name.trim()}." else null
+    LeafDialog("Make a workflow", onClose, content = {
+        Field(name, { name = it.take(40) }, "Name, for example Scans for email", label = "Name of the workflow")
+        SectionTitle("Steps, in order")
+        if (steps.isEmpty()) Hint("Add the first step below.")
+        else ListGroup(steps.indices.toList()) { i -> ListRow("${i + 1}. ${steps[i].step}", null, end = { IconBtn(LeafIcons.Close, "Take step ${i + 1} out", { steps.removeAt(i) }) }) }
+        SectionTitle("Add a step")
+        ListGroup(BatchAction.entries) { a -> ListRow(a.step, a.help, icon = LeafIcons.Add, onClickLabel = "Add ${a.step.lowercase()} as a step", onClick = { steps += a }) }
+        Hint(if (name.isNotBlank() || steps.isNotEmpty()) problem ?: "Passwords are never saved in a workflow: Batch asks each time." else "Passwords are never saved in a workflow: Batch asks each time.")
+    }) {
+        LeafButton("Cancel", onClose)
+        LeafButton("Save", { onSave(w) }, primary = true, enabled = problem == null)
     }
 }
