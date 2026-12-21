@@ -67,10 +67,12 @@ enum class PhoneTool(val label: String, val icon: ImageVector, val hint: String,
     EditText("Edit text", LeafIcons.Title, "Tap a line of the page's own words to change it.", taps = true),
     Erase("Erase", LeafIcons.Eraser, "Drag over what should go. Undo brings it back."),
     Link("Link", LeafIcons.Link, "Drag over the words that should open a web page or another page."),
-    BlackOut("Black out", LeafIcons.Redact, "Drag over what must go for good. Nothing changes until you press Black out.");
+    BlackOut("Black out", LeafIcons.Redact, "Drag over what must go for good. Nothing changes until you press Black out."),
+    /** Started from More > Form fields, not shown in the bar's groups (a form is built rarely; the bar stays at six tools a group). */
+    Field("Form field", LeafIcons.Edit, "Tap the page where the new field goes. Tap again for another.", taps = true);
 
     /** The group the tool sits in on the phone's tool bar (each group fits across the screen). */
-    val group: ToolGroup get() = ToolGroup.entries.first { this in it.tools }
+    val group: ToolGroup get() = ToolGroup.entries.firstOrNull { this in it.tools } ?: ToolGroup.Add
 
     /** Tools that put down a picture the person chooses or makes first. */
     val picks get() = this == Stamp || this == Sign || this == Picture
@@ -268,6 +270,31 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
         return null
     }
 
+    /**
+     * Makes a form field where the person tapped: a text box about a third of the page wide, a tick box, or a choice list, one line high.
+     * Returns a problem to show (a name in use, a full stop in the name), or null when it is on its way.
+     */
+    fun finishField(kind: leaf.pdf.FieldKind, name: String, options: List<String>, required: Boolean, multiline: Boolean): String? {
+        val pl = placing ?: return null
+        val clean = name.trim()
+        if (clean.isEmpty()) return "Give the field a name, such as Surname. It is how the answers are told apart."
+        if ('.' in clean) return "Leave full stops out of the name."
+        if (runCatching { file.doc.view.formFields() }.getOrDefault(emptyList()).any { it.name.equals(clean, true) }) return "This file already has a field called $clean. Choose another name."
+        if (kind == leaf.pdf.FieldKind.Dropdown && options.size < 2) return "Type at least two choices, one per line."
+        val size = file.doc.view.pageSize(pl.page)
+        val lineH = (if (multiline) 60f else 22f) / size.heightPt
+        val (w, h) = when (kind) {
+            leaf.pdf.FieldKind.Check -> (16f / size.widthPt) to (16f / size.heightPt)
+            leaf.pdf.FieldKind.Dropdown -> 0.3f to lineH
+            else -> 0.4f to lineH
+        }
+        val left = pl.at.x.coerceIn(0f, 1f - w); val top = (pl.at.y - h / 2).coerceIn(0f, 1f - h)
+        val spec = leaf.pdf.FieldSpec(kind, clean, pl.page, PageRect(left, top, left + w, top + h), options = options, multiline = multiline, required = required)
+        placing = null
+        app.edit("Adding the field", { it.addFormField(spec) }, after = { app.toast = "Field $clean added. Tap again for another, or Done when finished." })
+        return null
+    }
+
     /** A second finger came down (the person is moving the page): drop what this finger was making. */
     fun cancel() { stroke = emptyList(); clear() }
 
@@ -336,7 +363,7 @@ fun ToolBar(tools: ToolState, modifier: Modifier = Modifier) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s2.dp).padding(bottom = LeafSpace.s2.dp)) {
-                for (t in tools.group.tools) {
+                for (t in tools.group.tools + listOfNotNull(tools.tool?.takeIf { it.group == tools.group && it !in tools.group.tools })) {
                     val on = tools.tool == t
                     val itemShape = RoundedCornerShape(LeafRadius.md.dp)
                     Column(
@@ -398,6 +425,7 @@ private fun ColourRow(colours: List<Int>, chosen: Int, onPick: (Int) -> Unit) {
 @Composable
 fun PlacingDialog(tools: ToolState) {
     val pl = tools.placing ?: return
+    if (pl.tool == PhoneTool.Field) { FieldDialog(tools); return }
     val box = pl.tool == PhoneTool.TextBox
     var text by remember(pl) { mutableStateOf("") }
     var size by remember(pl) { mutableStateOf(ToolState.TEXT_SIZE_PT) }
@@ -412,6 +440,33 @@ fun PlacingDialog(tools: ToolState) {
     }) {
         LeafButton("Cancel", { tools.placing = null })
         LeafButton("Add", { problem = tools.finishPlacing(text, size) }, primary = true, enabled = text.isNotBlank())
+    }
+}
+
+/** What kind of field to make where the person tapped, its name, and for a choice list its choices. */
+@Composable
+private fun FieldDialog(tools: ToolState) {
+    val pl = tools.placing ?: return
+    var kind by remember(pl) { mutableStateOf(leaf.pdf.FieldKind.Text) }
+    var name by remember(pl) { mutableStateOf("") }
+    var choices by remember(pl) { mutableStateOf("") }
+    var required by remember(pl) { mutableStateOf(false) }
+    var multiline by remember(pl) { mutableStateOf(false) }
+    var problem by remember(pl) { mutableStateOf<String?>(null) }
+    LeafDialog("Add a form field", { tools.placing = null }, content = {
+        ChoiceList(listOf(
+            Triple(leaf.pdf.FieldKind.Text, "Text", "A box to type in."),
+            Triple(leaf.pdf.FieldKind.Check, "Tick box", "Ticked or not."),
+            Triple(leaf.pdf.FieldKind.Dropdown, "Choice list", "Pick one answer from a list."),
+        ), kind, { kind = it; problem = null })
+        Field(name, { name = it.take(60); problem = null }, "Name, for example Surname", label = "Name of the field", error = problem != null)
+        if (kind == leaf.pdf.FieldKind.Dropdown) Field(choices, { choices = it; problem = null }, "Choices, one per line", lines = 4)
+        if (kind == leaf.pdf.FieldKind.Text) TickRow("Several lines", "For longer answers, such as an address.", multiline, { multiline = it })
+        TickRow("Must be filled in", null, required, { required = it })
+        problem?.let { Txt(it, Leaf.type.caption, Leaf.colors.danger, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
+    }) {
+        LeafButton("Cancel", { tools.placing = null })
+        LeafButton("Add", { problem = tools.finishField(kind, name, choices.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(), required, multiline && kind == leaf.pdf.FieldKind.Text) }, primary = true, enabled = name.isNotBlank())
     }
 }
 

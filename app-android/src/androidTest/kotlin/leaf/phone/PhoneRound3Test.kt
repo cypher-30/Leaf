@@ -6,6 +6,9 @@ import android.provider.MediaStore
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -450,5 +453,41 @@ class PhoneRound3Test {
             assertEquals(leaf.pdf.AccessStatus.Pass, app.file!!.doc.checkAccessibility().first { it.id == "lang" }.status, "the language is set")
             waitFor("Done. Undo puts it back")
         }
+    }
+
+    @Test fun aFormIsBuiltOnThePhoneByFindingFieldsAndByHand() {
+        rule.runOnUiThread { app.open(file("leaf-test-7-flatform.pdf")) }
+        rule.waitUntil(20_000) { app.file != null }
+        val f = app.file!!
+        assertEquals(0, f.doc.view.formFields().size, "the flat form starts with no fields")
+        rule.moreItem("Form fields")
+        waitFor("No fields yet.")
+        tap("Find fields to add")
+        val addFound = androidx.compose.ui.test.SemanticsMatcher("Add N fields") { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.any { Regex("Add \\d+ fields?").matches(it.text) } == true }
+        rule.waitUntil(60_000) { rule.onAllNodes(addFound).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodes(hasText("Leaf found nothing new", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        val foundSome = rule.onAllNodes(hasText("Leaf found nothing new", substring = true)).fetchSemanticsNodes().isEmpty()
+        assertTrue(foundSome, "the flat form's lines and boxes are found")
+        run {
+            val add = rule.onNode(addFound and hasClickAction()); runCatching { add.performScrollTo() }; add.performClick()
+            idle()
+            assertTrue(f.doc.view.formFields().isNotEmpty(), "the found fields are in the file")
+        }
+        val before = f.doc.view.formFields().size
+        tap("Add a field by hand")
+        waitFor("Tap the page where the new field goes")
+        val pages = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
+        pages.performTouchInput { click(f.reader.screenOf(0, 0.5f, 0.9f)) }
+        waitFor("Add a form field")
+        rule.onNode(hasContentDescription("Name of the field") and hasSetTextAction()).performTextInput("PhoneSurname")
+        rule.tapInDialog("Add")
+        idle()
+        assertEquals(before + 1, f.doc.view.formFields().size)
+        assertTrue(f.doc.view.formFields().any { it.name == "PhoneSurname" })
+        rule.onNodeWithContentDescription("Done editing").performClick()
+        rule.moreItem("Form fields")
+        waitFor("PhoneSurname")
+        val del = rule.onNodeWithContentDescription("Delete the field PhoneSurname"); runCatching { del.performScrollTo() }; del.performClick()
+        idle()
+        assertTrue(f.doc.view.formFields().none { it.name == "PhoneSurname" }, "delete takes the field out")
     }
 }

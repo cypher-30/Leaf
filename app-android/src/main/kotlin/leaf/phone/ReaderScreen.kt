@@ -198,7 +198,8 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                                 MenuItem("Change colours", LeafIcons.DarkMode) { fileTool = FileTool.Colours },
                                 MenuItem("Put another PDF on the pages", LeafIcons.UploadFile) { fileTool = FileTool.Overlay },
                                 MenuItem("Files inside this PDF", LeafIcons.FolderOpen) { fileTool = FileTool.Attachments },
-                                MenuItem("Form answers", LeafIcons.Edit) { fileTool = FileTool.FormAnswers },
+                                MenuItem("Form fields", LeafIcons.Edit) { fileTool = FileTool.Fields },
+                                MenuItem("Form answers", LeafIcons.Download) { fileTool = FileTool.FormAnswers },
                             )),
                             MenuSection("Finish", listOf(
                                 MenuItem("Sign with a certificate", LeafIcons.Signature) { certOpen = true },
@@ -231,7 +232,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce, title = file.name) }
         app.busy?.let { b -> BusyBar(b.label, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = LeafSpace.s10.dp + LeafSpace.s4.dp)) }
         ReadAloudBar(readAloud, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (LeafSpace.s10 + LeafSpace.s6).dp))
-        fileTool?.let { t -> FileToolPage(app, file, t) { fileTool = null } }
+        fileTool?.let { t -> FileToolPage(app, file, t, startTool = { pt -> fileTool = null; editing = true; tools.tool = pt }) { fileTool = null } }
     }
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
