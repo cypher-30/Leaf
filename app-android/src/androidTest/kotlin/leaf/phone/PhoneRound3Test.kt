@@ -1,0 +1,190 @@
+package leaf.phone
+
+import android.content.ContentValues
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import leaf.pdf.PageMarkKind
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Phone round 3: the Tools list, Merge, Split, Make smaller, Scan to text, Organise pages and the file tools in the reader's More menu.
+ * Android's own file screens (picker, Save as, folder) cannot be driven from a test: files are handed in by address, and results are
+ * written to a Downloads entry the test makes, as a file chosen with "Save as" would be.
+ */
+@RunWith(AndroidJUnit4::class)
+class PhoneRound3Test {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private val testCtx = InstrumentationRegistry.getInstrumentation().context
+    private val app get() = rule.activity.app
+    private val made = ArrayList<Uri>()
+
+    private fun file(name: String): Uri = Uri.fromFile(File(rule.activity.cacheDir, "r3-$name").also { f ->
+        testCtx.assets.open(name).use { i -> f.outputStream().use { i.copyTo(it) } }
+    })
+
+    /** A new empty entry in Downloads, like the address "Save as" hands back. */
+    private fun newDownload(name: String): Uri {
+        val cr = rule.activity.contentResolver
+        return cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, "leaf-r3-${System.currentTimeMillis()}-$name")
+            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/LeafTest")
+        })!!.also { made += it }
+    }
+
+    private fun pagesAt(uri: Uri): Int = rule.activity.contentResolver.openInputStream(uri)!!.use { PDDocument.load(it).use { d -> d.numberOfPages } }
+
+    private fun waitFor(text: String, timeoutMs: Long = 20_000) = rule.waitUntil(timeoutMs) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    private fun idle() { rule.waitUntil(20_000) { app.busy == null }; rule.waitForIdle() }
+    /** Taps the button with [text], scrolling to it first when it sits in a scrolling part of the screen. */
+    private fun tap(text: String) { val n = rule.onNode(hasText(text) and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick() }
+
+    @Before fun clean() { rule.runOnUiThread { app.prefs.clear(); app.recents = emptyList(); app.closeToHome(discard = true); app.mergeState = null; app.splitState = null } }
+    @After fun removeMade() { made.forEach { runCatching { rule.activity.contentResolver.delete(it, null, null) } } }
+
+    private fun openReport() {
+        rule.runOnUiThread { app.open(file("leaf-test-1-report.pdf")) }
+        waitFor("Page 1 of 11")
+    }
+
+    @Test fun homeOpensToolsWithEveryWholeFileTool() {
+        rule.onNodeWithText("Tools: merge, split and more").performClick()
+        for (t in listOf("Merge files", "Split a file", "Make a file smaller", "Scan to text", "Convert", "Passwords", "Batch")) rule.onNodeWithText(t).performScrollTo()
+        tap("Split a file")
+        waitFor("Makes several smaller PDFs from one")
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor("Each tool makes a new file")
+    }
+
+    @Test fun mergeJoinsTwoFilesInTheChosenOrder() {
+        rule.runOnUiThread { app.openTool(Screen.Merge) }
+        waitFor("Joins PDFs into one new file")
+        val s = app.mergeState!!
+        rule.runOnUiThread { s.add(listOf(file("leaf-test-2-form.pdf"), file("leaf-test-1-report.pdf")), app.scope) }
+        rule.waitUntil(20_000) { s.entries.size == 2 && s.adding == 0 }
+        rule.runOnUiThread { s.entries[1].range = "1-3" }
+        waitFor("3 of 11 pages")
+        rule.runOnUiThread { s.entries[1].range = "40" }
+        waitFor("Check the pages of the file marked in red")
+        rule.runOnUiThread { s.entries[1].range = "1-3" }
+        val target = newDownload("merged.pdf")
+        rule.runOnUiThread { s.merge(target) }
+        waitFor("Merged 2 files")
+        assertEquals(2 + 3, pagesAt(target), "both pages of the form, then pages 1-3 of the report")
+    }
+
+    @Test fun splitShowsWhatItWillMakeBeforeAnythingIsWritten() {
+        rule.runOnUiThread { app.openTool(Screen.Split) }
+        val s = app.splitState ?: run { rule.waitUntil(5_000) { app.splitState != null }; app.splitState!! }
+        rule.runOnUiThread { s.choose(file("leaf-test-1-report.pdf")) }
+        waitFor("11 pages")
+        rule.onNode(hasText("Every few pages") and hasClickAction()).performClick()
+        rule.onNode(hasContentDescription("Pages in each file, for example 5")).performTextReplacement("4")
+        waitFor("What Leaf will make: 3 files")
+        tap("At bookmarks")
+        waitFor("What Leaf will make:")
+        tap("By file size")
+        rule.onNode(hasText("Split and choose a folder…") and isEnabled()).assertExists()
+    }
+
+    @Test fun makeSmallerRedrawsTheScanAndOffersToSaveIt() {
+        rule.runOnUiThread { app.open(file("leaf-test-3-scan.pdf")) }
+        waitFor("Page 1 of 6")
+        rule.runOnUiThread { app.openTool(Screen.Compress) }
+        tap("Use r3-leaf-test-3-scan.pdf")
+        waitFor("pictures take")
+        tap("Strong")
+        tap("Make it smaller")
+        waitFor("% smaller)", 60_000)
+        rule.onNode(hasText("Save it…") and hasClickAction()).assertExists()
+    }
+
+    @Test fun organiseTurnsAndDeletesPagesAndUndoBringsThemBack() {
+        openReport()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Organise pages").performClick()
+        waitFor("Tap pages to choose them")
+        rule.onNodeWithContentDescription("Page 2").performClick()
+        waitFor("1 of 11 pages chosen")
+        val before = app.file!!.doc.view.pageSize(1)
+        tap("Turn right")
+        idle()
+        val after = app.file!!.doc.view.pageSize(1)
+        assertEquals(before.widthPt, after.heightPt, 1f, "page 2 is turned on its side")
+        tap("Delete")
+        rule.onNode(hasText("Delete") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        idle()
+        assertEquals(10, app.file!!.doc.view.pageCount)
+        waitFor("Tap pages to choose them. 10 pages")
+        rule.onNodeWithContentDescription("Undo").performClick()
+        idle()
+        assertEquals(11, app.file!!.doc.view.pageCount)
+        rule.onNodeWithContentDescription("Back to reading").performClick()
+        waitFor("Page")
+        assertEquals(11, app.file!!.reader.pageCount, "the reader lays out the pages again after Organise")
+    }
+
+    @Test fun aWatermarkAndPageNumbersGoOnTheOpenFileAndComeOff() {
+        openReport()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Watermark, header and page numbers").performClick()
+        waitFor("Across the page at a slant")
+        tap("Put it on the pages")
+        idle()
+        assertTrue(app.file!!.doc.pageMarks().count(PageMarkKind.Watermark) > 0, "the watermark is on")
+        rule.onNode(hasText("Page numbers") and hasClickAction()).performClick()
+        tap("Put it on the pages")
+        idle()
+        assertTrue(app.file!!.doc.pageMarks().count(PageMarkKind.Numbers) > 0, "the numbers are on")
+        rule.onNode(hasText("Take marks off") and hasClickAction()).performClick()
+        tap("Take Leaf's marks off")
+        idle()
+        assertEquals(0, app.file!!.doc.pageMarks().count(PageMarkKind.Watermark))
+    }
+
+    @Test fun documentDetailsAreChangedAsOneStep() {
+        openReport()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Document details").performClick()
+        waitFor("About the file")
+        rule.onNode(hasContentDescription("Title")).performTextReplacement("Changed on the phone")
+        tap("Change the details")
+        idle()
+        assertEquals("Changed on the phone", app.file!!.doc.properties().title)
+        assertTrue(app.file!!.dirty)
+    }
+
+    @Test fun hiddenDetailsAreFoundAndTakenOut() {
+        rule.runOnUiThread { app.open(file("leaf-test-4-hidden.pdf")) }
+        waitFor("Page 1 of")
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Remove hidden details").performClick()
+        waitFor("Scripts that run by themselves")
+        tap("Remove what is ticked")
+        idle()
+        val left = app.file!!.doc.sanitiseSurvey()
+        assertEquals(0, left.count(leaf.pdf.SanitiseItem.Scripts), "scripts gone")
+        assertEquals(0, left.count(leaf.pdf.SanitiseItem.Attachments), "attached file gone")
+    }
+}

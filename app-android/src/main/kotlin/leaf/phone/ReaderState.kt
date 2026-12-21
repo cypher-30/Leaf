@@ -50,7 +50,7 @@ class ReaderState(private val viewOf: () -> PdfiumAndroidView, startPage: Int) {
     /** Goes up after every edit, undo or redo: drawn pages, sharp parts and links of the old version are dropped and drawn again. */
     var version by mutableIntStateOf(0); private set
 
-    /** Call after the document changed (edit, undo, redo, save). Same page count and sizes: round 2 edits never add or remove pages. */
+    /** Call after the document changed with the same page count and sizes (otherwise OpenFile makes a new ReaderState). */
     fun changed() { base.clear(); tiles.clear(); links.clear(); version++; drawn++ }
 
     /** Runs [draw] on the current view; null when the view was closed under it by an edit (the new version draws on the next pass). */

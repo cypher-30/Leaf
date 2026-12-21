@@ -21,7 +21,7 @@ import leaf.pdf.jvm.Pdf
 import java.io.File
 import leaf.ui.theme.ThemeChoice
 
-enum class Screen { Home, Reader, Settings }
+enum class Screen { Home, Reader, Settings, Tools, Merge, Split, Organise, Compress, Protect, Ocr, Convert, Batch }
 
 /** A plain-words problem to show: what happened and what to do. */
 class Problem(val title: String, val body: String, val forget: String? = null)
@@ -34,7 +34,12 @@ class PasswordAsk(val uri: Uri, val name: String, val wrong: Boolean)
  * the file at [uri]. [locked]: it was opened with a password, so only Save a copy works (the copy has no password), as on Windows.
  */
 class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: File, val locked: Boolean, startPage: Int) {
-    val reader = ReaderState({ doc.view as PdfiumAndroidView }, startPage)
+    /** The scrolling pages. Made again when an edit changes the number of pages or a page's size (Organise, Crop, Resize). */
+    var reader by mutableStateOf(ReaderState({ doc.view as PdfiumAndroidView }, startPage)); private set
+    private var shape = layoutKey()
+
+    /** The page count and every page's size: when this changes, the pages are laid out again. */
+    private fun layoutKey(): List<Float> = doc.view.let { v -> (0 until v.pageCount).flatMap { i -> v.pageSize(i).let { listOf(it.widthPt, it.heightPt) } } }
     /** Mirrors doc.revision so the screen redraws its buttons after an edit, undo, redo or save. */
     var revision by mutableIntStateOf(doc.revision)
     /** Mirrors doc.dirty: there are changes not yet written to the file. */
@@ -46,7 +51,15 @@ class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: F
 
     /** Call after anything that changed the document: the reader drops its old pictures, the buttons update. */
     fun refresh() {
-        if (doc.revision != revision) reader.changed()
+        if (doc.revision != revision) {
+            val now = layoutKey()
+            if (now != shape) {
+                val at = reader.currentPage
+                reader.dispose()
+                reader = ReaderState({ doc.view as PdfiumAndroidView }, at.coerceIn(0, maxOf(0, doc.view.pageCount - 1)))
+                shape = now
+            } else reader.changed()
+        }
         revision = doc.revision; dirty = doc.dirty || unwritten; canUndo = doc.canUndo; canRedo = doc.canRedo
     }
 }
@@ -62,6 +75,24 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     var screen by mutableStateOf(Screen.Home)
+    /** Files the whole-file tools read and write. */
+    val files = PhoneFiles(context)
+    /** Each tool's choices, kept while the person visits Android's file screens or another tool. */
+    var mergeState: MergeState? = null
+    var splitState: SplitState? = null
+    /** Where a tool goes back to (Home, the Tools list or the reader). */
+    private var toolFrom = Screen.Home
+
+    /** Opens a tool screen; Back returns to the screen it was opened from. */
+    fun openTool(s: Screen) { if (screen != s) { if (screen == Screen.Home || screen == Screen.Reader) toolFrom = screen; screen = s } }
+
+    fun backFromTool() {
+        screen = when {
+            screen != Screen.Tools && toolFrom == Screen.Home && screen != Screen.Organise -> Screen.Tools
+            toolFrom == Screen.Reader && file != null -> Screen.Reader
+            else -> Screen.Home
+        }
+    }
     /** Where Settings goes back to. */
     var settingsFrom = Screen.Home
     var theme by mutableStateOf(prefs.theme)

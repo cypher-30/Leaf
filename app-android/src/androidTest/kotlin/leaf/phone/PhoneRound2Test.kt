@@ -144,6 +144,7 @@ class PhoneRound2Test {
         waitFor("Choose a stamp")
         rule.onNodeWithContentDescription("APPROVED").performClick()
         pages.performTouchInput { click(f.reader.screenOf(0, 0.5f, 0.5f)) }
+        waitUntil { notes(0).any { it.kind == NoteKind.Picture } } // a single tap counts once the double-tap time has passed
         idle()
         assertEquals(1, notes(0).count { it.kind == NoteKind.Picture })
         waitFor("Stamp added")
@@ -157,6 +158,7 @@ class PhoneRound2Test {
         rule.onNode(hasContentDescription("Type your name") and hasSetTextAction()).performTextInput("Wanjiru Kamau")
         rule.onNodeWithText("Use").performClick()
         pages.performTouchInput { click(f.reader.screenOf(0, 0.7f, 0.9f)) }
+        waitUntil { notes(0).any { it.kind == NoteKind.Picture } }
         idle()
         assertEquals(1, notes(0).count { it.kind == NoteKind.Picture })
         assertTrue(PhoneSignatures(rule.activity).list().isNotEmpty(), "the signature is kept on the phone for next time")
@@ -183,7 +185,7 @@ class PhoneRound2Test {
         choose("Edit text")
         val run = f.doc.view.textRuns(0).first { it.editable && it.text.length > 4 }
         pages.performTouchInput { click(f.reader.screenOf(0, (run.rect.left + run.rect.right) / 2, (run.rect.top + run.rect.bottom) / 2)) }
-        waitFor("Edit text")
+        waitUntil { rule.onAllNodes(hasContentDescription("The words on the page") and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasContentDescription("The words on the page") and hasSetTextAction()).performTextReplacement(run.text + " A")
         waitUntil { rule.onAllNodes(hasText("Change") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasText("Change") and androidx.compose.ui.test.hasClickAction()).performClick()

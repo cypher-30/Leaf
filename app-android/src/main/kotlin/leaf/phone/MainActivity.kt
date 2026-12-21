@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Test builds only (never in an installed release): `--es theme light|dark` picks the look for this run without saving it,
-     * and `--es open <file in Leaf's own folder>` opens that file, so the light and dark screenshots can be taken over USB.
+     * `--es open <file in Leaf's own folder>` opens that file and `--es tool Merge` (any tool screen) opens a tool, so the light and dark
+     * screenshots can be taken over USB.
      */
     private fun debugExtras(intent: Intent?) {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 || intent == null) return
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("open")?.let { name -> File(filesDir, name).takeIf { it.isFile }?.let { app.open(Uri.fromFile(it)) } }
         if (intent.getBooleanExtra("home", false)) app.closeToHome()
         if (intent.getBooleanExtra("settings", false)) app.openSettings()
+        intent.getStringExtra("tool")?.let { t -> Screen.entries.firstOrNull { it.name.equals(t, true) }?.let { app.openTool(it) } }
     }
 }
 
@@ -90,6 +92,18 @@ private fun Root(app: PhoneApp) {
                 val f = app.file
                 if (f != null) ReaderScreen(app, f) else androidx.compose.runtime.LaunchedEffect(Unit) { app.screen = Screen.Home }
             }
+            Screen.Tools -> ToolsScreen(app)
+            Screen.Merge -> MergeScreen(app)
+            Screen.Split -> SplitScreen(app)
+            Screen.Organise -> {
+                val f = app.file
+                if (f != null) OrganiseScreen(app, f) else androidx.compose.runtime.LaunchedEffect(Unit) { app.screen = Screen.Home }
+            }
+            Screen.Compress -> CompressScreen(app)
+            Screen.Protect -> ProtectScreen(app)
+            Screen.Ocr -> OcrScreen(app)
+            Screen.Convert -> ConvertScreen(app)
+            Screen.Batch -> BatchScreen(app)
             Screen.Settings -> {
                 val back = { app.screen = if (app.settingsFrom == Screen.Reader && app.file != null) Screen.Reader else Screen.Home }
                 BackHandler(onBack = back)

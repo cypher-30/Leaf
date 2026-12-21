@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -98,11 +100,13 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     var linkProblem by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var certOpen by remember { mutableStateOf(false) }
+    var fileTool by remember { mutableStateOf<FileTool?>(null) }
     val tools = remember(file) { ToolState(app, file) }
     val taps = remember(file) { TapState(app, file) }
 
     BackHandler {
         when {
+            fileTool != null -> fileTool = null
             panel != null -> panel = null
             tools.tool != null -> tools.tool = null
             editing -> editing = false
@@ -171,7 +175,13 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                         items = listOfNotNull(
                             "Go to a page" to { goTo = true },
                             ("Save" to { app.save() }).takeIf { file.dirty && !file.locked },
+                            "Organise pages" to { app.openTool(Screen.Organise) },
+                            "Split this file" to { app.splitState = SplitState(app, app.scope).also { it.chooseOpen(file) }; app.openTool(Screen.Split) },
                             "Sign with a certificate" to { certOpen = true },
+                            "Document details" to { fileTool = FileTool.Details },
+                            "Watermark, header and page numbers" to { fileTool = FileTool.Marks },
+                            "Make notes part of the page" to { fileTool = FileTool.Flatten },
+                            "Remove hidden details" to { fileTool = FileTool.Hidden },
                             "Save a copy" to { app.saveRefused = SaveRefused("Leaf writes this file, with any changes, to a new file you choose. The original stays as it is.") },
                             app.shareIntent()?.let { i -> "Share this file" to { ctx.startActivity(i) } },
                             "Settings" to { app.rememberPlace(); app.openSettings() },
@@ -194,6 +204,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
 
         panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce) }
         app.busy?.let { b -> BusyBar(b.label, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = LeafSpace.s10.dp + LeafSpace.s4.dp)) }
+        fileTool?.let { t -> FileToolPage(app, file, t) { fileTool = null } }
     }
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
@@ -232,7 +243,7 @@ private fun MoreMenu(onDismiss: () -> Unit, items: List<Pair<String, () -> Unit>
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.lg.dp)
     Popup(alignment = Alignment.TopEnd, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(Modifier.background(c.surface, shape).border(1.dp, c.border, shape).padding(vertical = LeafSpace.s2.dp)) {
+        Column(Modifier.background(c.surface, shape).border(1.dp, c.border, shape).menuScroll().padding(vertical = LeafSpace.s2.dp)) {
             for ((label, action) in items) Box(
                 Modifier.defaultMinSize(minWidth = (LeafSpace.s10 * 4).dp, minHeight = LeafSpace.s10.dp).clickable(role = Role.Button) { onDismiss(); action() }
                     .padding(horizontal = LeafSpace.s5.dp),
@@ -392,6 +403,10 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
 private fun Offset.isSpecified() = !x.isNaN() && !y.isNaN()
 
 private const val SEARCH_WAIT_MS = 350L
+
+/** A long menu scrolls instead of running off a short screen. */
+@Composable
+private fun Modifier.menuScroll(): Modifier = heightIn(max = (LeafSpace.s10 * 12).dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
 
 /**
  * What the finger is making on page [i] (at [x], [y], [w] x [h] on screen) before it becomes a note: marked words, the line being drawn,

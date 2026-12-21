@@ -52,6 +52,7 @@ fun HomeScreen(app: PhoneApp, onOpenPicker: () -> Unit) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
                     LeafButton("Open a PDF", onOpenPicker, Modifier.fillMaxWidth(), primary = true, icon = LeafIcons.FolderOpen, enabled = app.opening == null)
+                    LeafButton("Tools: merge, split and more", { app.openTool(Screen.Tools) }, Modifier.fillMaxWidth(), icon = LeafIcons.GridView)
                     Txt("Leaf works offline. Your files never leave this phone.", Leaf.type.caption, c.textMuted)
                 }
             }
