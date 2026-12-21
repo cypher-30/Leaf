@@ -163,10 +163,10 @@ private fun PictureRow(app: PhoneApp, file: OpenFile, im: PageImage, n: Int, onS
         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
             LeafButton("Save it…", onSave, Modifier.weight(1f))
             LeafButton("Read its words", onRead, Modifier.weight(1f))
-            if (im.cannotEdit == null) {
-                LeafButton("Swap…", onSwap, Modifier.weight(1f), enabled = app.busy == null)
-                LeafButton("Take off", onRemove, Modifier.weight(1f), enabled = app.busy == null, danger = true)
-            }
+        }
+        if (im.cannotEdit == null) Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+            LeafButton("Swap it…", onSwap, Modifier.weight(1f), enabled = app.busy == null)
+            LeafButton("Take off", onRemove, Modifier.weight(1f), enabled = app.busy == null, danger = true)
         }
     }
 }

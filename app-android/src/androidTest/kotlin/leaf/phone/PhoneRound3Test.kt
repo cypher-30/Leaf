@@ -245,9 +245,8 @@ class PhoneRound3Test {
         rule.onNodeWithContentDescription("Done editing").performClick()
         rule.onNodeWithContentDescription("More").performClick()
         pick("Links in this file")
-        waitFor("Page 11")
-        // the sample's contents page also links to page 11; page 1 (the new link) is listed first
-        rule.onAllNodes(hasContentDescription("Delete the link to Page 11"))[0].performScrollTo().performClick()
+        waitFor("On page 1")
+        rule.onNodeWithContentDescription("Delete the link on page 1 that goes to page 11").performScrollTo().performClick()
         rule.onNode(hasText("Delete") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
         rule.waitUntil(15_000) { f.doc.linkSpots().size == before }
     }

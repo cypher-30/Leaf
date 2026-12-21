@@ -108,9 +108,9 @@ fun LinksPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
             else -> {
                 Hint("Tap a link to change where it goes. To make a new one, use Link in the editing tools.")
                 for ((page, onPage) in list.groupBy { it.page }.toSortedMap()) {
-                    SectionTitle("Page ${page + 1}")
+                    SectionTitle("On page ${page + 1}")
                     for (s in onPage) {
-                        val where = when { s.uri != null -> s.uri!!; s.destPage != null -> "Page ${s.destPage!! + 1}"; else -> "Something Leaf cannot change (a script or another file)" }
+                        val where = when { s.uri != null -> "Opens ${s.uri!!.removePrefix("mailto:")}"; s.destPage != null -> "Goes to page ${s.destPage!! + 1}"; else -> "Something Leaf cannot change (a script or another file)" }
                         Row(
                             Modifier.fillMaxWidth().defaultMinSize(minHeight = LeafSpace.s10.dp).background(c.surface, RoundedCornerShape(LeafRadius.md.dp))
                                 .clickable(enabled = !s.other, role = Role.Button, onClickLabel = "Change the link") { changing = s }
@@ -118,7 +118,7 @@ fun LinksPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Txt(where, Leaf.type.body, if (s.other) c.textMuted else c.text, Modifier.weight(1f).padding(vertical = LeafSpace.s2.dp), maxLines = 2)
-                            IconBtn(LeafIcons.Delete, "Delete the link to $where", { deleting = s }, enabled = app.busy == null)
+                            IconBtn(LeafIcons.Delete, "Delete the link on page ${s.page + 1} that ${where.replaceFirstChar { it.lowercase() }}", { deleting = s }, enabled = app.busy == null)
                         }
                     }
                 }

@@ -87,4 +87,30 @@ class PhoneShotsTest {
             }
         } finally { rule.runOnUiThread { app.chooseTheme(before) } }
     }
+
+    @Test fun fileToolPagesInLightAndDark() {
+        val before = app.theme
+        val report = Uri.fromFile(File(rule.activity.cacheDir, "shots-report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val pages = listOf("Edit the contents list" to "contents-edit", "Links in this file" to "links", "Pictures on this page" to "pictures",
+            "Change colours" to "colours", "Pages per sheet and booklets" to "sheets", "Put another PDF on the pages" to "overlay", "Files inside this PDF" to "files-inside")
+        try {
+            for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+                val tag = theme.name.lowercase()
+                rule.runOnUiThread { app.chooseTheme(theme); app.open(report) }
+                rule.waitUntil(20_000) { app.file?.reader != null && rule.onAllNodes(hasContentDescription("More")).fetchSemanticsNodes().isNotEmpty() } // reopening keeps the page it was on
+                rule.runOnUiThread { app.file!!.reader.goToPage(2, reduceMotion = true) } // page 3 has a picture
+                waitFor("Page 3 of 11")
+                for ((item, name) in pages) {
+                    rule.onNodeWithContentDescription("More").performClick()
+                    val n = rule.onNodeWithText(item); runCatching { n.performScrollTo() }; n.performClick()
+                    rule.waitUntil(20_000) { rule.onAllNodes(hasText("Looking for", substring = true) or hasText("Reading the", substring = true)).fetchSemanticsNodes().isEmpty() }
+                    if (name == "pictures") rule.waitUntil(20_000) { rule.onAllNodes(hasContentDescription("Picture 1")).fetchSemanticsNodes().isNotEmpty() } // its small picture
+                    shot("$name-$tag")
+                    rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+                    rule.waitForIdle()
+                }
+                rule.runOnUiThread { app.closeToHome(discard = true) }
+            }
+        } finally { rule.runOnUiThread { app.chooseTheme(before) } }
+    }
 }
