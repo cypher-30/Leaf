@@ -46,6 +46,7 @@ val windowsOnly = listOf(
 val portedEngine by tasks.registering(Sync::class) {
     from(rootProject.file("pdf-engine-jvm/src/main/kotlin")) { exclude(windowsOnly.map { "**/$it" }) }
     into(layout.buildDirectory.dir("portedEngine"))
+    inputs.file(project.buildFile) // Gradle does not track the text filters below: a changed filter must still make a fresh copy
     filter { line -> line.replace("org.apache.pdfbox", "com.tom_roush.pdfbox").replace("org.apache.fontbox", "com.tom_roush.fontbox") }
 }
 tasks.named("preBuild") { dependsOn(portedEngine) }
@@ -70,6 +71,7 @@ val phoneTests = listOf(
 val portedTests by tasks.registering(Sync::class) {
     from(rootProject.file("pdf-engine-jvm/src/test/kotlin")) { include(phoneTests.map { "$it.kt" }) }
     into(layout.buildDirectory.dir("portedTests"))
+    inputs.file(project.buildFile) // as above: a stale copy once kept an old "OCR comes later" skip after the filter was gone
     filter { line ->
         line.replace("org.apache.pdfbox", "com.tom_roush.pdfbox").replace("org.apache.fontbox", "com.tom_roush.fontbox")
             .replace("java.io.File(\"../testdata/", "File(\"../testdata/").replace("File(\"../testdata/", "leaf.phonetest.phoneTestFile(\"")

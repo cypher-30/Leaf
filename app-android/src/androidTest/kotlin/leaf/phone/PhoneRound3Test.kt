@@ -326,4 +326,43 @@ class PhoneRound3Test {
         tap("Put the colours back")
         rule.waitUntil(20_000) { f.doc.pageMarks().count(PageMarkKind.Colour) == 0 }
     }
+
+    @Test fun twoPagesGoOnEachSheetAndUndoBringsThePagesBack() {
+        openReport()
+        val f = app.file!!
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Pages per sheet and booklets").performScrollTo().performClick()
+        tap("Arrange the pages")
+        rule.waitUntil(30_000) { f.doc.view.pageCount == 6 }
+        waitFor("of 6")
+        rule.runOnUiThread { app.undo() }
+        rule.waitUntil(30_000) { f.doc.view.pageCount == 11 }
+    }
+
+    @Test fun anotherPdfIsPutOnThePages() {
+        openReport()
+        val f = app.file!!
+        fun bees() = Regex("Honey Bee").findAll(f.doc.view.text(0)).count()
+        val before = bees()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Put another PDF on the pages").performScrollTo().performClick()
+        tap("Use r3-leaf-test-1-report.pdf")
+        waitFor("11 pages")
+        tap("Put it on the pages")
+        rule.waitUntil(30_000) { bees() > before }
+    }
+
+    @Test fun aFileInsideThePdfIsListedAndTakenOut() {
+        openReport()
+        val f = app.file!!
+        rule.runOnUiThread { app.edit("Adding", { it.addAttachment("notes.txt", "hello".toByteArray()) }) }
+        rule.waitUntil(15_000) { f.doc.attachments().any { it.name == "notes.txt" } }
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Files inside this PDF").performScrollTo().performClick()
+        waitFor("notes.txt")
+        tap("Take it out")
+        waitFor("Take notes.txt out of the PDF?")
+        rule.onNode(hasText("Take it out") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        rule.waitUntil(15_000) { f.doc.attachments().none { it.name == "notes.txt" } }
+    }
 }

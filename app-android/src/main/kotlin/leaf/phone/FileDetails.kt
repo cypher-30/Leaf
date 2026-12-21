@@ -33,7 +33,7 @@ import leaf.ui.theme.LeafSpace
 
 /** The tools that change the open file as a whole, each a full page over the reader. */
 enum class FileTool(val label: String) {
-    Details("Document details"), Contents("Edit the contents list"), Links("Links in this file"), Pictures("Pictures on this page"), Colours("Change colours"), Hidden("Remove hidden details"), Flatten("Make notes part of the page"), Marks("Watermark, header and page numbers"),
+    Details("Document details"), Contents("Edit the contents list"), Links("Links in this file"), Pictures("Pictures on this page"), Colours("Change colours"), Sheets("Pages per sheet and booklets"), Overlay("Put another PDF on the pages"), Attachments("Files inside this PDF"), Hidden("Remove hidden details"), Flatten("Make notes part of the page"), Marks("Watermark, header and page numbers"),
 }
 
 @Composable
@@ -43,6 +43,9 @@ fun FileToolPage(app: PhoneApp, file: OpenFile, tool: FileTool, onClose: () -> U
     FileTool.Links -> LinksPage(app, file, onClose)
     FileTool.Pictures -> PicturesPage(app, file, onClose)
     FileTool.Colours -> ColoursPage(app, file, onClose)
+    FileTool.Sheets -> SheetsPage(app, file, onClose)
+    FileTool.Overlay -> OverlayPage(app, file, onClose)
+    FileTool.Attachments -> AttachmentsPage(app, file, onClose)
     FileTool.Hidden -> HiddenPage(app, file, onClose)
     FileTool.Flatten -> FlattenPage(app, file, onClose)
     FileTool.Marks -> MarksPage(app, file, onClose)
@@ -248,6 +251,75 @@ private fun ColoursPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
             Field(range, { range = it }, "Pages: all (or for example 2-$n)", label = "Pages to change", error = pages == null)
             if (pages == null) Hint((leaf.pdf.parsePageRange(range, n) as leaf.pdf.RangeResult.Problem).message)
         }
+        AppliedNote(file)
+    }
+}
+
+// ---- Pages per sheet, booklet, one long page ----
+
+private enum class SheetWay(val label: String, val help: String) {
+    Several("Several pages on each sheet", "For example 2 or 4 pages on one side of paper, to print less."),
+    Booklet("Booklet", "Pages put in order so the printed sheets, folded in half, read as a little book."),
+    OnePage("One long page", "Every page one under the other on a single page, for reading on a screen."),
+}
+
+@Composable
+private fun SheetsPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
+    var way by remember { mutableStateOf(SheetWay.Several) }
+    var per by remember { mutableStateOf(2) }
+    var paper by remember { mutableStateOf(leaf.pdf.SheetPaper.A4) }
+    var border by remember { mutableStateOf(true) }
+    ToolPage("Pages per sheet and booklets", onBack = onClose, footer = {
+        LeafButton("Arrange the pages", {
+            when (way) {
+                SheetWay.Several -> {
+                    val (cols, rows, landscape) = when (per) { 2 -> Triple(2, 1, true); 4 -> Triple(2, 2, false); 6 -> Triple(3, 2, true); else -> Triple(4, 4, false) }
+                    app.edit("Arranging the pages", { it.arrangeSheets(leaf.pdf.SheetSpec(cols, rows, paper, landscape, border = border)) }, after = { app.toast = "Done: $per pages on each sheet. Undo takes it back." })
+                }
+                SheetWay.Booklet -> app.edit("Making the booklet", { it.makeBooklet(paper) }, after = { app.toast = "Booklet made. Print on both sides, flipping on the short edge, then fold. Undo takes it back." })
+                SheetWay.OnePage -> app.edit("Joining the pages", { it.joinIntoOnePage() }, after = { app.toast = "All pages are now one long page. Undo takes it back." })
+            }
+        }, Modifier.fillMaxWidth(), primary = true, enabled = app.busy == null)
+    }) {
+        Hint("This changes every page of the open file. Links, contents entries and form fields of the joined pages are not kept. Undo takes it back.")
+        ChoiceList(SheetWay.entries.map { Triple(it, it.label, it.help) }, way, { way = it })
+        if (way == SheetWay.Several) {
+            SectionTitle("Pages on each sheet")
+            Segmented(listOf(2 to "2", 4 to "4", 6 to "6", 16 to "16"), per, { per = it })
+            TickRow("A thin line round each page", null, border, { border = it })
+        }
+        if (way != SheetWay.OnePage) {
+            SectionTitle("Paper")
+            ChoiceList(leaf.pdf.SheetPaper.entries.map { Triple(it, it.label, null) }, paper, { paper = it })
+        }
+        AppliedNote(file)
+    }
+}
+
+// ---- Put another PDF on the pages ----
+
+@Composable
+private fun OverlayPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
+    val other = remember { OneFile(app, app.scope) }
+    var behind by remember { mutableStateOf(false) }
+    var repeat by remember { mutableStateOf(true) }
+    var range by remember { mutableStateOf("") }
+    val n = file.reader.pageCount
+    val pages = when (val r = leaf.pdf.parsePageRange(range, n)) { is leaf.pdf.RangeResult.Pages -> r.pages; else -> null }
+    ToolPage("Put another PDF on the pages", onBack = onClose, footer = {
+        LeafButton("Put it on the pages", {
+            val src = other.source?.takeIf { it.pages > 0 } ?: return@LeafButton; val ps = pages ?: return@LeafButton
+            app.edit("Putting the PDF on the pages", { it.overlayPdf(src.file, behind, ps, repeat) }, after = { app.toast = "Done. Undo takes it off." })
+        }, Modifier.fillMaxWidth(), primary = true, enabled = app.busy == null && (other.source?.pages ?: 0) > 0 && pages != null)
+    }) {
+        Hint("For example a letterhead or a form's background: its first page goes on the first chosen page, and so on.")
+        SectionTitle("The PDF to put on")
+        ChooseSource(app, other)
+        if (other.source?.pages == 0) Hint("That file needs a password to open. Take the password off first (Tools, Passwords).")
+        ChoiceList(listOf(Triple(false, "On top of the pages", "Its marks show over the words."), Triple(true, "Behind the pages", "Like printed paper: the words show over it.")), behind, { behind = it })
+        TickRow("Start again from its first page when it runs out", "Handy for a one-page letterhead.", repeat, { repeat = it })
+        Field(range, { range = it }, "Pages: all (or for example 2-$n)", label = "Pages to put it on", error = pages == null)
+        if (pages == null) Hint((leaf.pdf.parsePageRange(range, n) as leaf.pdf.RangeResult.Problem).message)
         AppliedNote(file)
     }
 }
