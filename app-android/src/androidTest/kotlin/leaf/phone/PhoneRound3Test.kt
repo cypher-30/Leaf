@@ -295,4 +295,23 @@ class PhoneRound3Test {
         rule.waitUntil(20_000) { f.doc.view.text(0).contains("CASE-000001") }
         assertTrue(f.doc.view.text(10).contains("CASE-000011"), "the last page has the eleventh number")
     }
+
+    @Test fun aPictureOnThePageIsShownAndTakenOffAndUndoPutsItBack() {
+        openReport()
+        val f = app.file!!
+        val page = (0 until 11).first { f.doc.pageImages(it).isNotEmpty() }
+        val before = f.doc.pageImages(page).size
+        rule.runOnUiThread { f.reader.goToPage(page, reduceMotion = true) }
+        waitFor("Page ${page + 1} of 11")
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Pictures on this page").performClick()
+        waitFor("Picture 1")
+        waitFor("pixels")
+        rule.onAllNodes(hasText("Take off") and hasClickAction())[0].performScrollTo().performClick()
+        waitFor("Take this picture off?")
+        rule.onNode(hasText("Take it off") and hasClickAction()).performClick()
+        rule.waitUntil(15_000) { f.doc.pageImages(page).size == before - 1 }
+        rule.runOnUiThread { app.undo() }
+        rule.waitUntil(15_000) { f.doc.pageImages(page).size == before }
+    }
 }

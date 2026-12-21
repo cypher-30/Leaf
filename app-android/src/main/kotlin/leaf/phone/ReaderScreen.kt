@@ -184,6 +184,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                             "Sign with a certificate" to { certOpen = true },
                             "Edit the contents list" to { fileTool = FileTool.Contents },
                             "Links in this file" to { fileTool = FileTool.Links },
+                            "Pictures on this page" to { fileTool = FileTool.Pictures },
                             "Document details" to { fileTool = FileTool.Details },
                             "Watermark, header and page numbers" to { fileTool = FileTool.Marks },
                             "Make notes part of the page" to { fileTool = FileTool.Flatten },

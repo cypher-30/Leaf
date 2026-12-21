@@ -33,7 +33,7 @@ import leaf.ui.theme.LeafSpace
 
 /** The tools that change the open file as a whole, each a full page over the reader. */
 enum class FileTool(val label: String) {
-    Details("Document details"), Contents("Edit the contents list"), Links("Links in this file"), Hidden("Remove hidden details"), Flatten("Make notes part of the page"), Marks("Watermark, header and page numbers"),
+    Details("Document details"), Contents("Edit the contents list"), Links("Links in this file"), Pictures("Pictures on this page"), Hidden("Remove hidden details"), Flatten("Make notes part of the page"), Marks("Watermark, header and page numbers"),
 }
 
 @Composable
@@ -41,6 +41,7 @@ fun FileToolPage(app: PhoneApp, file: OpenFile, tool: FileTool, onClose: () -> U
     FileTool.Details -> DetailsPage(app, file, onClose)
     FileTool.Contents -> ContentsEditPage(app, file, onClose)
     FileTool.Links -> LinksPage(app, file, onClose)
+    FileTool.Pictures -> PicturesPage(app, file, onClose)
     FileTool.Hidden -> HiddenPage(app, file, onClose)
     FileTool.Flatten -> FlattenPage(app, file, onClose)
     FileTool.Marks -> MarksPage(app, file, onClose)
