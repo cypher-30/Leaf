@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +54,7 @@ fun PicturesPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
     var target by remember { mutableStateOf<PageImage?>(null) }
     var removing by remember { mutableStateOf<PageImage?>(null) }
     var saving by remember { mutableStateOf<Pair<File, String>?>(null) }
+    var reading by remember { mutableStateOf<String?>(null) } // null: not asked; "": reading now; otherwise the words found
     LaunchedEffect(file.revision, page) { list = withContext(Dispatchers.IO) { runCatching { file.doc.pageImages(page) }.getOrDefault(emptyList()) } }
     val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/*")) { uri ->
         val (f, _) = saving ?: return@rememberLauncherForActivityResult
@@ -91,8 +95,35 @@ fun PicturesPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
                         }
                     },
                     onSwap = { target = im; pick.launch("image/*") },
+                    onRead = {
+                        reading = ""
+                        app.scope.launch {
+                            val words = withContext(Dispatchers.IO) {
+                                runCatching { leaf.pdf.jvm.PdfBoxTools.readPictureText(file.doc.extractImage(im.page, im.id).bytes, listOf("eng")) }.getOrElse { "\u0000" + (it.message ?: "Leaf could not read this picture.") }
+                            }
+                            reading = words
+                        }
+                    },
                     onRemove = { removing = im })
             }
+        }
+    }
+    reading?.let { words ->
+        val ctxClip = LocalContext.current
+        val failed = words.startsWith("\u0000")
+        LeafDialog(if (words.isEmpty()) "Reading the picture…" else "Words in the picture", { if (words.isNotEmpty()) reading = null }, content = {
+            when {
+                words.isEmpty() -> Txt("Leaf is reading it on this phone. This can take a few seconds.", Leaf.type.body)
+                failed -> Txt(words.drop(1), Leaf.type.body)
+                words.isBlank() -> Txt("Leaf found no words in this picture.", Leaf.type.body)
+                else -> Txt(words.trim().take(4000), Leaf.type.body, modifier = Modifier.heightIn(max = (LeafSpace.s10 * 8).dp).verticalScroll(rememberScrollState()))
+            }
+        }) {
+            if (words.isNotBlank() && !failed) LeafButton("Copy", {
+                val cm = ctxClip.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Words in the picture", words.trim())); app.toast = "Copied."
+            })
+            if (words.isNotEmpty()) LeafButton("Close", { reading = null }, primary = true)
         }
     }
     removing?.let { im ->
@@ -104,7 +135,7 @@ fun PicturesPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
 }
 
 @Composable
-private fun PictureRow(app: PhoneApp, file: OpenFile, im: PageImage, n: Int, onSave: () -> Unit, onSwap: () -> Unit, onRemove: () -> Unit) {
+private fun PictureRow(app: PhoneApp, file: OpenFile, im: PageImage, n: Int, onSave: () -> Unit, onSwap: () -> Unit, onRemove: () -> Unit, onRead: () -> Unit) {
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.md.dp)
     val thumb by produceState<ImageBitmap?>(null, im.id, file.revision) {
@@ -131,6 +162,7 @@ private fun PictureRow(app: PhoneApp, file: OpenFile, im: PageImage, n: Int, onS
         }
         Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
             LeafButton("Save it…", onSave, Modifier.weight(1f))
+            LeafButton("Read its words", onRead, Modifier.weight(1f))
             if (im.cannotEdit == null) {
                 LeafButton("Swap…", onSwap, Modifier.weight(1f), enabled = app.busy == null)
                 LeafButton("Take off", onRemove, Modifier.weight(1f), enabled = app.busy == null, danger = true)

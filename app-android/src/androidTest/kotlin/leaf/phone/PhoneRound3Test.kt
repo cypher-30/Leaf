@@ -365,4 +365,15 @@ class PhoneRound3Test {
         rule.onNode(hasText("Take it out") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
         rule.waitUntil(15_000) { f.doc.attachments().none { it.name == "notes.txt" } }
     }
+
+    @Test fun theWordsInAScannedPictureAreReadOnThePhone() {
+        rule.runOnUiThread { app.open(file("leaf-test-3-scan.pdf")) }
+        waitFor("Page 1 of")
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Pictures on this page").performScrollTo().performClick()
+        waitFor("Picture 1")
+        tap("Read its words")
+        waitFor("Words in the picture", 90_000)
+        assertTrue(rule.onAllNodes(hasText("Greenway", substring = true) or hasText("beetroot", substring = true) or hasText("Hosepipes", substring = true)).fetchSemanticsNodes().isNotEmpty(), "words from the scan were read")
+    }
 }
