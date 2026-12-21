@@ -104,6 +104,7 @@ private fun Root(app: PhoneApp) {
             Screen.Ocr -> OcrScreen(app)
             Screen.Convert -> ConvertScreen(app)
             Screen.Batch -> BatchScreen(app)
+            Screen.Scan -> ConvertScreen(app, ConvertWay.FromPictures)
             Screen.Settings -> {
                 val back = { app.screen = if (app.settingsFrom == Screen.Reader && app.file != null) Screen.Reader else Screen.Home }
                 BackHandler(onBack = back)

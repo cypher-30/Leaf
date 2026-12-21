@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -186,5 +188,38 @@ class PhoneRound3Test {
         val left = app.file!!.doc.sanitiseSurvey()
         assertEquals(0, left.count(leaf.pdf.SanitiseItem.Scripts), "scripts gone")
         assertEquals(0, left.count(leaf.pdf.SanitiseItem.Attachments), "attached file gone")
+    }
+
+    @Test fun blackOutMakesACopyWhereTheWordsAreGone() {
+        openReport()
+        rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()
+        waitFor("Editing")
+        tap("Black out")
+        waitFor("No areas chosen yet")
+        val f = app.file!!
+        val run = f.doc.view.textRuns(0).first { it.text.length > 4 }
+        val pages = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
+        pages.performTouchInput { swipe(f.reader.screenOf(0, run.rect.left - 0.01f, run.rect.top - 0.005f), f.reader.screenOf(0, run.rect.right + 0.01f, run.rect.bottom + 0.005f), 500) }
+        waitFor("1 area chosen")
+        tap("Black out…")
+        waitFor("Black out 1 area?")
+        rule.onNode(hasText("Keep the rest of those pages searchable") and hasClickAction()).performClick() // off: faster here
+        rule.onNode(hasText("Black out") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        waitFor("Blacked out 1 area on 1 page", 60_000)
+        rule.onNode(hasText("Save it…") and hasClickAction()).assertExists()
+        assertTrue(f.doc.view.text(0).contains(run.text), "the open file still shows everything")
+    }
+
+    @Test fun readAloudStartsOnThisPageAndStops() {
+        openReport()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Read aloud from this page").performClick()
+        rule.waitUntil(20_000) {
+            rule.onAllNodes(hasText("Reading page 1 aloud")).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodes(hasText("Could not read aloud")).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (rule.onAllNodes(hasText("Reading page 1 aloud")).fetchSemanticsNodes().isNotEmpty()) {
+            rule.onNodeWithContentDescription("Stop reading aloud").performClick()
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText("Reading page 1 aloud")).fetchSemanticsNodes().isEmpty() }
+        } // a phone without a voice says so plainly instead (checked by the text above)
     }
 }

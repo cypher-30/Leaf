@@ -10,6 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,6 +32,7 @@ class ToolEntry(val screen: Screen, val icon: ImageVector, val title: String, va
 
 /** The tools that make new files from files, in the order people reach for them. */
 val phoneTools = listOf(
+    ToolEntry(Screen.Scan, LeafIcons.Image, "Scan paper", "Photograph pages with the camera and make a PDF."),
     ToolEntry(Screen.Merge, LeafIcons.CallMerge, "Merge files", "Join several PDFs into one, or mix fronts and backs."),
     ToolEntry(Screen.Split, LeafIcons.CallSplit, "Split a file", "Make several smaller PDFs from one."),
     ToolEntry(Screen.Compress, LeafIcons.Compress, "Make a file smaller", "For email and uploads: redraws large pictures."),
@@ -37,9 +45,35 @@ val phoneTools = listOf(
 /** Tools: one list of everything that works on whole files. */
 @Composable
 fun ToolsScreen(app: PhoneApp) {
+    var blank by remember { mutableStateOf(false) }
     ToolPage("Tools", onBack = { app.screen = Screen.Home }) {
         Hint("Each tool makes a new file. The files you choose are never changed.")
         for (t in phoneTools) ToolRow(t.icon, t.title, t.does) { app.openTool(t.screen) }
+        ToolRow(LeafIcons.Add, "New blank PDF", "Empty pages to write or draw on.") { blank = true }
+    }
+    if (blank) BlankPdfDialog(app) { blank = false }
+}
+
+/** New blank PDF: paper and page count, then Android's Save-as screen; the new file opens. */
+@Composable
+private fun BlankPdfDialog(app: PhoneApp, onClose: () -> Unit) {
+    var paper by remember { mutableStateOf(leaf.pdf.BlankPaper.entries.first()) }
+    var pages by remember { mutableStateOf("1") }
+    val n = pages.toIntOrNull()?.takeIf { it in 1..500 }
+    val save = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri == null || n == null) return@rememberLauncherForActivityResult
+        onClose()
+        app.scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { val f = java.io.File(app.files.runFolder(), "blank.pdf"); leaf.pdf.jvm.PdfBoxTools.blankPdf(paper, n, f); app.files.copyOut(f, uri) }.isSuccess }
+            if (ok) app.open(uri) else app.problem = Problem("Could not make the file", "Android did not let Leaf write the new file there. Choose another place.")
+        }
+    }
+    LeafDialog("New blank PDF", onClose, content = {
+        Segmented(leaf.pdf.BlankPaper.entries.map { it to it.label }, paper, { paper = it })
+        Field(pages, { pages = it.filter(Char::isDigit).take(3) }, "Pages, 1 to 500", number = true, error = n == null)
+    }) {
+        LeafButton("Cancel", onClose)
+        LeafButton("Make it…", { save.launch("Blank.pdf") }, primary = true, enabled = n != null)
     }
 }
 

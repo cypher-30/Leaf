@@ -262,16 +262,18 @@ private const val PHONE_SLOWER = 3
 
 // ---- Convert ----
 
-private enum class ConvertWay(val label: String, val help: String) {
+enum class ConvertWay(val label: String, val help: String) {
     ToPictures("PDF to pictures", "Each page becomes a PNG or JPG picture."),
     FromPictures("Pictures to PDF", "Photos or pictures become the pages of one PDF."),
     ToText("PDF to text", "The words of a PDF as a text, Markdown or web page file."),
 }
 
 @Composable
-fun ConvertScreen(app: PhoneApp) {
+fun ConvertScreen(app: PhoneApp, startWay: ConvertWay = ConvertWay.ToPictures) {
     val s = remember { OneFile(app, app.scope) }
-    var way by remember { mutableStateOf(ConvertWay.ToPictures) }
+    var way by remember { mutableStateOf(startWay) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var shooting by remember { mutableStateOf<File?>(null) }
     var format by remember { mutableStateOf(PictureFormat.Png) }
     var detail by remember { mutableStateOf(PictureDetail.Normal) }
     var fit by remember { mutableStateOf(PageFit.A4) }
@@ -301,6 +303,12 @@ fun ConvertScreen(app: PhoneApp) {
             for (u in uris) runCatching { withContext(Dispatchers.IO) { app.files.nameOf(u) to app.files.copyIn(u, dir) } }.onSuccess { pictures += it }
             adding = false
         }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = shooting; shooting = null
+        if (f == null) return@rememberLauncherForActivityResult
+        if (!ok) { f.delete(); return@rememberLauncherForActivityResult }
+        scope.launch { if (withContext(Dispatchers.IO) { Photos.upright(f) }) pictures += "Photo ${pictures.size + 1}" to f else f.delete() }
     }
     val ready = when (way) { ConvertWay.FromPictures -> pictures.isNotEmpty() && !adding; else -> s.source?.let { it.protection != Protection.NeedsPassword } == true }
     ToolPage("Convert", onBack = { if (!s.job.working) app.backFromTool() }, footer = if (!ready && s.job.stage is ToolStage.Choosing) null else ({
@@ -335,7 +343,12 @@ fun ConvertScreen(app: PhoneApp) {
             ConvertWay.FromPictures -> {
                 pictures.forEachIndexed { i, (name, _) -> FileCard(name, "Page ${i + 1}", actions = { IconBtn(LeafIcons.Close, "Take $name off", { pictures.removeAt(i) }) }) }
                 if (adding) Txt("Adding pictures…", Leaf.type.body, Leaf.colors.textMuted)
-                LeafButton(if (pictures.isEmpty()) "Choose pictures" else "Add more pictures", { pickPictures.launch(arrayOf("image/jpeg", "image/png", "image/webp", "image/bmp", "image/gif")) }, Modifier.fillMaxWidth(), icon = LeafIcons.Image)
+                LeafButton(if (pictures.isEmpty()) "Scan paper with the camera" else "Scan another page", {
+                    val (file, uri) = Photos.newPhoto(ctx); shooting = file
+                    try { camera.launch(uri) } catch (e: android.content.ActivityNotFoundException) { shooting = null; app.toast = "This phone has no camera app Leaf can use." }
+                }, Modifier.fillMaxWidth(), primary = pictures.isEmpty(), icon = LeafIcons.Image)
+                LeafButton(if (pictures.isEmpty()) "Choose pictures" else "Add more pictures", { pickPictures.launch(arrayOf("image/jpeg", "image/png", "image/webp", "image/bmp", "image/gif")) }, Modifier.fillMaxWidth(), icon = LeafIcons.FolderOpen)
+                if (pictures.isEmpty()) Hint("Lay the page flat in good light and fill the photo with it. Each photo becomes one page.")
                 SectionTitle("Page size")
                 ChoiceList(PageFit.entries.map { Triple(it, it.label, it.help) }, fit, { fit = it })
             }

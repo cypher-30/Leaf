@@ -62,7 +62,8 @@ enum class PhoneTool(val label: String, val icon: ImageVector, val hint: String,
     Stamp("Stamp", LeafIcons.Stamp, "Tap the page where the stamp goes.", taps = true),
     Sign("Sign", LeafIcons.Signature, "Tap the page where your signature goes.", taps = true),
     Picture("Picture", LeafIcons.Image, "Tap the page where the picture goes.", taps = true),
-    EditText("Edit text", LeafIcons.Title, "Tap a line of the page's own words to change it.", taps = true);
+    EditText("Edit text", LeafIcons.Title, "Tap a line of the page's own words to change it.", taps = true),
+    BlackOut("Black out", LeafIcons.Redact, "Drag over what must go for good. Nothing changes until you press Black out.");
 
     /** Tools that put down a picture the person chooses or makes first. */
     val picks get() = this == Stamp || this == Sign || this == Picture
@@ -102,6 +103,10 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     var to by mutableStateOf<PagePoint?>(null); private set
     /** A comment or text box being typed. */
     var placing by mutableStateOf<Placing?>(null)
+    /** Areas chosen to black out (redact), kept until they are blacked out into a new copy or cleared. */
+    val blackBoxes = androidx.compose.runtime.mutableStateListOf<leaf.pdf.RedactBox>()
+    /** The person pressed Black out: the question and the run are shown (BlackOut.kt). */
+    var blackOutAsked by mutableStateOf(false)
     private var chars: leaf.pdf.PageChars? = null
     private var first = -1
     private var inkJob: kotlinx.coroutines.Job? = null
@@ -123,7 +128,7 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
                 if (inkPage >= 0 && inkPage != page) flushInk()
                 this.page = page; inkPage = page; stroke = listOf(PagePoint(x, y)); return true
             }
-            PhoneTool.Shapes -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); return true }
+            PhoneTool.Shapes, PhoneTool.BlackOut -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); return true }
             else -> return false
         }
     }
@@ -131,7 +136,7 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     fun move(x: Float, y: Float) {
         when (tool) {
             PhoneTool.Draw -> if (stroke.isNotEmpty()) stroke = stroke + PagePoint(x, y)
-            PhoneTool.Shapes -> if (from != null) to = PagePoint(x, y)
+            PhoneTool.Shapes, PhoneTool.BlackOut -> if (from != null) to = PagePoint(x, y)
             else -> {
                 val c = chars ?: return
                 marked = selectionRects(c, first, nearestChar(c, x, y, file.reader.aspect(page)))
@@ -148,6 +153,13 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
                 stroke = emptyList(); page = -1
                 inkJob?.cancel()
                 inkJob = app.scope.launch { delay(INK_PAUSE_MS); flushInk() }
+                return
+            }
+            PhoneTool.BlackOut -> {
+                val a = from; val b = to; val p = page
+                clear()
+                if (a == null || b == null || p < 0 || abs(a.x - b.x) < MIN_SHAPE || abs(a.y - b.y) < MIN_SHAPE) return
+                blackBoxes += leaf.pdf.RedactBox(p, minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
                 return
             }
             PhoneTool.Shapes -> {
@@ -220,6 +232,17 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
 
     private fun clear() { marked = emptyList(); page = -1; chars = null; first = -1; from = null; to = null }
 
+    /** How many matches the open search has (Find), for "black out every match". */
+    val foundCount: Int get() = file.reader.hits.size
+
+    /** Adds a black-out box over every match of the open search, a little larger than the words; returns how many were added. */
+    fun addFound(): Int {
+        val pad = 0.002f
+        val add = file.reader.hits.flatMap { h -> h.match.rects.map { r -> leaf.pdf.RedactBox(h.page, (r.left - pad).coerceAtLeast(0f), (r.top - pad).coerceAtLeast(0f), (r.right + pad).coerceAtMost(1f), (r.bottom + pad).coerceAtMost(1f)) } }
+        blackBoxes += add
+        return add.size
+    }
+
     companion object {
         const val PEN_WIDTH_PT = 3f
         const val TEXT_SIZE_PT = 14f
@@ -247,8 +270,9 @@ fun ToolBar(tools: ToolState, modifier: Modifier = Modifier) {
                     if (t.picks) LeafButton(if (tools.ready == null) "Choose" else "Change", { tools.choosing = true })
                 }
                 if (t == PhoneTool.Shapes) Segmented(ShapeKind.entries.map { it to shapeLabel(it) }, tools.shape, { tools.shape = it })
+                if (t == PhoneTool.BlackOut) BlackOutControls(tools)
                 val markerTool = t.markup == MarkupKind.Highlight
-                if (!t.picks) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
+                if (!t.picks && t != PhoneTool.BlackOut) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
             }
         }
         Row(

@@ -101,6 +101,8 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     var editing by remember { mutableStateOf(false) }
     var certOpen by remember { mutableStateOf(false) }
     var fileTool by remember { mutableStateOf<FileTool?>(null) }
+    val readAloud = remember { ReadAloud(ctx, app) }
+    androidx.compose.runtime.DisposableEffect(readAloud) { onDispose { readAloud.release() } }
     val tools = remember(file) { ToolState(app, file) }
     val taps = remember(file) { TapState(app, file) }
 
@@ -174,6 +176,8 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                         onDismiss = { menu = false },
                         items = listOfNotNull(
                             "Go to a page" to { goTo = true },
+                            "Print" to { printOpenFile(ctx, app, file) },
+                            (if (readAloud.reading) "Stop reading aloud" to { readAloud.stop() } else "Read aloud from this page" to { readAloud.start(file, r.currentPage) }),
                             ("Save" to { app.save() }).takeIf { file.dirty && !file.locked },
                             "Organise pages" to { app.openTool(Screen.Organise) },
                             "Split this file" to { app.splitState = SplitState(app, app.scope).also { it.chooseOpen(file) }; app.openTool(Screen.Split) },
@@ -204,6 +208,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
 
         panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce) }
         app.busy?.let { b -> BusyBar(b.label, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = LeafSpace.s10.dp + LeafSpace.s4.dp)) }
+        ReadAloudBar(readAloud, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (LeafSpace.s10 + LeafSpace.s6).dp))
         fileTool?.let { t -> FileToolPage(app, file, t) { fileTool = null } }
     }
 
@@ -214,6 +219,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     NoteDialog(app, taps, editing)
     TextRunDialog(app, taps)
     if (certOpen) CertSignDialog(app, file, onClose = { certOpen = false })
+    BlackOutFlow(app, file, tools)
     askLink?.let { uri ->
         LeafDialog("Open this web address?", { askLink = null }, content = {
             Txt(uri, Leaf.type.body, maxLines = 4)
@@ -413,6 +419,7 @@ private fun Modifier.menuScroll(): Modifier = heightIn(max = (LeafSpace.s10 * 12
  * lines waiting to be kept, the shape. Lines and shapes show in the pen's own colour, as they will look in the file.
  */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: ToolState, i: Int, x: Float, y: Float, w: Float, h: Float, selection: Color, hair: Float) {
+    for (b in t.blackBoxes) if (b.page == i) drawRect(Color.Black, Offset(x + b.left * w, y + b.top * h), Size((b.right - b.left) * w, (b.bottom - b.top) * h), alpha = 0.85f)
     if (t.page == i) for (b in t.marked) {
         drawRect(selection, Offset(x + b.left * w, y + b.top * h), Size((b.right - b.left) * w, (b.bottom - b.top) * h), alpha = 0.5f, blendMode = BlendMode.Multiply)
     }
@@ -429,6 +436,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: 
     if (t.inkPage == i) t.strokes.forEach(::line)
     if (t.page == i) line(t.stroke)
     val a = t.from; val b = t.to
+    if (t.tool == PhoneTool.BlackOut && t.page == i && a != null && b != null) {
+        drawRect(Color.Black, Offset(x + minOf(a.x, b.x) * w, y + minOf(a.y, b.y) * h), Size(abs(b.x - a.x) * w, abs(b.y - a.y) * h), alpha = 0.6f)
+        return
+    }
     if (t.page == i && a != null && b != null) {
         val ax = x + a.x * w; val ay = y + a.y * h; val bx = x + b.x * w; val by = y + b.y * h
         val st = Stroke(maxOf(width, hair * 2))

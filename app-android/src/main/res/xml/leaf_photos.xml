@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only place Leaf hands an address to another app: the camera writes a scanned page here (Leaf's own cache). -->
+<paths>
+    <cache-path name="photos" path="photos/" />
+</paths>

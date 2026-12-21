@@ -34,5 +34,13 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+        <!-- Scan paper: Android's camera app saves each photo into Leaf's cache through this address (no camera permission needed) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="dev.leaf.app.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/leaf_photos" />
+        </provider>
     </application>
 </manifest>
