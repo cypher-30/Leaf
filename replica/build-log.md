@@ -863,3 +863,15 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
   - One to check by hand: in the light "Make your own stamp" picture, the sheet's buttons are not shown above the keyboard (in the dark one they are). Probably taken while the keyboard was still sliding up.
 - **Data:** Leaf's data was backed up before the run, because the test run uninstalls the app. Build 0.1.249 was then installed and the data put back (a test PDF and the settings file).
 - **Not checked:** the user's hands-on use: pickers, pinch, drawing, save back, TalkBack.
+
+## 2026-12-22: phone splash, icon, screen transitions, press ripple
+- **Splash:** the phone now plays the Windows splash. The drawing moved to `ui-core/.../SplashArt.kt`, which the phone build copies like Tokens.kt; the Windows splash frames render byte-identical. Android 12+'s own launch screen is plain background with bar icons that suit the theme, so the animation follows on directly. It takes no touches and is hidden from TalkBack; with animations turned off it is the short still version.
+- **Icon:** a clear background became black on the Pixel launcher (Android always draws a plate), so the user chose the cream plate with the logo at full size (inside the safe circle).
+- **Transitions (MainActivity):** going deeper (Home > reader > tool or Organise) slides in from the right with a fade; Back slides the other way; tabs fade the new one in over the old, so the tab bar never dims. Built from the motion tokens. Off when Android's animations are off. The reader and Organise "no file, go Home" fallbacks now act only when they are the screen shown, not while sliding out.
+- **Press:** foundation's grey press box is replaced by Android's ripple (`material-ripple-android` 1.12.0, Apache 2.0, the node only, no Material components) in the text colour; in the tab bar the ripple shows inside the pill.
+- **Checked:**
+  - Emulator: the splash frames, light and dark; the ripple and a slide caught mid-way (with animations slowed 10x for the picture, then reset); the launcher icon.
+  - Full phone suite on the emulator: 57/58. The failure was a timing race in the contents-list test (the file is marked unsaved a moment after the entry lands); the test now waits for it and passed twice.
+  - Windows: 461/461.
+  - User's phone: the app's first screen is ready 1.6 to 2.2 s after launch with this debug build, then the 1.75 s animation.
+- **Not checked:** how it feels by hand on the phone (the user's check); a release build's start time.

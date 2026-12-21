@@ -8,5 +8,6 @@
         <item name="android:windowBackground">@color/leaf_window</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/leaf_light_bars</item>
     </style>
 </resources>

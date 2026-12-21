@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.indication
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -64,15 +66,18 @@ private fun TabBar(app: PhoneApp, current: Tab) {
         Row(Modifier.fillMaxWidth().height(LeafTouch.tabBar.dp).navigationBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
             for (t in Tab.entries) {
                 val on = t == current
+                val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Column(
                     Modifier.weight(1f).fillMaxSize()
-                        .clickable(role = Role.Tab, onClickLabel = "Go to ${t.label}") { if (!on) { if (t == Tab.Settings) app.openSettings() else app.screen = t.screen } }
+                        // the whole cell is the touch target; the ripple shows in the pill only, as Android's own tab bars do
+                        .clickable(press, indication = null, role = Role.Tab, onClickLabel = "Go to ${t.label}") { if (!on) { if (t == Tab.Settings) app.openSettings() else app.screen = t.screen } }
                         .semantics { selected = on },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     // the chosen tab's icon sits on a soft green pill, as Material marks the place you are
                     Box(
-                        Modifier.size(LeafTouch.handleWidth.dp * 2, LeafTouch.handleWidth.dp).background(if (on) c.accentSoft else c.surface, RoundedCornerShape(LeafRadius.full.dp)),
+                        Modifier.size(LeafTouch.handleWidth.dp * 2, LeafTouch.handleWidth.dp).clip(RoundedCornerShape(LeafRadius.full.dp))
+                            .background(if (on) c.accentSoft else c.surface).indication(press, androidx.compose.foundation.LocalIndication.current),
                         contentAlignment = Alignment.Center,
                     ) { LeafIcon(t.icon, if (on) c.accent else c.textMuted) }
                     Txt(t.label, Leaf.type.caption, if (on) c.text else c.textMuted, modifier = Modifier.padding(top = LeafSpace.s1.dp), maxLines = 1)

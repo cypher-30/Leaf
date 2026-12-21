@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Android 12+ always shows a launch screen. Leaf's is plain background (no icon), so the Windows splash animation drawn by the app
+      (PhoneSplash) follows it without a jump. Bars stay transparent (global rule against the grey status-bar strip).
+    -->
+    <style name="Theme.Leaf" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/leaf_window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/leaf_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/leaf_light_bars</item>
+        <item name="android:windowSplashScreenBackground">@color/leaf_window</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

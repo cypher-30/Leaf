@@ -17,6 +17,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import leaf.ui.theme.LeafTheme
 import leaf.ui.theme.isLeafDark
 import java.io.File
@@ -85,19 +87,22 @@ private fun Root(app: PhoneApp) {
     }
     val reduceMotion = Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.open(uri) }
+    var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
     LeafTheme(app.theme, reduceMotion) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
-        when (app.screen) {
+        // going deeper slides in from the side, coming back slides the other way, tabs fade (Material's shared-axis pattern)
+        androidx.compose.animation.AnimatedContent(app.screen, transitionSpec = { screenChange(depth(initialState, app), depth(targetState, app), reduceMotion) }, label = "screen") { screen ->
+        when (screen) {
             Screen.Home -> HomeScreen(app, onOpenPicker = { picker.launch(arrayOf("application/pdf")) })
             Screen.Reader -> {
                 val f = app.file
-                if (f != null) ReaderScreen(app, f) else androidx.compose.runtime.LaunchedEffect(Unit) { app.screen = Screen.Home }
+                if (f != null) ReaderScreen(app, f) else androidx.compose.runtime.LaunchedEffect(Unit) { if (app.screen == Screen.Reader) app.screen = Screen.Home } // only when shown, not while sliding out
             }
             Screen.Tools -> ToolsScreen(app)
             Screen.Merge -> MergeScreen(app)
             Screen.Split -> SplitScreen(app)
             Screen.Organise -> {
                 val f = app.file
-                if (f != null) OrganiseScreen(app, f) else androidx.compose.runtime.LaunchedEffect(Unit) { app.screen = Screen.Home }
+                if (f != null) OrganiseScreen(app, f) else androidx.compose.runtime.LaunchedEffect(Unit) { if (app.screen == Screen.Organise) app.screen = Screen.Home }
             }
             Screen.Compress -> CompressScreen(app)
             Screen.Protect -> ProtectScreen(app)
@@ -113,7 +118,36 @@ private fun Root(app: PhoneApp) {
                 SettingsScreen(app, onBack = back, asTab = !fromReader)
             }
         }
+        }
+        if (splash) PhoneSplash(reduceMotion) { splash = false }
         app.askPassword?.let { PasswordDialog(app, it) }
         AppDialogs(app)
     } }
+}
+
+/** How far in a screen is: Home and the tabs 0, the reader 1, a tool or Organise 2 (Settings opened from the reader counts as a tool). */
+private fun depth(s: Screen, app: PhoneApp): Int = when (s) {
+    Screen.Home, Screen.Tools -> 0
+    Screen.Settings -> if (app.settingsFrom == Screen.Reader && app.file != null) 2 else 0
+    Screen.Reader -> 1
+    else -> 2
+}
+
+private fun screenChange(from: Int, to: Int, reduce: Boolean): androidx.compose.animation.ContentTransform {
+    val a = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(leaf.ui.theme.LeafMotion.slow, easing = leaf.ui.theme.LeafMotion.standardEasing)
+    val fadeIn = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.base, delayMillis = leaf.ui.theme.LeafMotion.fast / 2, easing = leaf.ui.theme.LeafMotion.decelerateEasing))
+    val fadeOut = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.fast, easing = leaf.ui.theme.LeafMotion.accelerateEasing))
+    return when {
+        reduce -> androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None, sizeTransform = null)
+        // tabs: the new one fades in over the old, which stays put underneath, so the shared tab bar never dims
+        to == from -> androidx.compose.animation.ContentTransform(androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.base, easing = leaf.ui.theme.LeafMotion.decelerateEasing)), androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(1, delayMillis = leaf.ui.theme.LeafMotion.base)), sizeTransform = null)
+        else -> {
+            val dir = if (to > from) 1 else -1 // deeper: the new screen comes from the right
+            androidx.compose.animation.ContentTransform(
+                androidx.compose.animation.slideInHorizontally(a) { w -> dir * w / 5 } + fadeIn,
+                androidx.compose.animation.slideOutHorizontally(a) { w -> -dir * w / 5 } + fadeOut,
+                targetContentZIndex = if (dir > 0) 1f else 0f, sizeTransform = null,
+            )
+        }
+    }
 }

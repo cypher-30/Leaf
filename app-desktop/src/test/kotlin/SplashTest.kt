@@ -1,6 +1,6 @@
-import leaf.app.foldedFlap
-import leaf.app.splashDurationMs
-import leaf.app.splashFrame
+import leaf.ui.theme.foldedFlap
+import leaf.ui.theme.splashDurationMs
+import leaf.ui.theme.splashFrame
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

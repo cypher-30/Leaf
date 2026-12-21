@@ -64,5 +64,14 @@ fun LeafTheme(choice: ThemeChoice, reduceMotion: Boolean, content: @Composable (
     CompositionLocalProvider(
         LocalLeafColors provides c, LocalLeafType provides phoneType, LocalReduceMotion provides reduceMotion,
         LocalTextSelectionColors provides TextSelectionColors(c.accent, c.selection),
+        // a soft ripple from the finger, in the text colour, instead of foundation's grey press box
+        androidx.compose.foundation.LocalIndication provides LeafRipple(c.text),
     ) { content() }
 }
+
+/** Android's press ripple in Leaf's text colour (light and dark), used by every clickable row, tab and tile. */
+private data class LeafRipple(val color: androidx.compose.ui.graphics.Color) : androidx.compose.foundation.IndicationNodeFactory {
+    override fun create(interactionSource: androidx.compose.foundation.interaction.InteractionSource): androidx.compose.ui.node.DelegatableNode =
+        androidx.compose.material.ripple.createRippleModifierNode(interactionSource, bounded = true, radius = androidx.compose.ui.unit.Dp.Unspecified, color = { color }, rippleAlpha = { RIPPLE })
+}
+private val RIPPLE = androidx.compose.material.ripple.RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.12f, hoveredAlpha = 0.08f, pressedAlpha = 0.12f)

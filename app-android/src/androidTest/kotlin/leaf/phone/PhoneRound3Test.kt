@@ -271,7 +271,8 @@ class PhoneRound3Test {
         waitFor("Cover page")
         tap("Put it in the file")
         rule.waitUntil(15_000) { leaf.pdf.OutlineEdit.count(f.doc.view.outline()) == before + 1 }
-        assertTrue(f.dirty, "the change waits for Save")
+        // the file is marked unsaved on the main thread just after the edit lands
+        assertTrue(runCatching { rule.waitUntil(5_000) { f.dirty } }.isSuccess, "the change waits for Save")
         rule.runOnUiThread { app.undo() }
         rule.waitUntil(15_000) { leaf.pdf.OutlineEdit.count(f.doc.view.outline()) == before }
     }

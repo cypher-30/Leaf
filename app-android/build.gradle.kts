@@ -37,7 +37,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 val sharedUi by tasks.registering(Sync::class) {
-    from(rootProject.file("ui-core/src/main/kotlin")) { include("leaf/ui/theme/Tokens.kt", "leaf/ui/icons/LeafIcons.kt") }
+    from(rootProject.file("ui-core/src/main/kotlin")) { include("leaf/ui/theme/Tokens.kt", "leaf/ui/theme/SplashArt.kt", "leaf/ui/icons/LeafIcons.kt") }
     into(layout.buildDirectory.dir("sharedUi"))
 }
 val sharedRes by tasks.registering(Sync::class) {
@@ -58,6 +58,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.08.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
+    // Android's own press ripple (Apache 2.0), the low-level node only: the phone UI stays plain foundation, no Material components
+    implementation("androidx.compose.material:material-ripple-android:1.12.0")
 
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.08.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

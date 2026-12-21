@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark status and navigation icons on the light launch screen; values-night flips it. The app sets the bars itself once it draws. -->
+    <bool name="leaf_light_bars">true</bool>
+</resources>

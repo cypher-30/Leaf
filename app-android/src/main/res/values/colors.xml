@@ -2,6 +2,6 @@
 <resources>
     <!-- Window colour before Compose draws: the bg token (Tokens.kt LightColors.bg / DarkColors.bg). WindowColourTest checks they match. -->
     <color name="leaf_window">#FFF7F4EC</color>
-    <!-- App icon background: the light bg token -->
+    <!-- App icon plate: the light bg token (user's choice 2026-12-22: cream plate, logo at full size; Android always shows a plate) -->
     <color name="leaf_icon_background">#FFF7F4EC</color>
 </resources>
