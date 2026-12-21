@@ -99,7 +99,7 @@ class PhoneRound1Test {
     @Test fun contentsListJumpsToItsPage() {
         rule.runOnUiThread { app.open(file("leaf-test-1-report.pdf")) }
         waitFor("Page 1 of 11")
-        rule.onNodeWithContentDescription("Contents and pages").performClick()
+        rule.onNodeWithContentDescription("Contents, pages and notes").performClick()
         val outline = app.file!!.doc.view.outline()
         val target = outline.last { it.pageIndex != null && it.pageIndex!! > 0 }
         waitFor(target.title)
@@ -110,7 +110,7 @@ class PhoneRound1Test {
     @Test fun aFormWithoutContentsSaysSoPlainly() {
         rule.runOnUiThread { app.open(file("leaf-test-2-form.pdf")) }
         waitFor("Page 1 of")
-        rule.onNodeWithContentDescription("Contents and pages").performClick()
+        rule.onNodeWithContentDescription("Contents, pages and notes").performClick()
         waitFor("This file has no contents list.")
         rule.onNodeWithText("Pages").performClick()
         rule.onNodeWithContentDescription("Page 2").performClick()

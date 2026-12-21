@@ -192,7 +192,7 @@ private const val THUMBS_KEPT = 60
 private enum class NoteFilter(val label: String, val kinds: Set<leaf.pdf.NoteKind>?) {
     All("All", null),
     Comments("Comments", setOf(leaf.pdf.NoteKind.Comment, leaf.pdf.NoteKind.Text)),
-    Marks("Marked words", setOf(leaf.pdf.NoteKind.Highlight, leaf.pdf.NoteKind.Underline, leaf.pdf.NoteKind.Strike)),
+    Marks("Marks", setOf(leaf.pdf.NoteKind.Highlight, leaf.pdf.NoteKind.Underline, leaf.pdf.NoteKind.Strike)),
     Drawings("Drawings", setOf(leaf.pdf.NoteKind.Drawing, leaf.pdf.NoteKind.Line, leaf.pdf.NoteKind.Arrow, leaf.pdf.NoteKind.Rectangle, leaf.pdf.NoteKind.Ellipse, leaf.pdf.NoteKind.Picture, leaf.pdf.NoteKind.Other)),
 }
 
@@ -220,7 +220,7 @@ private fun NotesList(r: ReaderState, title: String, go: (Int) -> Unit) {
                     Segmented(NoteFilter.entries.map { it to it.label }, filter, { filter = it })
                     Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
                         val summary = { leaf.pdf.summariseNotes(title, all) }
-                        LeafButton("Share the list…", {
+                        LeafButton("Share…", {
                             val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Notes in $title"); putExtra(android.content.Intent.EXTRA_TEXT, summary()) }
                             ctx.startActivity(android.content.Intent.createChooser(send, "Share the notes"))
                         }, Modifier.weight(1f), icon = LeafIcons.Share)
@@ -229,7 +229,7 @@ private fun NotesList(r: ReaderState, title: String, go: (Int) -> Unit) {
                         }, Modifier.weight(1f), icon = LeafIcons.ContentCopy)
                     }
                 }
-                if (shown.isEmpty()) Txt("No ${filter.label.lowercase()} in this file.", Leaf.type.body, c.textMuted, Modifier.padding(LeafSpace.s5.dp))
+                if (shown.isEmpty()) Txt("No ${if (filter == NoteFilter.Marks) "marked words" else filter.label.lowercase()} in this file.", Leaf.type.body, c.textMuted, Modifier.padding(LeafSpace.s5.dp))
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp)) {
                     for ((page, list) in shown.groupBy { it.page }.toSortedMap()) {
                         item(key = "p$page") { SectionTitle("Page ${page + 1}") }

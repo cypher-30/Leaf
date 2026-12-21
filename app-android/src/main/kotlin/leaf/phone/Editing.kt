@@ -389,7 +389,9 @@ fun ToolBar(tools: ToolState, modifier: Modifier = Modifier) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s2.dp).padding(bottom = LeafSpace.s2.dp)) {
-                for (t in tools.group.tools + listOfNotNull(tools.tool?.takeIf { it.group == tools.group && it !in tools.group.tools })) {
+                // a tool started from More (Form field, Measure) shows on its own; tapping it puts it down and the group's tools come back
+                val alone = tools.tool?.takeIf { it !in tools.group.tools && it.group == tools.group }
+                for (t in alone?.let { listOf(it) } ?: tools.group.tools) {
                     val on = tools.tool == t
                     val itemShape = RoundedCornerShape(LeafRadius.md.dp)
                     Column(

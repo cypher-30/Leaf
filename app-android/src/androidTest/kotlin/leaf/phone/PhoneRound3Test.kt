@@ -395,7 +395,7 @@ class PhoneRound3Test {
         waitFor("No drawings in this file")
         tap("Comments")
         waitFor("Check the hive numbers")
-        rule.onNode(hasText("Share the list…") and hasClickAction()).assertExists()
+        rule.onNode(hasText("Share…") and hasClickAction()).assertExists()
     }
 
     @Test fun formAnswersOffersSaveAndFillForAFormAndSaysPlainlyWhenThereIsNone() {

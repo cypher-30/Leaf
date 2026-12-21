@@ -185,7 +185,6 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
                 Action(LeafIcons.RotateRight, "Turn right", some) { apply("Turning", Arrange.rotate(n, chosen, 90)) }
                 Action(LeafIcons.ExpandLess, "Earlier", some && chosen.min() > 0) { apply("Moving", Arrange.nudge(n, chosen, -1)) }
                 Action(LeafIcons.ExpandMore, "Later", some && chosen.max() < n - 1) { apply("Moving", Arrange.nudge(n, chosen, 1)) }
-                Action(LeafIcons.ContentCopy, "Copy", some) { apply("Copying", Arrange.duplicate(n, chosen)) }
                 Action(LeafIcons.Delete, "Delete", some) { askDelete = true }
                 Action(LeafIcons.MoreHoriz, "More", some) { moreOpen = true }
             } else {
@@ -212,6 +211,7 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
     }
     if (moreOpen) LeafDialog(if (chosen.size == 1) "Page ${chosen.first() + 1}" else "${chosen.size} pages", { moreOpen = false }, content = {
         ListGroup(listOf(
+            Triple(LeafIcons.ContentCopy, "Copy them", "A copy of each goes right after it.") to { apply("Copying", Arrange.duplicate(n, chosen)) },
             Triple(LeafIcons.Download, "Save them as a new PDF", "A new file with just these pages. This file is not changed.") to { saveChosen.launch(PhoneFiles.suggested(file.name, "pages")) },
             Triple(LeafIcons.Crop, "Crop or size them", "Cut edges, trim empty edges or change the paper size.") to { sizeOpen = true },
         )) { (t, go) -> ListRow(t.second, t.third, icon = t.first, onClick = { moreOpen = false; go() }) }
@@ -229,7 +229,7 @@ private fun androidx.compose.foundation.layout.RowScope.Action(icon: ImageVector
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         LeafIcon(icon, if (enabled) c.text else c.textDisabled)
-        Txt(label, Leaf.type.caption, if (enabled) c.text else c.textDisabled, maxLines = 1)
+        Txt(label, Leaf.type.caption.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), if (enabled) c.text else c.textDisabled, maxLines = 2) // two lines at large text sizes
     }
 }
 
