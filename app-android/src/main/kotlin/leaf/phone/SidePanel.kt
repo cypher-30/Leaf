@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import leaf.pdf.OutlineItem
+import leaf.pdf.summaryLabel
 import leaf.ui.icons.LeafIcons
 import leaf.ui.theme.Leaf
 import leaf.ui.theme.LeafRadius
@@ -57,7 +58,7 @@ import leaf.ui.theme.LeafSpace
 
 /** A panel that rises over the pages: the contents list, the pages as small pictures, or the list of search matches. */
 @Composable
-fun SidePanel(r: ReaderState, panel: Panel, onPick: (Panel) -> Unit, onClose: () -> Unit, reduce: Boolean) {
+fun SidePanel(r: ReaderState, panel: Panel, onPick: (Panel) -> Unit, onClose: () -> Unit, reduce: Boolean, title: String = "") {
     val c = Leaf.colors
     Box(Modifier.fillMaxSize().background(c.scrim).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close the panel", onClick = onClose)) {
         Column(
@@ -68,13 +69,14 @@ fun SidePanel(r: ReaderState, panel: Panel, onPick: (Panel) -> Unit, onClose: ()
         ) {
             Row(Modifier.fillMaxWidth().padding(start = LeafSpace.s4.dp, end = LeafSpace.s1.dp, top = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (panel == Panel.Results) Txt("Matches for “${r.query}”", Leaf.type.title, modifier = Modifier.weight(1f), maxLines = 1)
-                else Segmented(listOf(Panel.Contents to "Contents", Panel.Pages to "Pages"), panel, onPick, Modifier.weight(1f))
+                else Segmented(listOf(Panel.Contents to "Contents", Panel.Pages to "Pages", Panel.Notes to "Notes"), panel, onPick, Modifier.weight(1f))
                 IconBtn(LeafIcons.Close, "Close the panel", onClose)
             }
             val go = { page: Int -> r.goToPage(page, reduceMotion = reduce); onClose() }
             when (panel) {
                 Panel.Contents -> ContentsList(r, go)
                 Panel.Pages -> PagesGrid(r, go)
+                Panel.Notes -> NotesList(r, title, go)
                 Panel.Results -> ResultsList(r, onClose, reduce)
             }
         }
@@ -185,3 +187,60 @@ private fun ResultsList(r: ReaderState, onClose: () -> Unit, reduce: Boolean) {
 private const val PANEL_HEIGHT = 0.85f
 private const val THUMB_PX = 240
 private const val THUMBS_KEPT = 60
+
+/** Kinds of note people look for together in the Notes list. */
+private enum class NoteFilter(val label: String, val kinds: Set<leaf.pdf.NoteKind>?) {
+    All("All", null),
+    Comments("Comments", setOf(leaf.pdf.NoteKind.Comment, leaf.pdf.NoteKind.Text)),
+    Marks("Marked words", setOf(leaf.pdf.NoteKind.Highlight, leaf.pdf.NoteKind.Underline, leaf.pdf.NoteKind.Strike)),
+    Drawings("Drawings", setOf(leaf.pdf.NoteKind.Drawing, leaf.pdf.NoteKind.Line, leaf.pdf.NoteKind.Arrow, leaf.pdf.NoteKind.Rectangle, leaf.pdf.NoteKind.Ellipse, leaf.pdf.NoteKind.Picture, leaf.pdf.NoteKind.Other)),
+}
+
+/**
+ * Every note in the file, page by page: comments with their words, marked words with the words they cover, drawings and pictures by name.
+ * A filter for the kind, a tap goes to the note's page, and the whole list can be shared or copied as plain text (the same summary as Windows).
+ */
+@Composable
+private fun NotesList(r: ReaderState, title: String, go: (Int) -> Unit) {
+    val c = Leaf.colors
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val notes by produceState<List<leaf.pdf.NoteInfo>?>(null, r, r.version) { value = withContext(Dispatchers.IO) { runCatching { r.view.allNotes() }.getOrDefault(emptyList()) } }
+    var filter by remember { mutableStateOf(NoteFilter.All) }
+    val all = notes
+    Column(Modifier.fillMaxSize()) {
+        when {
+            all == null -> Txt("Reading the notes…", Leaf.type.body, c.textMuted, Modifier.padding(LeafSpace.s5.dp))
+            all.isEmpty() -> Column(Modifier.padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                Txt("This file has no notes yet.", Leaf.type.heading)
+                Txt("Highlights, comments, drawings and stamps you add appear here, page by page.", Leaf.type.body, c.textMuted)
+            }
+            else -> {
+                val shown = all.filter { n -> filter.kinds?.contains(n.kind) ?: true }
+                Column(Modifier.padding(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                    Segmented(NoteFilter.entries.map { it to it.label }, filter, { filter = it })
+                    Row(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
+                        val summary = { leaf.pdf.summariseNotes(title, all) }
+                        LeafButton("Share the list…", {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_SUBJECT, "Notes in $title"); putExtra(android.content.Intent.EXTRA_TEXT, summary()) }
+                            ctx.startActivity(android.content.Intent.createChooser(send, "Share the notes"))
+                        }, Modifier.weight(1f), icon = LeafIcons.Share)
+                        LeafButton("Copy", {
+                            ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Notes in $title", summary()))
+                        }, Modifier.weight(1f), icon = LeafIcons.ContentCopy)
+                    }
+                }
+                if (shown.isEmpty()) Txt("No ${filter.label.lowercase()} in this file.", Leaf.type.body, c.textMuted, Modifier.padding(LeafSpace.s5.dp))
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = LeafSpace.s4.dp, vertical = LeafSpace.s2.dp)) {
+                    for ((page, list) in shown.groupBy { it.page }.toSortedMap()) {
+                        item(key = "p$page") { SectionTitle("Page ${page + 1}") }
+                        items(list.sortedBy { it.bounds.top }, key = { it.id }) { n ->
+                            val words = n.text.trim().replace(Regex("\\s+"), " ")
+                            ListRow(n.kind.summaryLabel(), words.ifEmpty { null }, onClickLabel = "Go to page ${page + 1}", onClick = { go(page) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

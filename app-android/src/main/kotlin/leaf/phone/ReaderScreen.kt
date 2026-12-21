@@ -80,7 +80,7 @@ import leaf.ui.theme.LocalReduceMotion
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class Panel { Contents, Pages, Results }
+enum class Panel { Contents, Pages, Notes, Results }
 
 /** The reader: pages one under the other, pinch to zoom, double tap to zoom in, tap to show or hide the bars. */
 @Composable
@@ -170,7 +170,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 IconBtn(LeafIcons.ArrowBack, "Close this file and go back to Home", app::closeToHome)
                 Txt(file.name, Leaf.type.heading, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp))
                 IconBtn(LeafIcons.Search, "Find words in this file", { searchOpen = true; chrome = true })
-                IconBtn(LeafIcons.MenuBook, "Contents and pages", { panel = Panel.Contents })
+                IconBtn(LeafIcons.MenuBook, "Contents, pages and notes", { panel = Panel.Contents })
                 IconBtn(LeafIcons.Edit, "Mark up, sign and edit this file", { editing = true; chrome = true })
                 Box {
                     IconBtn(LeafIcons.MoreHoriz, "More", { menu = true })
@@ -198,6 +198,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                                 MenuItem("Change colours", LeafIcons.DarkMode) { fileTool = FileTool.Colours },
                                 MenuItem("Put another PDF on the pages", LeafIcons.UploadFile) { fileTool = FileTool.Overlay },
                                 MenuItem("Files inside this PDF", LeafIcons.FolderOpen) { fileTool = FileTool.Attachments },
+                                MenuItem("Form answers", LeafIcons.Edit) { fileTool = FileTool.FormAnswers },
                             )),
                             MenuSection("Finish", listOf(
                                 MenuItem("Sign with a certificate", LeafIcons.Signature) { certOpen = true },
@@ -226,7 +227,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
             ) { Txt("Page ${r.currentPage + 1} of ${r.pageCount}", Leaf.type.label) }
         }
 
-        panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce) }
+        panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce, title = file.name) }
         app.busy?.let { b -> BusyBar(b.label, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = LeafSpace.s10.dp + LeafSpace.s4.dp)) }
         ReadAloudBar(readAloud, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (LeafSpace.s10 + LeafSpace.s6).dp))
         fileTool?.let { t -> FileToolPage(app, file, t) { fileTool = null } }

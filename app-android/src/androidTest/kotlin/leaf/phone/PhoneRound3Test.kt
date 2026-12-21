@@ -6,6 +6,7 @@ import android.provider.MediaStore
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -377,5 +378,48 @@ class PhoneRound3Test {
         tap("Read its words")
         waitFor("Words in the picture", 90_000)
         assertTrue(rule.onAllNodes(hasText("Greenway", substring = true) or hasText("beetroot", substring = true) or hasText("Hosepipes", substring = true)).fetchSemanticsNodes().isNotEmpty(), "words from the scan were read")
+    }
+
+    @Test fun theNotesTabListsCommentsAndFiltersThem() {
+        openReport()
+        rule.runOnUiThread { app.edit("Adding", { it.addNotes(listOf(leaf.pdf.Note.Comment(2, 0x1E6BB8, leaf.pdf.PagePoint(0.5f, 0.5f), "Check the hive numbers"))) }) }
+        rule.waitUntil(15_000) { app.file!!.doc.view.allNotes().any { it.text == "Check the hive numbers" } }
+        rule.onNodeWithContentDescription("Contents, pages and notes").performClick()
+        tap("Notes")
+        waitFor("Check the hive numbers")
+        waitFor("Page 3")
+        tap("Drawings")
+        waitFor("No drawings in this file")
+        tap("Comments")
+        waitFor("Check the hive numbers")
+        rule.onNode(hasText("Share the list…") and hasClickAction()).assertExists()
+    }
+
+    @Test fun formAnswersOffersSaveAndFillForAFormAndSaysPlainlyWhenThereIsNone() {
+        openReport()
+        rule.moreItem("Form answers")
+        waitFor("This file has no form to fill in")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.runOnUiThread { app.closeToHome(discard = true); app.open(file("leaf-test-2-form.pdf")) }
+        waitFor("Page 1 of 2")
+        rule.moreItem("Form answers")
+        waitFor("Save the answers…")
+        rule.onNode(hasText("Choose an answers file…") and hasClickAction()).assertExists()
+    }
+
+    @Test fun organiseShowsAddToolsWithNothingChosenAndPageToolsWithPagesChosen() {
+        openReport()
+        rule.moreItem("Organise pages")
+        waitFor("Tap pages to choose them")
+        rule.onNode(hasText("Add a PDF") and hasClickAction()).assertExists()
+        rule.onNode(hasText("Reverse") and hasClickAction()).assertExists()
+        rule.onNodeWithContentDescription("Page 3").performClick()
+        waitFor("1 of 11 pages chosen")
+        rule.onNode(hasText("Turn left") and hasClickAction()).assertExists()
+        rule.onAllNodes(hasText("Add a PDF")).assertCountEquals(0)
+        tap("More")
+        waitFor("Save them as a new PDF")
+        waitFor("Crop or size them")
+        rule.tapInDialog("Close")
     }
 }

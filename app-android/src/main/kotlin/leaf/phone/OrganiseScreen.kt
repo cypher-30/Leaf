@@ -29,6 +29,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,9 +50,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import leaf.pdf.Arrange
 import leaf.pdf.ArrangePlan
 import leaf.pdf.PageMargins
@@ -101,16 +101,22 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
         app.edit(label, { it.arrange(plan.specs) }, after = { chosen = plan.selectAfter; done?.let { app.toast = it } })
     }
 
+    var adding by remember { mutableStateOf<Pair<java.io.File, Int>?>(null) } // the PDF chosen to add and its page count
+    var moreOpen by remember { mutableStateOf(false) }
     val addFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val at = if (chosen.isEmpty()) n else chosen.max() + 1
-        app.edit("Adding the pages", { doc ->
-            val src = app.files.copyIn(uri)
-            try {
-                val count = leaf.pdf.jvm.PdfBoxTools.pageCount(src)
-                doc.insertPagesFrom(src, (0 until count).toList(), at)
-            } finally { src.parentFile?.deleteRecursively() }
-        }, after = { app.toast = "Pages added after page $at. Undo takes them out." })
+        app.scope.launch {
+            val got = withContext(Dispatchers.IO) { runCatching { app.files.copyIn(uri).let { it to leaf.pdf.jvm.PdfBoxTools.pageCount(it) } }.getOrNull() }
+            if (got == null) app.toast = "Leaf could not read that file. It may be damaged, or need a password." else adding = got
+        }
+    }
+    val saveChosen = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val pages = chosen.sorted()
+        app.scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { val f = java.io.File(app.files.runFolder(), "pages.pdf"); file.doc.extractPages(pages, f); app.files.copyOut(f, uri) }.isSuccess }
+            app.toast = if (ok) "Saved ${pages.size} ${if (pages.size == 1) "page" else "pages"} as a new PDF. This file is not changed." else "Android did not let Leaf write the file there. Choose another place."
+        }
     }
 
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
@@ -171,24 +177,29 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
 
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         val some = chosen.isNotEmpty() && !busy
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(LeafSpace.s2.dp), horizontalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp)) {
-            Action(LeafIcons.RotateLeft, "Turn left", some) { apply("Turning", Arrange.rotate(n, chosen, 270)) }
-            Action(LeafIcons.RotateRight, "Turn right", some) { apply("Turning", Arrange.rotate(n, chosen, 90)) }
-            Action(LeafIcons.ExpandLess, "Earlier", some && chosen.min() > 0) { apply("Moving", Arrange.nudge(n, chosen, -1)) }
-            Action(LeafIcons.ExpandMore, "Later", some && chosen.max() < n - 1) { apply("Moving", Arrange.nudge(n, chosen, 1)) }
-            Action(LeafIcons.ContentCopy, "Copy", some) { apply("Copying", Arrange.duplicate(n, chosen)) }
-            Action(LeafIcons.Delete, "Delete", some) { askDelete = true }
-            Action(LeafIcons.Add, "Blank page", !busy) { apply("Adding a blank page", Arrange.blankAfter(n, if (chosen.isEmpty()) n - 1 else chosen.max())) }
-            Action(LeafIcons.UploadFile, "Add a PDF", !busy) { addFrom.launch(arrayOf("application/pdf")) }
-            Action(LeafIcons.SwapHoriz, "Reverse", !busy && n > 1) { apply("Reversing the pages", Arrange.reverse(n), "Pages reversed. Undo puts them back.") }
-            Action(LeafIcons.Search, "Find blank", !busy) {
-                var found = emptyList<Int>()
-                app.edit("Looking for blank pages", { found = it.blankPages() }, after = {
-                    chosen = found.toSet()
-                    app.toast = when (found.size) { 0 -> "No blank pages found."; 1 -> "Page ${found[0] + 1} looks blank and is chosen. Look, then Delete if you want."; else -> "${found.size} pages look blank and are chosen. Look, then Delete if you want." }
-                })
+        // what fits the moment, all on screen at once: with pages chosen, what to do with them; otherwise, what to add or find
+        Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = LeafSpace.s2.dp, vertical = LeafSpace.s2.dp)) {
+            if (chosen.isNotEmpty()) {
+                Action(LeafIcons.RotateLeft, "Turn left", some) { apply("Turning", Arrange.rotate(n, chosen, 270)) }
+                Action(LeafIcons.RotateRight, "Turn right", some) { apply("Turning", Arrange.rotate(n, chosen, 90)) }
+                Action(LeafIcons.ExpandLess, "Earlier", some && chosen.min() > 0) { apply("Moving", Arrange.nudge(n, chosen, -1)) }
+                Action(LeafIcons.ExpandMore, "Later", some && chosen.max() < n - 1) { apply("Moving", Arrange.nudge(n, chosen, 1)) }
+                Action(LeafIcons.ContentCopy, "Copy", some) { apply("Copying", Arrange.duplicate(n, chosen)) }
+                Action(LeafIcons.Delete, "Delete", some) { askDelete = true }
+                Action(LeafIcons.MoreHoriz, "More", some) { moreOpen = true }
+            } else {
+                Action(LeafIcons.Add, "Blank page", !busy) { apply("Adding a blank page", Arrange.blankAfter(n, n - 1)) }
+                Action(LeafIcons.UploadFile, "Add a PDF", !busy) { addFrom.launch(arrayOf("application/pdf")) }
+                Action(LeafIcons.SwapHoriz, "Reverse", !busy && n > 1) { apply("Reversing the pages", Arrange.reverse(n), "Pages reversed. Undo puts them back.") }
+                Action(LeafIcons.Search, "Find blank", !busy) {
+                    var found = emptyList<Int>()
+                    app.edit("Looking for blank pages", { found = it.blankPages() }, after = {
+                        chosen = found.toSet()
+                        app.toast = when (found.size) { 0 -> "No blank pages found."; 1 -> "Page ${found[0] + 1} looks blank and is chosen. Look, then Delete if you want."; else -> "${found.size} pages look blank and are chosen. Look, then Delete if you want." }
+                    })
+                }
+                Action(LeafIcons.Crop, "Crop or size", !busy) { sizeOpen = true }
             }
-            Action(LeafIcons.Crop, "Crop or size", !busy) { sizeOpen = true }
         }
     }
 
@@ -198,14 +209,21 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
         LeafButton("Cancel", { askDelete = false })
         LeafButton("Delete", { askDelete = false; apply("Deleting", Arrange.delete(n, chosen)) }, primary = true, danger = true)
     }
+    if (moreOpen) LeafDialog(if (chosen.size == 1) "Page ${chosen.first() + 1}" else "${chosen.size} pages", { moreOpen = false }, content = {
+        ListGroup(listOf(
+            Triple(LeafIcons.Download, "Save them as a new PDF", "A new file with just these pages. This file is not changed.") to { saveChosen.launch(PhoneFiles.suggested(file.name, "pages")) },
+            Triple(LeafIcons.Crop, "Crop or size them", "Cut edges, trim empty edges or change the paper size.") to { sizeOpen = true },
+        )) { (t, go) -> ListRow(t.second, t.third, icon = t.first, onClick = { moreOpen = false; go() }) }
+    }) { LeafButton("Close", { moreOpen = false }) }
+    adding?.let { (src, count) -> AddPdfSheet(app, file, src, count, n, chosen) { adding = null; src.parentFile?.deleteRecursively() } }
     if (sizeOpen) PageSizeDialog(app, if (chosen.isEmpty()) (0 until n).toList() else chosen.sorted(), all = chosen.isEmpty() || chosen.size == n) { sizeOpen = false }
 }
 
 @Composable
-private fun Action(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.Action(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     val c = Leaf.colors
     Column(
-        Modifier.defaultMinSize(minWidth = (LeafSpace.s10 + LeafSpace.s6).dp, minHeight = (LeafSpace.s10 + LeafSpace.s4).dp)
+        Modifier.weight(1f).defaultMinSize(minHeight = leaf.ui.theme.LeafTouch.rowTwoLine.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = LeafSpace.s2.dp, vertical = LeafSpace.s1.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
@@ -277,3 +295,33 @@ private fun Modifier.heightLimit(): Modifier = heightIn(max = (LeafSpace.s10 * 1
 private const val THUMB_PX = 320
 private const val MAX_THUMBS = 400
 private const val TRIM_PADDING_PT = 6f
+
+/** After choosing a PDF to add: which of its pages, and where (after a page, or after every N pages, such as a cover sheet). */
+@Composable
+private fun AddPdfSheet(app: PhoneApp, file: OpenFile, src: java.io.File, count: Int, n: Int, chosen: Set<Int>, onClose: () -> Unit) {
+    var range by remember { mutableStateOf("") }
+    var every by remember { mutableStateOf(false) }
+    var after by remember { mutableStateOf("${if (chosen.isEmpty()) n else chosen.max() + 1}") }
+    var gap by remember { mutableStateOf("2") }
+    val pages = when (val r = leaf.pdf.parsePageRange(range, count)) { is leaf.pdf.RangeResult.Pages -> r.pages; else -> null }
+    val places = (if (every) gap.toIntOrNull()?.let { leaf.pdf.InsertPlace.Every(it) } else after.toIntOrNull()?.let { leaf.pdf.InsertPlace.At(it) })
+        ?.let { leaf.pdf.insertPlaces(n, it) }
+    LeafDialog("Add pages from ${src.name}", onClose, content = {
+        Field(range, { range = it }, "Pages: all $count (or for example 1-2)", label = "Pages to add", error = pages == null)
+        if (pages == null) Hint((leaf.pdf.parsePageRange(range, count) as leaf.pdf.RangeResult.Problem).message)
+        ChoiceList(listOf(Triple(false, "After one page", null), Triple(true, "After every few pages", "For example a cover sheet before each part.")), every, { every = it })
+        if (every) Field(gap, { gap = it.filter(Char::isDigit).take(4) }, "Pages between each copy", label = "Pages between each copy", number = true)
+        else Field(after, { after = it.filter(Char::isDigit).take(5) }, "After page (0 puts them first)", label = "After page", number = true)
+        places?.exceptionOrNull()?.let { Hint(it.message ?: "") }
+    }) {
+        LeafButton("Cancel", onClose)
+        LeafButton("Add", {
+            val ps = pages ?: return@LeafButton; val at = places?.getOrNull() ?: return@LeafButton
+            onClose()
+            app.edit("Adding the pages", { it.insertPagesAt(src, ps, at) }, after = {
+                app.toast = if (at.size > 1) "Added ${ps.size} ${if (ps.size == 1) "page" else "pages"} ${at.size} times. Undo takes them out." else "Pages added. Undo takes them out."
+            })
+        }, primary = true, enabled = pages != null && places?.isSuccess == true && app.busy == null)
+    }
+}
+
