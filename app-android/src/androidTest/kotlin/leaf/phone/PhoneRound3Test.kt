@@ -438,4 +438,17 @@ class PhoneRound3Test {
         waitFor("Page 11: only in the first file", 60_000)
         waitFor("1 of 11 pages differs")
     }
+
+    @Test fun theAccessibilityCheckListsWhatItFoundAndSetsTheLanguage() {
+        openReport()
+        rule.moreItem("Accessibility check")
+        waitFor("checks.", 30_000) // "No problems found in the N things Leaf checks." or "... out of N checks."
+        val langMissing = app.file!!.doc.checkAccessibility().first { it.id == "lang" }.status != leaf.pdf.AccessStatus.Pass
+        if (langMissing) {
+            val n = rule.onNode(hasText("Set the language") and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick()
+            idle()
+            assertEquals(leaf.pdf.AccessStatus.Pass, app.file!!.doc.checkAccessibility().first { it.id == "lang" }.status, "the language is set")
+            waitFor("Done. Undo puts it back")
+        }
+    }
 }
