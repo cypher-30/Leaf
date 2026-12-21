@@ -1742,7 +1742,7 @@ class AppState(
     /** F038: reads how many pages [file] has and asks which of them take the place of the chosen pages. */
     fun askReplace(file: File, wait: Boolean = false) {
         val chosen = active?.selection?.sorted().orEmpty()
-        if (chosen.isEmpty()) { message = Message("Choose the pages to replace", "Click the pages that should go, then choose Replace with pages from a PDF.", false); return }
+        if (chosen.isEmpty()) { message = Message("Choose the pages to replace", "Click the pages that should go, then choose Replace pages.", false); return }
         askFor(file, chosen, wait)
     }
 

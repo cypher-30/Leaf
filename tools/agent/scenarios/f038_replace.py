@@ -6,11 +6,11 @@ from leafdrive import Leaf
 with Leaf("F038 replace pages") as L:
     rep = L.copy("leaf-test-1-report.pdf"); frm = L.copy("leaf-test-2-form.pdf")
     L.open(rep); L.cmd("organise"); L.call("wait", ms=1000)
-    L.t("T-F038-01", "F038", "Organise has a Replace with pages from a PDF button",
-        lambda: (L.has("Replace with pages from a PDF..."), "button shown"), "f038-none")
+    L.t("T-F038-01", "F038", "Organise has a Replace pages button",
+        lambda: (L.has("Replace pages..."), "button shown"), "f038-none")
     def ask():
         p = L.node("Page 3", exact=True); L.call("click", x=p["x"], y=p["y"]); L.call("wait", ms=300)
-        L.call("answer_dialogs", paths=[frm]); L.click("Replace with pages from a PDF..."); L.call("wait", ms=1500)
+        L.call("answer_dialogs", paths=[frm]); L.click("Replace pages..."); L.call("wait", ms=1500)
         return (any(d.startswith("insert:") for d in L.state()["dialogs"]) and L.has("Replace pages with pages from leaf-test-2-form.pdf")
                 and L.has("Page 3 of this file comes out"), str(L.state()["dialogs"]))
     L.t("T-F038-02", "F038", "choosing a page and a PDF asks which of its pages go in", ask, "f038-ask")

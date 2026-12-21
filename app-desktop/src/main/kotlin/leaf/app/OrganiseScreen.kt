@@ -110,7 +110,7 @@ fun OrganiseScreen(state: AppState, onInsertFile: () -> Unit, onExtract: () -> U
                 LeafButton("Copy", { state.duplicateSelection() }, kind = ButtonKind.Secondary, icon = LeafIcons.ContentCopy, enabled = has && idle)
                 LeafButton("Crop or resize...", { state.openSizeFor(sel) }, kind = ButtonKind.Secondary, icon = LeafIcons.Crop, enabled = has && idle)
                 LeafButton("Save as new PDF", onExtract, kind = ButtonKind.Secondary, icon = LeafIcons.Save, enabled = has && idle)
-                LeafButton("Replace with pages from a PDF...", onReplaceFile, kind = ButtonKind.Secondary, icon = LeafIcons.PictureAsPdf, enabled = has && idle)
+                LeafButton("Replace pages...", onReplaceFile, kind = ButtonKind.Secondary, icon = LeafIcons.PictureAsPdf, enabled = has && idle)
                 LeafButton("Delete", { state.deleteSelection() }, kind = ButtonKind.Danger, icon = LeafIcons.Delete, enabled = has && idle)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
