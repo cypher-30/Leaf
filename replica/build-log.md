@@ -875,3 +875,18 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
   - Windows: 461/461.
   - User's phone: the app's first screen is ready 1.6 to 2.2 s after launch with this debug build, then the 1.75 s animation.
 - **Not checked:** how it feels by hand on the phone (the user's check); a release build's start time.
+
+## 2026-12-22: the tab bar moves
+- **Built:**
+  - One tab bar for Files, Tools and Settings, drawn by MainActivity over the tabs; each tab page keeps room for it.
+  - The green pill travels to the chosen tab. Its front edge leads on a stiff spring and its back edge follows on a softer one, so it stretches and settles.
+  - The chosen icon pops (a squeeze, then a springy return) and the colours fade across.
+  - Pages slide an eighth of the width the way the pill goes, fading through.
+  - The bar slides down off the screen under a document or a tool, and back up on return.
+  - All of it is off when Android's animations are off.
+- **Checked (emulator):**
+  - The pill stretching and settling, with animations slowed 8x for the pictures, then reset.
+  - Light and dark.
+  - Full phone suite 58/58.
+  - 55 of the 56 pictures have no grey band. The 56th (workflow-light) came off the device incomplete and is not counted.
+- **Not checked:** the page slide caught mid-way (too quick for screencap), and the feel on the user's phone.

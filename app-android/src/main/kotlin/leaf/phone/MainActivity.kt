@@ -90,7 +90,7 @@ private fun Root(app: PhoneApp) {
     var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
     LeafTheme(app.theme, reduceMotion) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
         // going deeper slides in from the side, coming back slides the other way, tabs fade (Material's shared-axis pattern)
-        androidx.compose.animation.AnimatedContent(app.screen, transitionSpec = { screenChange(depth(initialState, app), depth(targetState, app), reduceMotion) }, label = "screen") { screen ->
+        androidx.compose.animation.AnimatedContent(app.screen, transitionSpec = { screenChange(depth(initialState, app), depth(targetState, app), reduceMotion, tabOf(app, initialState)?.ordinal, tabOf(app, targetState)?.ordinal) }, label = "screen") { screen ->
         when (screen) {
             Screen.Home -> HomeScreen(app, onOpenPicker = { picker.launch(arrayOf("application/pdf")) })
             Screen.Reader -> {
@@ -119,6 +119,16 @@ private fun Root(app: PhoneApp) {
             }
         }
         }
+        // one tab bar for Files, Tools and Settings, so its pill can travel between them; it slides away under a document or a tool
+        val tab = tabOf(app, app.screen)
+        var lastTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(tab ?: Tab.Files) }
+        if (tab != null) lastTab = tab
+        androidx.compose.animation.AnimatedVisibility(
+            tab != null, androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+            enter = if (reduceMotion) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.slow, easing = leaf.ui.theme.LeafMotion.decelerateEasing)) { it },
+            exit = if (reduceMotion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.base, easing = leaf.ui.theme.LeafMotion.accelerateEasing)) { it },
+            label = "tab bar",
+        ) { TabBar(app, lastTab) }
         if (splash) PhoneSplash(reduceMotion) { splash = false }
         app.askPassword?.let { PasswordDialog(app, it) }
         AppDialogs(app)
@@ -133,14 +143,22 @@ private fun depth(s: Screen, app: PhoneApp): Int = when (s) {
     else -> 2
 }
 
-private fun screenChange(from: Int, to: Int, reduce: Boolean): androidx.compose.animation.ContentTransform {
+private fun screenChange(from: Int, to: Int, reduce: Boolean, fromTab: Int? = null, toTab: Int? = null): androidx.compose.animation.ContentTransform {
     val a = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(leaf.ui.theme.LeafMotion.slow, easing = leaf.ui.theme.LeafMotion.standardEasing)
     val fadeIn = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.base, delayMillis = leaf.ui.theme.LeafMotion.fast / 2, easing = leaf.ui.theme.LeafMotion.decelerateEasing))
     val fadeOut = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.fast, easing = leaf.ui.theme.LeafMotion.accelerateEasing))
     return when {
         reduce -> androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None, sizeTransform = null)
-        // tabs: the new one fades in over the old, which stays put underneath, so the shared tab bar never dims
-        to == from -> androidx.compose.animation.ContentTransform(androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.base, easing = leaf.ui.theme.LeafMotion.decelerateEasing)), androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(1, delayMillis = leaf.ui.theme.LeafMotion.base)), sizeTransform = null)
+        // tabs: the pages slide a little the way the pill travels (Files > Tools > Settings), fading through
+        to == from && fromTab != null && toTab != null && fromTab != toTab -> {
+            val dir = if (toTab > fromTab) 1 else -1
+            androidx.compose.animation.ContentTransform(
+                androidx.compose.animation.slideInHorizontally(a) { w -> dir * w / 8 } + fadeIn,
+                androidx.compose.animation.slideOutHorizontally(a) { w -> -dir * w / 8 } + fadeOut,
+                sizeTransform = null,
+            )
+        }
+        to == from -> androidx.compose.animation.ContentTransform(fadeIn, fadeOut, sizeTransform = null)
         else -> {
             val dir = if (to > from) 1 else -1 // deeper: the new screen comes from the right
             androidx.compose.animation.ContentTransform(
