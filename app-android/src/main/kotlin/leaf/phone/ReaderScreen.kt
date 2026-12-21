@@ -181,6 +181,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                                 MenuItem("Go to a page", LeafIcons.MenuBook) { goTo = true },
                                 if (readAloud.reading) MenuItem("Stop reading aloud", LeafIcons.VolumeUp) { readAloud.stop() }
                                 else MenuItem("Read aloud from this page", LeafIcons.VolumeUp) { readAloud.start(file, r.currentPage) },
+                                MenuItem("Measure distance and area", LeafIcons.LineShape) { editing = true; tools.tool = PhoneTool.Measure },
                                 MenuItem("Print", LeafIcons.Print) { printOpenFile(ctx, app, file) },
                                 app.shareIntent()?.let { i -> MenuItem("Share this file", LeafIcons.Share) { ctx.startActivity(i) } },
                             )),
@@ -473,6 +474,19 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: 
     if (t.inkPage == i) t.strokes.forEach(::line)
     if (t.page == i) line(t.stroke)
     val a = t.from; val b = t.to
+    if (t.tool == PhoneTool.Measure) {
+        val (mp, ma, mb) = t.measured ?: return
+        if (mp != i) return
+        val ax = x + ma.x * w; val ay = y + ma.y * h; val bx = x + mb.x * w; val by = y + mb.y * h
+        if (t.measureArea) {
+            drawRect(selection, Offset(minOf(ax, bx), minOf(ay, by)), Size(abs(bx - ax), abs(by - ay)), alpha = 0.25f)
+            drawRect(danger, Offset(minOf(ax, bx), minOf(ay, by)), Size(abs(bx - ax), abs(by - ay)), style = Stroke(hair * 2))
+        } else {
+            drawLine(danger, Offset(ax, ay), Offset(bx, by), hair * 2, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawCircle(danger, hair * 4, Offset(ax, ay)); drawCircle(danger, hair * 4, Offset(bx, by))
+        }
+        return
+    }
     if ((t.tool == PhoneTool.Link || t.tool == PhoneTool.Erase) && t.page == i && a != null && b != null) {
         drawRect(selection, Offset(x + minOf(a.x, b.x) * w, y + minOf(a.y, b.y) * h), Size(abs(b.x - a.x) * w, abs(b.y - a.y) * h), alpha = 0.35f)
         return

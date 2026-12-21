@@ -490,4 +490,26 @@ class PhoneRound3Test {
         idle()
         assertTrue(f.doc.view.formFields().none { it.name == "PhoneSurname" }, "delete takes the field out")
     }
+
+    @Test fun measuringADragGivesItsLengthOnPaperAndChangesNothing() {
+        openReport()
+        val f = app.file!!
+        val rev = f.doc.revision
+        rule.moreItem("Measure distance and area")
+        waitFor("Drag across the page to measure")
+        tap("pt")
+        val pages = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
+        pages.performTouchInput { swipe(f.reader.screenOf(0, 0.1f, 0.5f), f.reader.screenOf(0, 0.9f, 0.5f), 600) }
+        rule.waitForIdle()
+        val expected = leaf.pdf.MeasureUnit.Points.length(0.8 * f.doc.view.pageSize(0).widthPt)
+        val shown = rule.onAllNodes(hasText("Distance: ", substring = true)).fetchSemanticsNodes()
+        assertTrue(shown.isNotEmpty(), "a distance is shown")
+        val text = shown[0].config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
+        val got = Regex("([0-9.]+) pt").find(text)!!.groupValues[1].toDouble()
+        val want = Regex("([0-9.]+) pt").find(expected)!!.groupValues[1].toDouble()
+        assertEquals(want, got, want * 0.03, "the distance is 80% of the page width, give or take the finger's first step")
+        tap("Box and area")
+        waitFor("area ")
+        assertEquals(rev, f.doc.revision, "measuring changes nothing in the file")
+    }
 }
