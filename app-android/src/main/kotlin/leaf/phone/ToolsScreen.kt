@@ -70,6 +70,7 @@ private fun BlankPdfDialog(app: PhoneApp, onClose: () -> Unit) {
     }
     LeafDialog("New blank PDF", onClose, content = {
         Segmented(leaf.pdf.BlankPaper.entries.map { it to it.label }, paper, { paper = it })
+        Txt("How many pages (1 to 500)", Leaf.type.label)
         Field(pages, { pages = it.filter(Char::isDigit).take(3) }, "Pages, 1 to 500", number = true, error = n == null)
     }) {
         LeafButton("Cancel", onClose)

@@ -394,7 +394,7 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
                     dstSize = IntSize((t.image.width * k).roundToInt(), (t.image.height * k).roundToInt()), filterQuality = FilterQuality.Medium)
             }
             drawRect(c.border, Offset(x, y), Size(w, h), style = Stroke(hair))
-            if (tools != null) drawToolPreview(tools, i, x, y, w, h, c.selection, hair)
+            if (tools != null) drawToolPreview(tools, i, x, y, w, h, c.selection, hair, c.danger)
             byPage[i]?.forEach { (k, hit) ->
                 for (b in hit.match.rects) {
                     val bx = x + b.left * w; val by = y + b.top * h; val bw = (b.right - b.left) * w; val bh = (b.bottom - b.top) * h
@@ -418,8 +418,9 @@ private fun Modifier.menuScroll(): Modifier = heightIn(max = (LeafSpace.s10 * 12
  * What the finger is making on page [i] (at [x], [y], [w] x [h] on screen) before it becomes a note: marked words, the line being drawn,
  * lines waiting to be kept, the shape. Lines and shapes show in the pen's own colour, as they will look in the file.
  */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: ToolState, i: Int, x: Float, y: Float, w: Float, h: Float, selection: Color, hair: Float) {
-    for (b in t.blackBoxes) if (b.page == i) drawRect(Color.Black, Offset(x + b.left * w, y + b.top * h), Size((b.right - b.left) * w, (b.bottom - b.top) * h), alpha = 0.85f)
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: ToolState, i: Int, x: Float, y: Float, w: Float, h: Float, selection: Color, hair: Float, danger: Color) {
+    // chosen black-out areas look as they do on Windows: the danger colour, see-through, with a solid edge
+    for (b in t.blackBoxes) if (b.page == i) blackOutBox(Offset(x + b.left * w, y + b.top * h), Size((b.right - b.left) * w, (b.bottom - b.top) * h), danger)
     if (t.page == i) for (b in t.marked) {
         drawRect(selection, Offset(x + b.left * w, y + b.top * h), Size((b.right - b.left) * w, (b.bottom - b.top) * h), alpha = 0.5f, blendMode = BlendMode.Multiply)
     }
@@ -437,7 +438,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: 
     if (t.page == i) line(t.stroke)
     val a = t.from; val b = t.to
     if (t.tool == PhoneTool.BlackOut && t.page == i && a != null && b != null) {
-        drawRect(Color.Black, Offset(x + minOf(a.x, b.x) * w, y + minOf(a.y, b.y) * h), Size(abs(b.x - a.x) * w, abs(b.y - a.y) * h), alpha = 0.6f)
+        blackOutBox(Offset(x + minOf(a.x, b.x) * w, y + minOf(a.y, b.y) * h), Size(abs(b.x - a.x) * w, abs(b.y - a.y) * h), danger)
         return
     }
     if (t.page == i && a != null && b != null) {
@@ -449,4 +450,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: 
             leaf.pdf.ShapeKind.Ellipse -> drawOval(ink, Offset(minOf(ax, bx), minOf(ay, by)), Size(abs(bx - ax), abs(by - ay)), style = st)
         }
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackOutBox(at: Offset, size: Size, danger: Color) {
+    drawRect(danger.copy(alpha = 0.40f), at, size)
+    drawRect(danger, at, size, style = androidx.compose.ui.graphics.drawscope.Stroke(leaf.ui.theme.LeafFocus.width * density))
 }

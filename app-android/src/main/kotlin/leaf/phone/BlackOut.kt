@@ -12,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import leaf.pdf.RedactOptions
 import leaf.pdf.jvm.PdfBoxTools
 import leaf.ui.theme.Leaf
@@ -42,10 +41,11 @@ fun BlackOutFlow(app: PhoneApp, file: OpenFile, tools: ToolState) {
     var searchable by remember { mutableStateOf(true) }
     var clearDetails by remember { mutableStateOf(true) }
     val keep = rememberKeeper(app, job)
-    val close = { if (!job.working) { job.reset(); tools.blackOutAsked = false } }
-    val boxes = tools.blackBoxes.toList()
+    val close = { if (!job.working) { if (job.stage is ToolStage.Done) tools.blackBoxes.clear(); job.reset(); tools.blackOutAsked = false } }
+    // the areas as they were when the question opened: the list empties once they are blacked out, the dialog keeps its count
+    val boxes = remember { tools.blackBoxes.toList() }
     val pages = boxes.map { it.page }.distinct().size
-    LeafDialog("Black out ${boxes.size} ${if (boxes.size == 1) "area" else "areas"}?", close, content = {
+    LeafDialog(if (job.stage is ToolStage.Choosing) "Black out ${boxes.size} ${if (boxes.size == 1) "area" else "areas"}?" else "Black out", close, content = {
         Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             if (job.stage is ToolStage.Choosing) {
                 Txt("Leaf makes a new copy. On the $pages ${if (pages == 1) "page" else "pages"} with an area, everything under the black is gone for good: words, pictures, notes and form answers. Those pages become pictures. Your open file is not changed.", Leaf.type.body)
@@ -64,7 +64,6 @@ fun BlackOutFlow(app: PhoneApp, file: OpenFile, tools: ToolState) {
                     val out = File(dir, "redacted.pdf")
                     val r = PdfBoxTools.redact(src, boxes, RedactOptions(keepSearchableText = searchable, clearDetails = clearDetails), out, progress, stopped)
                     src.delete()
-                    app.scope.launch { tools.blackBoxes.clear() }
                     ToolStage.Done("Blacked out ${r.boxes} ${if (r.boxes == 1) "area" else "areas"} on ${r.pages} ${if (r.pages == 1) "page" else "pages"}",
                         "Check the copy before you share it. Your open file still shows everything.", ready = out, suggest = PhoneFiles.suggested(file.name, "blacked out"))
                 }
