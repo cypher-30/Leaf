@@ -86,7 +86,7 @@ private class Row1(val item: OutlineItem, val depth: Int, val key: String)
 @Composable
 private fun ContentsList(r: ReaderState, go: (Int) -> Unit) {
     val c = Leaf.colors
-    val outline by produceState<List<OutlineItem>?>(null, r) { value = withContext(Dispatchers.IO) { runCatching { r.view.outline() }.getOrDefault(emptyList()) } }
+    val outline by produceState<List<OutlineItem>?>(null, r, r.version) { value = withContext(Dispatchers.IO) { runCatching { r.view.outline() }.getOrDefault(emptyList()) } }
     val open = remember { mutableStateMapOf<String, Boolean>() }
     val list = outline
     when {

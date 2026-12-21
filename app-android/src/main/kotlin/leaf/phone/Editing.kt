@@ -63,6 +63,7 @@ enum class PhoneTool(val label: String, val icon: ImageVector, val hint: String,
     Sign("Sign", LeafIcons.Signature, "Tap the page where your signature goes.", taps = true),
     Picture("Picture", LeafIcons.Image, "Tap the page where the picture goes.", taps = true),
     EditText("Edit text", LeafIcons.Title, "Tap a line of the page's own words to change it.", taps = true),
+    Link("Link", LeafIcons.Link, "Drag over the words that should open a web page or another page."),
     BlackOut("Black out", LeafIcons.Redact, "Drag over what must go for good. Nothing changes until you press Black out.");
 
     /** Tools that put down a picture the person chooses or makes first. */
@@ -107,6 +108,8 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     val blackBoxes = androidx.compose.runtime.mutableStateListOf<leaf.pdf.RedactBox>()
     /** The person pressed Black out: the question and the run are shown (BlackOut.kt). */
     var blackOutAsked by mutableStateOf(false)
+    /** A dragged area waiting to be told where its link goes (LinkDialog). */
+    var linkDraft by mutableStateOf<LinkDraft?>(null)
     private var chars: leaf.pdf.PageChars? = null
     private var first = -1
     private var inkJob: kotlinx.coroutines.Job? = null
@@ -128,7 +131,7 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
                 if (inkPage >= 0 && inkPage != page) flushInk()
                 this.page = page; inkPage = page; stroke = listOf(PagePoint(x, y)); return true
             }
-            PhoneTool.Shapes, PhoneTool.BlackOut -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); return true }
+            PhoneTool.Shapes, PhoneTool.BlackOut, PhoneTool.Link -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); return true }
             else -> return false
         }
     }
@@ -136,7 +139,7 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     fun move(x: Float, y: Float) {
         when (tool) {
             PhoneTool.Draw -> if (stroke.isNotEmpty()) stroke = stroke + PagePoint(x, y)
-            PhoneTool.Shapes, PhoneTool.BlackOut -> if (from != null) to = PagePoint(x, y)
+            PhoneTool.Shapes, PhoneTool.BlackOut, PhoneTool.Link -> if (from != null) to = PagePoint(x, y)
             else -> {
                 val c = chars ?: return
                 marked = selectionRects(c, first, nearestChar(c, x, y, file.reader.aspect(page)))
@@ -153,6 +156,13 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
                 stroke = emptyList(); page = -1
                 inkJob?.cancel()
                 inkJob = app.scope.launch { delay(INK_PAUSE_MS); flushInk() }
+                return
+            }
+            PhoneTool.Link -> {
+                val a = from; val b = to; val p = page
+                clear()
+                if (a == null || b == null || p < 0 || abs(a.x - b.x) < MIN_SHAPE || abs(a.y - b.y) < MIN_SHAPE) return
+                linkDraft = LinkDraft(p, leaf.pdf.PageRect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y)))
                 return
             }
             PhoneTool.BlackOut -> {
@@ -272,7 +282,7 @@ fun ToolBar(tools: ToolState, modifier: Modifier = Modifier) {
                 if (t == PhoneTool.Shapes) Segmented(ShapeKind.entries.map { it to shapeLabel(it) }, tools.shape, { tools.shape = it })
                 if (t == PhoneTool.BlackOut) BlackOutControls(tools)
                 val markerTool = t.markup == MarkupKind.Highlight
-                if (!t.picks && t != PhoneTool.BlackOut) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
+                if (!t.picks && t != PhoneTool.BlackOut && t != PhoneTool.Link) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
             }
         }
         Row(

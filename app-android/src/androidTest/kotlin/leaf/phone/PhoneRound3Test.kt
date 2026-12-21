@@ -222,4 +222,49 @@ class PhoneRound3Test {
             rule.waitUntil(5_000) { rule.onAllNodes(hasText("Reading page 1 aloud")).fetchSemanticsNodes().isEmpty() }
         } // a phone without a voice says so plainly instead (checked by the text above)
     }
+
+    @Test fun aDraggedAreaBecomesALinkToAPageAndCanBeDeleted() {
+        openReport()
+        val f = app.file!!
+        val before = f.doc.linkSpots().size
+        rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()
+        waitFor("Editing")
+        tap("Link")
+        val pages = rule.onNode(hasContentDescription("Pinch to zoom", substring = true))
+        pages.performTouchInput { swipe(f.reader.screenOf(0, 0.3f, 0.6f), f.reader.screenOf(0, 0.7f, 0.65f), 500) }
+        waitFor("Make a link")
+        tap("A page in this file")
+        rule.onNode(hasText("Page, 1 to 11") and androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("11")
+        tap("Make the link")
+        rule.waitUntil(15_000) { f.doc.linkSpots().size == before + 1 }
+        val made = f.doc.linkSpots().first { it.page == 0 && it.destPage == 10 }
+        assertTrue(made.rect.left in 0.28f..0.32f, "the link covers the dragged area")
+        rule.onNodeWithContentDescription("Done editing").performClick()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Links in this file").performClick()
+        waitFor("Page 11")
+        // the sample's contents page also links to page 11; page 1 (the new link) is listed first
+        rule.onAllNodes(hasContentDescription("Delete the link to Page 11"))[0].performScrollTo().performClick()
+        rule.onNode(hasText("Delete") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        rule.waitUntil(15_000) { f.doc.linkSpots().size == before }
+    }
+
+    @Test fun anEntryIsAddedToTheContentsListAndPutInTheFile() {
+        openReport()
+        val f = app.file!!
+        val before = leaf.pdf.OutlineEdit.count(f.doc.view.outline())
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Edit the contents list").performClick()
+        waitFor("Add page 1")
+        tap("Add page 1")
+        waitFor("Add an entry")
+        rule.onNode(hasText("Name, for example Chapter 2") and androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("Cover page")
+        rule.onNode(hasText("Add") and hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        waitFor("Cover page")
+        tap("Put it in the file")
+        rule.waitUntil(15_000) { leaf.pdf.OutlineEdit.count(f.doc.view.outline()) == before + 1 }
+        assertTrue(f.dirty, "the change waits for Save")
+        rule.runOnUiThread { app.undo() }
+        rule.waitUntil(15_000) { leaf.pdf.OutlineEdit.count(f.doc.view.outline()) == before }
+    }
 }

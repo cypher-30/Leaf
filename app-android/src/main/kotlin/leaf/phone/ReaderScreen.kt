@@ -182,6 +182,8 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                             "Organise pages" to { app.openTool(Screen.Organise) },
                             "Split this file" to { app.splitState = SplitState(app, app.scope).also { it.chooseOpen(file) }; app.openTool(Screen.Split) },
                             "Sign with a certificate" to { certOpen = true },
+                            "Edit the contents list" to { fileTool = FileTool.Contents },
+                            "Links in this file" to { fileTool = FileTool.Links },
                             "Document details" to { fileTool = FileTool.Details },
                             "Watermark, header and page numbers" to { fileTool = FileTool.Marks },
                             "Make notes part of the page" to { fileTool = FileTool.Flatten },
@@ -220,6 +222,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     TextRunDialog(app, taps)
     if (certOpen) CertSignDialog(app, file, onClose = { certOpen = false })
     BlackOutFlow(app, file, tools)
+    tools.linkDraft?.let { d -> LinkDialog(app, file, d, onClose = { tools.linkDraft = null }) }
     askLink?.let { uri ->
         LeafDialog("Open this web address?", { askLink = null }, content = {
             Txt(uri, Leaf.type.body, maxLines = 4)
@@ -437,6 +440,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: 
     if (t.inkPage == i) t.strokes.forEach(::line)
     if (t.page == i) line(t.stroke)
     val a = t.from; val b = t.to
+    if (t.tool == PhoneTool.Link && t.page == i && a != null && b != null) {
+        drawRect(selection, Offset(x + minOf(a.x, b.x) * w, y + minOf(a.y, b.y) * h), Size(abs(b.x - a.x) * w, abs(b.y - a.y) * h), alpha = 0.35f)
+        return
+    }
     if (t.tool == PhoneTool.BlackOut && t.page == i && a != null && b != null) {
         blackOutBox(Offset(x + minOf(a.x, b.x) * w, y + minOf(a.y, b.y) * h), Size(abs(b.x - a.x) * w, abs(b.y - a.y) * h), danger)
         return
