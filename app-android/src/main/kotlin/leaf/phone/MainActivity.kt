@@ -26,14 +26,25 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     lateinit var app: PhoneApp
         private set
+    private lateinit var launch: LaunchScreen
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        launch = LaunchScreen(this)
+        window.setBackgroundDrawableResource(R.color.leaf_window) // Android 8 to 11: the launch picture is only for the launch
         leaf.pdf.jvm.LeafEngine.init(applicationContext) // PDFBox's fonts and tables, before any file is opened
         app = PhoneApp(applicationContext)
+        app.tellAndroidTheTheme()
         debugExtras(intent)
-        setContent { Root(app) }
+        // the splash is for starting Leaf; a file opened or shared into Leaf goes straight to its pages
+        val splash = !skipSplash && savedInstanceState == null && intent?.action != Intent.ACTION_VIEW && intent?.action != Intent.ACTION_SEND
+        setContent { Root(app, launch, splash) }
         if (savedInstanceState == null) handle(intent)
+    }
+
+    companion object {
+        /** Set by the screen tests that are not about the splash, so each does not sit through it. */
+        internal var skipSplash = false
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -74,7 +85,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(app: PhoneApp) {
+private fun Root(app: PhoneApp, launch: LaunchScreen, splashFirst: Boolean) {
     val activity = androidx.compose.ui.platform.LocalContext.current as ComponentActivity
     val dark = isLeafDark(app.theme)
     // Global Android rule: bars follow the APP's own light/dark choice, re-applied whenever it changes, over transparent bars
@@ -87,10 +98,11 @@ private fun Root(app: PhoneApp) {
     }
     val reduceMotion = Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.open(uri) }
-    var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
+    var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(splashFirst) }
     LeafTheme(app.theme, reduceMotion) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
-        // going deeper slides in from the side, coming back slides the other way, tabs fade (Material's shared-axis pattern)
-        androidx.compose.animation.AnimatedContent(app.screen, transitionSpec = { screenChange(depth(initialState, app), depth(targetState, app), reduceMotion, tabOf(app, initialState)?.ordinal, tabOf(app, targetState)?.ordinal) }, label = "screen") { screen ->
+        // nothing slides: tabs switch at once, everything else fades in over the screen before it (see screenChange)
+        val order = androidx.compose.runtime.remember { floatArrayOf(0f) }
+        androidx.compose.animation.AnimatedContent(app.screen, transitionSpec = { order[0] += 1f; screenChange(betweenTabs = tabOf(app, initialState) != null && tabOf(app, targetState) != null, reduceMotion, order[0]) }, label = "screen") { screen ->
         when (screen) {
             Screen.Home -> HomeScreen(app, onOpenPicker = { picker.launch(arrayOf("application/pdf")) })
             Screen.Reader -> {
@@ -119,53 +131,33 @@ private fun Root(app: PhoneApp) {
             }
         }
         }
-        // one tab bar for Files, Tools and Settings, so its pill can travel between them; it slides away under a document or a tool
+        // one tab bar for Files, Tools and Settings, so its pill can travel between them; it fades with the screen under a document or a tool
         val tab = tabOf(app, app.screen)
         var lastTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(tab ?: Tab.Files) }
         if (tab != null) lastTab = tab
         androidx.compose.animation.AnimatedVisibility(
             tab != null, androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
-            enter = if (reduceMotion) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.slow, easing = leaf.ui.theme.LeafMotion.decelerateEasing)) { it },
-            exit = if (reduceMotion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.base, easing = leaf.ui.theme.LeafMotion.accelerateEasing)) { it },
+            enter = if (reduceMotion) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(screenFade()),
+            exit = if (reduceMotion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(screenFade()),
             label = "tab bar",
         ) { TabBar(app, lastTab) }
-        if (splash) PhoneSplash(reduceMotion) { splash = false }
+        if (splash) PhoneSplash(launch, reduceMotion) { splash = false }
         app.askPassword?.let { PasswordDialog(app, it) }
         AppDialogs(app)
     } }
 }
 
-/** How far in a screen is: Home and the tabs 0, the reader 1, a tool or Organise 2 (Settings opened from the reader counts as a tool). */
-private fun depth(s: Screen, app: PhoneApp): Int = when (s) {
-    Screen.Home, Screen.Tools -> 0
-    Screen.Settings -> if (app.settingsFrom == Screen.Reader && app.file != null) 2 else 0
-    Screen.Reader -> 1
-    else -> 2
-}
+private fun screenFade() = androidx.compose.animation.core.tween<Float>(leaf.ui.theme.LeafPhoneMotion.screen, easing = leaf.ui.theme.LeafMotion.standardEasing)
 
-private fun screenChange(from: Int, to: Int, reduce: Boolean, fromTab: Int? = null, toTab: Int? = null): androidx.compose.animation.ContentTransform {
-    val a = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(leaf.ui.theme.LeafMotion.slow, easing = leaf.ui.theme.LeafMotion.standardEasing)
-    val fadeIn = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.base, delayMillis = leaf.ui.theme.LeafMotion.fast / 2, easing = leaf.ui.theme.LeafMotion.decelerateEasing))
-    val fadeOut = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(leaf.ui.theme.LeafMotion.fast, easing = leaf.ui.theme.LeafMotion.accelerateEasing))
-    return when {
-        reduce -> androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None, sizeTransform = null)
-        // tabs: the pages slide a little the way the pill travels (Files > Tools > Settings), fading through
-        to == from && fromTab != null && toTab != null && fromTab != toTab -> {
-            val dir = if (toTab > fromTab) 1 else -1
-            androidx.compose.animation.ContentTransform(
-                androidx.compose.animation.slideInHorizontally(a) { w -> dir * w / 8 } + fadeIn,
-                androidx.compose.animation.slideOutHorizontally(a) { w -> -dir * w / 8 } + fadeOut,
-                sizeTransform = null,
-            )
-        }
-        to == from -> androidx.compose.animation.ContentTransform(fadeIn, fadeOut, sizeTransform = null)
-        else -> {
-            val dir = if (to > from) 1 else -1 // deeper: the new screen comes from the right
-            androidx.compose.animation.ContentTransform(
-                androidx.compose.animation.slideInHorizontally(a) { w -> dir * w / 5 } + fadeIn,
-                androidx.compose.animation.slideOutHorizontally(a) { w -> -dir * w / 5 } + fadeOut,
-                targetContentZIndex = if (dir > 0) 1f else 0f, sizeTransform = null,
-            )
-        }
-    }
-}
+/**
+ * One screen to the next. The user found slides and cross-fades flashing (2026-12-23): when both screens are half see-through the plain
+ * window shows between them. So nothing moves and nothing dips: the three tabs switch at once (the pill does the moving), and any other
+ * screen fades in quickly on top ([order]) of the old one, which stays solid until it is covered.
+ */
+private fun screenChange(betweenTabs: Boolean, reduce: Boolean, order: Float): androidx.compose.animation.ContentTransform =
+    if (reduce || betweenTabs) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None, targetContentZIndex = order, sizeTransform = null)
+    else androidx.compose.animation.ContentTransform(
+        androidx.compose.animation.fadeIn(screenFade()),
+        androidx.compose.animation.fadeOut(androidx.compose.animation.core.snap(delayMillis = leaf.ui.theme.LeafPhoneMotion.screen)),
+        targetContentZIndex = order, sizeTransform = null,
+    )

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The first part of the splash, played by Android itself on its launch screen (Android 12+) from the moment Leaf is tapped, while the app
+     is still loading: the page's corner folds over and becomes the leaf. Splash.kt carries on from the last picture here. Same shapes,
+     order and easing as SplashArt.kt at the phone's slower speed; if the timing changes there, change it here (SplashSyncTest).
+     It waits 250 ms first, while Android opens the window.
+     A phone that does not play it shows the first picture (the flat page), and Splash.kt then plays the fold itself. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+            <group android:translateX="80" android:translateY="80" android:scaleX="2" android:scaleY="2">
+                <path android:fillColor="@color/leaf_launch_page" android:pathData="M16 8H38L54 24V52Q54 56 50 56H16Q12 56 12 52V12Q12 8 16 8Z" />
+                <path android:name="flap" android:fillColor="@color/leaf_launch_page" android:pathData="M38,8L54,8L54,24Z" />
+                <group android:name="leafGroup" android:pivotX="46" android:pivotY="16" android:scaleX="0.85" android:scaleY="0.85">
+                    <path android:name="leaf" android:fillColor="@color/leaf_launch_leaf" android:fillAlpha="0" android:pathData="M38 8C36 19 43 26 54 24C51 15 45 9 38 8Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="flap"><aapt:attr name="android:animation"><set>
+        <objectAnimator android:propertyName="pathData" android:valueType="pathType" android:valueFrom="M38,8L54,8L54,24Z" android:valueTo="M38,8L38,24L54,24Z" android:duration="667" android:startOffset="250" android:interpolator="@interpolator/leaf_standard" />
+        <objectAnimator android:propertyName="fillColor" android:valueType="colorType" android:valueFrom="@color/leaf_launch_page" android:valueTo="@color/leaf_launch_leaf" android:duration="1" android:startOffset="484" android:interpolator="@interpolator/leaf_standard" />
+        <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="1" android:valueTo="0" android:duration="417" android:startOffset="833" android:interpolator="@interpolator/leaf_decelerate" />
+    </set></aapt:attr></target>
+    <target android:name="leaf"><aapt:attr name="android:animation"><set>
+        <objectAnimator android:propertyName="fillAlpha" android:valueType="floatType" android:valueFrom="0" android:valueTo="1" android:duration="417" android:startOffset="833" android:interpolator="@interpolator/leaf_decelerate" />
+    </set></aapt:attr></target>
+    <target android:name="leafGroup"><aapt:attr name="android:animation"><set>
+        <objectAnimator android:propertyName="scaleX" android:valueType="floatType" android:valueFrom="0.85" android:valueTo="1" android:duration="417" android:startOffset="833" android:interpolator="@interpolator/leaf_decelerate" />
+        <objectAnimator android:propertyName="scaleY" android:valueType="floatType" android:valueFrom="0.85" android:valueTo="1" android:duration="417" android:startOffset="833" android:interpolator="@interpolator/leaf_decelerate" />
+    </set></aapt:attr></target>
+</animated-vector>

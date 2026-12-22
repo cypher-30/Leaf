@@ -4,4 +4,8 @@
     <color name="leaf_window">#FFF7F4EC</color>
     <!-- App icon plate: the light bg token (user's choice 2026-12-22: cream plate, logo at full size; Android always shows a plate) -->
     <color name="leaf_icon_background">#FFF7F4EC</color>
+    <!-- The page on the launch screen: the accent token (Tokens.kt LightColors.accent) -->
+    <color name="leaf_launch_page">#FF2F7A4A</color>
+    <!-- The leaf on the launch screen: the leaf token (Tokens.kt LightColors.leaf) -->
+    <color name="leaf_launch_leaf">#FFB5DFA5</color>
 </resources>

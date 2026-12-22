@@ -75,6 +75,12 @@ w("/** Phone touch metrics in dp (tokens.phone.json). */")
 w("object LeafTouch {")
 for k, v in phone["touch"].items():
     w("    const val %s = %d" % (k, v))
+w("}\n")
+w("/** Phone-only times in ms (tokens.phone.json). */")
+w("object LeafPhoneMotion {")
+for k, v in phone["motion"].items():
+    if not k.startswith("_"):
+        w("    const val %s = %d" % (k, v))
 w("}")
 p = os.path.join(root, "ui-core", "src", "main", "kotlin", "leaf", "ui", "theme", "Tokens.kt")
 open(p, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")

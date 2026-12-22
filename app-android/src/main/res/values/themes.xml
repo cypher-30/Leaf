@@ -5,7 +5,7 @@
       transparent. MainActivity draws Leaf's own background behind them and pads the content.
     -->
     <style name="Theme.Leaf" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/leaf_window</item>
+        <item name="android:windowBackground">@drawable/leaf_launch_window</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/leaf_light_bars</item>

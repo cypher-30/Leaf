@@ -29,6 +29,7 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class PhoneShotsTest {
+    init { MainActivity.skipSplash = true } // before the rule starts Leaf
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = rule.activity.app
     private val testCtx = InstrumentationRegistry.getInstrumentation().context

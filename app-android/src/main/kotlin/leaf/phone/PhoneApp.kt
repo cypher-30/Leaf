@@ -130,7 +130,18 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
         return f
     }
 
-    fun chooseTheme(t: ThemeChoice) { theme = t; prefs.theme = t }
+    fun chooseTheme(t: ThemeChoice) { theme = t; prefs.theme = t; tellAndroidTheTheme() }
+
+    /** Android draws its launch screen before Leaf runs: tell it Leaf's own light or dark choice, so a start is never dark, then light. */
+    fun tellAndroidTheTheme() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val m = android.app.UiModeManager.MODE_NIGHT_AUTO.takeIf { prefs.theme == ThemeChoice.System } // for one app, "auto" means as the phone is
+            ?: if (prefs.theme == ThemeChoice.Dark) android.app.UiModeManager.MODE_NIGHT_YES else android.app.UiModeManager.MODE_NIGHT_NO
+        context.getSystemService(android.app.UiModeManager::class.java)?.setApplicationNightMode(m)
+    }
+
+    /** The tab bar's height in pixels without Android's own navigation area (it grows with the phone's text size); tab pages keep this free. */
+    var tabBarPx by mutableIntStateOf(0)
 
     fun openSettings() { settingsFrom = screen; screen = Screen.Settings }
 

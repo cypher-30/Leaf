@@ -1,5 +1,5 @@
 {
-  "_about": "Phone-only sizes for Leaf on Android (added 2026-12-21). Colours, fonts, radii and spacing stay the shared ones from claude-design-tokens.json; only text sizes and touch metrics differ, because a phone is read at hand's length and used with a thumb. Reference values read from the Material 3 library (androidx.compose.material3 1.3.0 token classes): body large 16/24, label large 14/20, title large 22/28, top app bar 64, navigation bar 80, one-line list row 56, two-line 72, sheet handle 4x32; touch target 48 (Material density guidance) and 44pt (Apple). Leaf's buttons and hints sit one step above Material's because Leaf's hints carry real explanation.",
+  "_about": "Phone-only sizes for Leaf on Android (added 2026-12-21). Colours, fonts, radii and spacing stay the shared ones from claude-design-tokens.json; only text sizes and touch metrics differ, because a phone is read at hand's length and used with a thumb. Reference values read from the Material 3 library (androidx.compose.material3 1.3.0 token classes): body large 16/24, label large 14/20, title large 22/28, top app bar 64, navigation bar 80 (64 in its newer short form, which Leaf uses; Android's own navigation area comes on top of it), active pill 64x32, one-line list row 56, two-line 72, sheet handle 4x32; touch target 48 (Material density guidance) and 44pt (Apple). Leaf's buttons and hints sit one step above Material's because Leaf's hints carry real explanation.",
   "type": {
     "display": { "size": 28, "line": 34, "weight": 700 },
     "title": { "size": 22, "line": 28, "weight": 600 },
@@ -14,9 +14,19 @@
     "row": 56,
     "rowTwoLine": 72,
     "topBar": 64,
-    "tabBar": 80,
+    "tabBar": 64,
+    "tabPillWidth": 64,
+    "tabPillHeight": 32,
     "handleWidth": 32,
     "handleHeight": 4,
-    "icon": 24
+    "icon": 24,
+    "splashMark": 128
+  },
+  "motion": {
+    "_about": "Phone-only times in ms (2026-12-23, the user found the first ones flashing and the splash too short): screen = one screen fading in over the other; the splash draws the leaf, holds it, then leaves.",
+    "screen": 140,
+    "splashDraw": 1750,
+    "splashHold": 800,
+    "splashLeave": 300
   }
 }

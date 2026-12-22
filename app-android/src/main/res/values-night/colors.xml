@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="leaf_window">#FF171814</color>
+    <!-- The page on the launch screen: the accent token (Tokens.kt DarkColors.accent) -->
+    <color name="leaf_launch_page">#FF7CCB8E</color>
+    <!-- The leaf on the launch screen: the leaf token (Tokens.kt DarkColors.leaf) -->
+    <color name="leaf_launch_leaf">#FFDDF1D3</color>
 </resources>

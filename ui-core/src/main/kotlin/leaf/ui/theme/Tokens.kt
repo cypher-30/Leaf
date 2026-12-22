@@ -188,8 +188,19 @@ object LeafTouch {
     const val row = 56
     const val rowTwoLine = 72
     const val topBar = 64
-    const val tabBar = 80
+    const val tabBar = 64
+    const val tabPillWidth = 64
+    const val tabPillHeight = 32
     const val handleWidth = 32
     const val handleHeight = 4
     const val icon = 24
+    const val splashMark = 128
+}
+
+/** Phone-only times in ms (tokens.phone.json). */
+object LeafPhoneMotion {
+    const val screen = 140
+    const val splashDraw = 1750
+    const val splashHold = 800
+    const val splashLeave = 300
 }

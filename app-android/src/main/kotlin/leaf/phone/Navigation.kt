@@ -15,21 +15,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.indication
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -39,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import leaf.ui.icons.LeafIcons
 import leaf.ui.theme.Leaf
-import leaf.ui.theme.LeafRadius
 import leaf.ui.theme.LeafSpace
 import leaf.ui.theme.LeafTouch
 
@@ -63,7 +58,7 @@ fun TabPage(app: PhoneApp, tab: Tab, footer: (@Composable () -> Unit)? = null, b
         }
         Column(Modifier.weight(1f).fillMaxWidth(), content = body)
         if (footer != null) Box(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp)) { footer() }
-        Spacer(Modifier.fillMaxWidth().height(LeafTouch.tabBar.dp + 1.dp)) // room for the shared tab bar MainActivity draws over the tabs
+        Spacer(Modifier.navigationBarsPadding().fillMaxWidth().height(if (app.tabBarPx > 0) with(androidx.compose.ui.platform.LocalDensity.current) { app.tabBarPx.toDp() } else LeafTouch.tabBar.dp + 1.dp)) // room for the shared tab bar MainActivity draws over the tabs
     }
 }
 
@@ -75,75 +70,72 @@ fun tabOf(app: PhoneApp, s: Screen): Tab? = when (s) {
     else -> null
 }
 
+/** How the pill's front and back edges follow a tap: no bounce, the back edge a little later, so the pill draws out and gathers itself. */
+private const val PILL_FRONT = 1100f
+private const val PILL_BACK = 420f
+/** How much thinner the pill gets while it is drawn out by a whole tab. */
+private const val PILL_THIN = 0.35f
+
 /**
- * The tab bar, drawn once for all three tabs (MainActivity) so it can move: the green pill travels to the chosen tab with a little
- * spring, its leading edge first and the trailing edge catching up, the chosen icon pops and the colours fade across. With Android's
- * animations off, everything just switches.
+ * The tab bar, drawn once for all three tabs (MainActivity) so its pill can travel: the front edge leads, the back edge follows, it thins a
+ * little while stretched and comes to rest without bouncing, and each icon takes its colour as the pill covers it. Everything is worked
+ * out from the tab's place in the row and drawn without laying anything out again. Android's own navigation area lies below the bar.
+ * With Android's animations off, everything just switches.
  */
 @Composable
 fun TabBar(app: PhoneApp, current: Tab, modifier: Modifier = Modifier) {
     val c = Leaf.colors
     val reduce = leaf.ui.theme.LocalReduceMotion.current
-    val pills = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateMapOf<Tab, androidx.compose.ui.geometry.Rect>() }
-    var origin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val left = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(Float.NaN) }
-    val right = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(Float.NaN) }
-    val target = pills[current]
-    androidx.compose.runtime.LaunchedEffect(current, target) {
-        val r = target ?: return@LaunchedEffect
-        val tl = r.left - origin.x; val tr = r.right - origin.x
-        if (left.value.isNaN() || reduce) { left.snapTo(tl); right.snapTo(tr); return@LaunchedEffect }
-        // the edge in front leads (stiff spring), the one behind follows (softer): the pill stretches as it goes, then settles
-        val goingRight = tr > right.value
-        val lead = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.75f, stiffness = 700f)
-        val follow = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.65f, stiffness = 260f)
-        kotlinx.coroutines.coroutineScope {
-            launch { left.animateTo(tl, if (goingRight) follow else lead) }
-            launch { right.animateTo(tr, if (goingRight) lead else follow) }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    // places in tabs, 0 = the first
+    val front = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(current.ordinal.toFloat()) }
+    val back = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(current.ordinal.toFloat()) }
+    androidx.compose.runtime.LaunchedEffect(current, reduce) {
+        val to = current.ordinal.toFloat()
+        if (reduce) { front.snapTo(to); back.snapTo(to) } else {
+            launch { front.animateTo(to, androidx.compose.animation.core.spring(stiffness = PILL_FRONT, visibilityThreshold = PILL_REST)) }
+            launch { back.animateTo(to, androidx.compose.animation.core.spring(stiffness = PILL_BACK, visibilityThreshold = PILL_REST)) }
         }
     }
-    Column(modifier.fillMaxWidth().background(c.surface)) {
+    Column(modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().onSizeChanged { app.tabBarPx = it.height }) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         Row(
-            Modifier.fillMaxWidth().height(LeafTouch.tabBar.dp).navigationBarsPadding()
-                .onGloballyPositioned { origin = it.positionInRoot() }
-                .drawBehind {
-                    val r = pills[current] ?: return@drawBehind
-                    val l = if (left.value.isNaN()) r.left - origin.x else left.value
-                    val rr = if (right.value.isNaN()) r.right - origin.x else right.value
-                    val top = r.top - origin.y
-                    drawRoundRect(c.accentSoft, androidx.compose.ui.geometry.Offset(l, top), androidx.compose.ui.geometry.Size(rr - l, r.height), androidx.compose.ui.geometry.CornerRadius(r.height / 2))
-                },
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = LeafTouch.tabBar.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min).drawBehind {
+                val cell = size.width / Tab.entries.size
+                val w = LeafTouch.tabPillWidth.dp.toPx(); val full = LeafTouch.tabPillHeight.dp.toPx()
+                val a = minOf(front.value, back.value); val b = maxOf(front.value, back.value)
+                val h = full * (1f - PILL_THIN * (b - a).coerceAtMost(1f))
+                val left = (if (rtl) Tab.entries.size - 1 - b else a) * cell + (cell - w) / 2
+                val top = LeafSpace.s2.dp.toPx() + (full - h) / 2
+                drawRoundRect(c.accentSoft, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Size(w + (b - a) * cell, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+            },
         ) {
             for (t in Tab.entries) {
                 val on = t == current
-                val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                val tint by androidx.compose.animation.animateColorAsState(if (on) c.accent else c.textMuted, androidx.compose.animation.core.tween(if (reduce) 0 else leaf.ui.theme.LeafMotion.base), label = "tab icon")
                 val word by androidx.compose.animation.animateColorAsState(if (on) c.text else c.textMuted, androidx.compose.animation.core.tween(if (reduce) 0 else leaf.ui.theme.LeafMotion.base), label = "tab label")
-                // the chosen icon pops: a quick squeeze, then a springy return (not on first show)
-                val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
-                var seen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(on) }
-                androidx.compose.runtime.LaunchedEffect(on) {
-                    if (on && !seen && !reduce) { pop.snapTo(0.72f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f)) }
-                    seen = on
-                }
+                /** How much of this tab the pill covers now, 0 to 1. */
+                fun covered() = (1f - kotlin.math.abs((front.value + back.value) / 2 - t.ordinal) * 2f).coerceIn(0f, 1f)
                 Column(
-                    Modifier.weight(1f).fillMaxSize()
-                        // the whole cell is the touch target; the ripple shows in the pill only, as Android's own tab bars do
-                        .clickable(press, indication = null, role = Role.Tab, onClickLabel = "Go to ${t.label}") { if (!on) { if (t == Tab.Settings) app.openSettings() else app.screen = t.screen } }
-                        .semantics { selected = on },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    Modifier.weight(1f).fillMaxHeight()
+                        // the whole cell is the touch target; the pill setting off is the answer to a tap (a ripple looked like a second, grey pill)
+                        .clickable(null, indication = null, role = Role.Tab, onClickLabel = "Go to ${t.label}") { if (!on) { if (t == Tab.Settings) app.openSettings() else app.screen = t.screen } }
+                        .semantics { selected = on }
+                        .padding(vertical = LeafSpace.s2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(LeafSpace.s1.dp),
                 ) {
-                    // where the pill sits for this tab; the pill itself is drawn once, behind the row, and travels between these
                     Box(
-                        Modifier.size(LeafTouch.handleWidth.dp * 2, LeafTouch.handleWidth.dp).onGloballyPositioned { pills[t] = it.boundsInRoot() }
-                            .clip(RoundedCornerShape(LeafRadius.full.dp)).indication(press, androidx.compose.foundation.LocalIndication.current),
+                        Modifier.size(LeafTouch.tabPillWidth.dp, LeafTouch.tabPillHeight.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { LeafIcon(t.icon, tint) } }
-                    Txt(t.label, Leaf.type.caption, word, modifier = Modifier.padding(top = LeafSpace.s1.dp), maxLines = 1)
+                    ) {
+                        LeafIcon(t.icon, c.textMuted, Modifier.graphicsLayer { alpha = 1f - covered() })
+                        LeafIcon(t.icon, c.accent, Modifier.graphicsLayer { alpha = covered() })
+                    }
+                    Txt(t.label, Leaf.type.caption, word, maxLines = 1)
                 }
             }
         }
     }
 }
+
+/** Close enough to its place (in tabs) to stop: well under a pixel. */
+private const val PILL_REST = 0.0005f

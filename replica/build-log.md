@@ -890,3 +890,18 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
   - Full phone suite 58/58.
   - 55 of the 56 pictures have no grey band. The 56th (workflow-light) came off the device incomplete and is not counted.
 - **Not checked:** the page slide caught mid-way (too quick for screencap), and the feel on the user's phone.
+
+## 2026-12-23: phone splash without the blank wait, calm screen changes, a tab bar with room
+- **Why:** the user saw a long blank dark screen, then the leaf for under a second; the slides and cross-fades felt like flashing; the tab pill looked wrong and its movement too.
+- **Splash:**
+  - Android's own launch screen (Android 12+) now plays the fold from the moment Leaf is tapped (`leaf_launch_moving.xml`), while the app loads. Before, it was plain background.
+  - The app carries on from that same picture at the same size: the midrib and word, a rest of 0.8 s, a fade. About 3 s in all.
+  - A slow frame makes it longer instead of skipping a part (the first version ran on the clock, so slow frames ate it).
+  - A tap skips it. Opening or sharing a file into Leaf goes straight to the pages.
+  - Android 8 to 11 show the flat page at the start instead of the fold.
+  - The launch screen follows Leaf's own Light or Dark choice (`setApplicationNightMode`).
+- **Screens:** nothing slides. The three tabs switch at once; other screens fade in over the old one, which stays solid (140 ms).
+- **Tab bar:** 64 dp plus Android's navigation area. Before, that area was taken out of the bar's 80 dp, which squashed the pill. The pill stretches and gathers without bouncing; the icon pop and the ripple in the pill are gone. The bar grows with the text size.
+- **`release` build:** not debuggable, so Android runs it at full speed; same key as the test build. `run-as` does not work on it, so install the debug build over it before a data backup.
+- **Checked:** see the commit message for test numbers. Recorded from the app icon on the emulator in dark mode: no blank screen, no size jump. Screen changes measured frame by frame: brightness goes from one screen's level to the other's without a dip. Pictures: light and dark, gesture bar and three buttons, text at 180%.
+- **Not checked:** the user's phone (ColorOS may not play Android's launch animation; Leaf then plays the fold itself), the splash in light mode on video, Leaf set to Light on a dark phone, Android 8 to 11.

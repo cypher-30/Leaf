@@ -24,6 +24,12 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
+    // The build for everyday use on the phone: not debuggable, so Android runs it at full speed (debug Compose is much slower). Signed with
+    // the same key as the test build, so either can be installed over the other and the data stays. Code shrinking is off: PDFBox finds
+    // classes by name.
+    buildTypes { release { signingConfig = signingConfigs.getByName("debug"); isMinifyEnabled = false } }
+    lint { checkReleaseBuilds = false } // lint needs a download this network does not allow; the debug build never ran it either
+
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true }
     packaging { resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}") } }

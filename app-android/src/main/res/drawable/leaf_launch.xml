@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen's picture: the logo's page with its corner still flat, exactly where and how big the splash (Splash.kt) starts, so
+     Android's launch screen and the splash are one picture. 288dp is Android's launch icon canvas; the 64-unit logo is drawn at 128dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="288" android:viewportHeight="288">
+    <group android:translateX="80" android:translateY="80" android:scaleX="2" android:scaleY="2">
+        <path android:fillColor="@color/leaf_launch_page" android:pathData="M16 8H54V52Q54 56 50 56H16Q12 56 12 52V12Q12 8 16 8Z" />
+    </group>
+</vector>

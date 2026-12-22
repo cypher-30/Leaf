@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8 to 11: the launch screen (Android 12+ uses windowSplashScreenAnimatedIcon instead). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/leaf_window" />
+    <item android:drawable="@drawable/leaf_launch" android:width="288dp" android:height="288dp" android:gravity="center" />
+</layer-list>

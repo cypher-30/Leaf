@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Android 12+ always shows a launch screen. Leaf's starts the splash at once, without waiting for the app:
+      the page folds into the leaf, and the app (PhoneSplash) carries on from that same picture, so there is one splash. Bars stay transparent (global rule against the grey status-bar strip).
+    -->
+    <style name="Theme.Leaf" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/leaf_window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/leaf_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/leaf_light_bars</item>
+        <item name="android:windowSplashScreenBackground">@color/leaf_window</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/leaf_launch_moving</item>
+        <item name="android:windowSplashScreenAnimationDuration">1000</item>
+        <!-- show the picture however Leaf was started, not only from the home screen -->
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>
