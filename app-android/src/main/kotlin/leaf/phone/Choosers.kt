@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -174,85 +175,57 @@ private fun StampTile(png: ByteArray, words: String, onUse: () -> Unit) {
 
 private enum class SignWay(val label: String) { Saved("Saved"), Draw("Draw"), Type("Type"), Photo("Photo") }
 
+/** How to sign: a saved signature, drawing (opens the full-screen sheet at once), typing or a photo. Each then settles on the page (Signing.kt). */
 @Composable
 private fun SignChooser(app: PhoneApp, tools: ToolState, close: () -> Unit) {
     val c = Leaf.colors
     val ctx = LocalContext.current
     val store = remember { PhoneSignatures(ctx) }
     val saved = remember { mutableStateListOf<File>().also { it.addAll(store.list()) } }
-    var way by remember { mutableStateOf(if (saved.isEmpty()) SignWay.Draw else SignWay.Saved) }
-    val strokes = remember { mutableStateListOf<List<PagePoint>>() }
+    var way by remember { mutableStateOf(if (saved.isEmpty()) null else SignWay.Saved) }
     var typed by remember { mutableStateOf("") }
     var style by remember { mutableStateOf(PhoneImages.TypedStyle.Flowing) }
     var problem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val penPx = with(density) { 3.dp.toPx() }
+    val typedAt = remember { SignFrom() }
 
-    fun use(png: ByteArray, keep: Boolean) {
+    /** Closes the chooser and sends the signature to the page from where the sheet shows it. */
+    fun use(png: ByteArray, keep: Boolean, from: SignFrom?) {
         if (keep) runCatching { store.keep(png) }
-        tools.ready = Ready(png, "Signature", PhoneImages.aspect(png) ?: 3f, SIGN_WIDTH)
-        tools.choosing = false
+        val start = from?.let { tools.sign.fromSheet(it, PhoneImages.aspect(png) ?: 3f) }
+        tools.tool = null
+        tools.sign.send(png, start)
     }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val png = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { PhoneImages.fromPicture(it, removeWhite = true) } }.getOrNull() }
             if (png == null) problem = "Leaf could not read that picture, or it has no dark ink on it. Try a clearer photo of your signature on white paper."
-            else use(png, keep = true)
+            else use(png, keep = true, from = null)
         }
     }
 
     LeafDialog("Your signature", close, content = {
-        Segmented(SignWay.entries.filter { it != SignWay.Saved || saved.isNotEmpty() }.map { it to it.label }, way, { way = it; problem = null })
+        Segmented(SignWay.entries.filter { it != SignWay.Saved || saved.isNotEmpty() }.map { it to it.label }, way, { w ->
+            problem = null
+            if (w == SignWay.Draw) { tools.tool = null; tools.sign.startDrawing() } else way = w
+        })
         when (way) {
             SignWay.Saved -> Column(Modifier.heightIn(max = (LeafSpace.s10 * 8).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
                 for (f in saved.toList()) {
                     val png = remember(f) { runCatching { f.readBytes() }.getOrNull() }
                     val img = remember(png) { png?.toImage() } ?: continue
+                    val at = remember(f) { SignFrom() }
                     val shape = RoundedCornerShape(LeafRadius.md.dp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.weight(1f).height((LeafSpace.s10 + LeafSpace.s4).dp).background(c.page, shape).border(1.dp, c.border, shape)
-                                .clickable(role = Role.Button, onClickLabel = "Use this signature") { use(png!!, keep = false) }
+                                .clickable(role = Role.Button, onClickLabel = "Use this signature") { use(png!!, keep = false, from = at) }
                                 .semantics { contentDescription = "A saved signature" }.padding(LeafSpace.s2.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Image(img, null, contentScale = ContentScale.Fit) }
-                        IconBtn(LeafIcons.Delete, "Remove this saved signature from the phone", { store.delete(f); saved.remove(f); if (saved.isEmpty()) way = SignWay.Draw })
+                        ) { Image(img, null, Modifier.onGloballyPositioned { at.at = it }, contentScale = ContentScale.Fit) }
+                        IconBtn(LeafIcons.Delete, "Remove this saved signature from the phone", { store.delete(f); saved.remove(f); if (saved.isEmpty()) way = null })
                     }
-                }
-            }
-            SignWay.Draw -> {
-                Txt("Sign with your finger in the box.", Leaf.type.caption, c.textMuted)
-                val shape = RoundedCornerShape(LeafRadius.md.dp)
-                var current by remember { mutableStateOf<List<PagePoint>>(emptyList()) }
-                Canvas(
-                    Modifier.fillMaxWidth().aspectRatio(2.4f).background(c.page, shape).border(1.dp, c.borderInput, shape)
-                        .semantics { contentDescription = "Signature box. Draw your signature here with one finger." }
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val down = awaitFirstDown()
-                                    current = listOf(PagePoint(down.position.x, down.position.y))
-                                    while (true) {
-                                        val ev = awaitPointerEvent()
-                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!ch.pressed) break
-                                        current = current + PagePoint(ch.position.x, ch.position.y); ch.consume()
-                                    }
-                                    strokes.add(current); current = emptyList(); problem = null
-                                }
-                            }
-                        },
-                ) {
-                    val ink = Color(0xFF000000.toInt() or tools.pen)
-                    fun draw(s: List<PagePoint>) {
-                        if (s.isEmpty()) return
-                        val path = Path().apply { moveTo(s[0].x, s[0].y); s.drop(1).forEach { lineTo(it.x, it.y) } }
-                        drawPath(path, ink, style = Stroke(penPx, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    }
-                    strokes.forEach(::draw); draw(current)
-                    drawLine(c.border, Offset(size.width * 0.08f, size.height * 0.75f), Offset(size.width * 0.92f, size.height * 0.75f), 1.dp.toPx())
                 }
             }
             SignWay.Type -> {
@@ -261,23 +234,27 @@ private fun SignChooser(app: PhoneApp, tools: ToolState, close: () -> Unit) {
                 val preview = remember(typed, style) { PhoneImages.fromText(typed, style, tools.pen)?.toImage() }
                 val shape = RoundedCornerShape(LeafRadius.md.dp)
                 Box(Modifier.fillMaxWidth().height((LeafSpace.s10 + LeafSpace.s6).dp).background(c.page, shape).border(1.dp, c.border, shape).padding(LeafSpace.s2.dp), contentAlignment = Alignment.Center) {
-                    if (preview != null) Image(preview, "Your typed signature", contentScale = ContentScale.Fit) else Txt("Your signature shows here", Leaf.type.caption, c.textMuted)
+                    if (preview != null) Image(preview, "Your typed signature", Modifier.onGloballyPositioned { typedAt.at = it }, contentScale = ContentScale.Fit) else Txt("Your signature shows here", Leaf.type.caption, c.textMuted)
                 }
             }
             SignWay.Photo -> {
                 Txt("Choose a photo of your signature on white paper. Leaf keeps the ink and makes the paper see-through.", Leaf.type.body)
                 LeafButton("Choose a photo", { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = LeafIcons.Image)
             }
+            else -> Txt("Draw it on a full-screen sheet, type your name, or use a photo.", Leaf.type.body)
         }
-        if (way != SignWay.Saved) Txt("Leaf keeps your signature on this phone only, so you can use it again.", Leaf.type.caption, c.textMuted)
+        Txt(
+            (if (tools.spot != null) "It lands on the spot you tapped." else "It lands in the middle of the page you see. To choose a spot, tap the page before Sign.") + " You can still move it." +
+                if (way != SignWay.Saved) " Leaf keeps your signature on this phone only, so you can use it again." else "",
+            Leaf.type.caption, c.textMuted,
+        )
         problem?.let { Txt(it, Leaf.type.caption, c.danger) }
     }) {
         LeafButton("Cancel", close)
-        if (way == SignWay.Draw) LeafButton("Clear", { strokes.clear() }, enabled = strokes.isNotEmpty())
-        if (way == SignWay.Draw || way == SignWay.Type) LeafButton("Use", {
-            val png = if (way == SignWay.Draw) PhoneImages.fromStrokes(strokes.toList(), tools.pen, penPx) else PhoneImages.fromText(typed, style, tools.pen)
-            if (png == null) problem = if (way == SignWay.Draw) "Draw your signature in the box first." else "Type your name first." else use(png, keep = true)
-        }, primary = true, enabled = if (way == SignWay.Draw) strokes.isNotEmpty() else typed.isNotBlank())
+        if (way == SignWay.Type) LeafButton("Use", {
+            val png = PhoneImages.fromText(typed, style, tools.pen)
+            if (png == null) problem = "Type your name first." else use(png, keep = true, from = typedAt)
+        }, primary = true, enabled = typed.isNotBlank())
     }
 }
 
@@ -297,5 +274,4 @@ private fun PictureChooser(app: PhoneApp, tools: ToolState, close: () -> Unit) {
 }
 
 private const val STAMP_WIDTH = 0.3f
-private const val SIGN_WIDTH = 0.3f
 private const val PICTURE_WIDTH = 0.5f

@@ -62,7 +62,7 @@ enum class PhoneTool(val label: String, val icon: ImageVector, val hint: String,
     Comment("Comment", LeafIcons.ChatBubble, "Tap the page where the comment belongs.", taps = true),
     TextBox("Text box", LeafIcons.TextBox, "Tap the page where the words go.", taps = true),
     Stamp("Stamp", LeafIcons.Stamp, "Tap the page where the stamp goes.", taps = true),
-    Sign("Sign", LeafIcons.Signature, "Tap the page where your signature goes.", taps = true),
+    Sign("Sign", LeafIcons.Signature, "Choose how to sign.", taps = true),
     Picture("Picture", LeafIcons.Image, "Tap the page where the picture goes.", taps = true),
     EditText("Edit text", LeafIcons.Title, "Tap a line of the page's own words to change it.", taps = true),
     Erase("Erase", LeafIcons.Eraser, "Drag over what should go. Undo brings it back."),
@@ -90,7 +90,7 @@ enum class ToolGroup(val label: String) {
     }
 }
 
-/** A picture ready to be put down with a tap: [png], what it is ([label]: Stamp, Signature or Picture), its width over height, and how wide it lands. */
+/** A picture ready to be put down with a tap: [png], what it is ([label]: Stamp or Picture), its width over height, and how wide it lands. */
 class Ready(val png: ByteArray, val label: String, val aspect: Float, val widthFrac: Float)
 
 /** Where a new comment or text box goes, while its words are typed. */
@@ -105,10 +105,14 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     /** The tool in use; changing it keeps any lines just drawn and drops a half-made mark. */
     var tool: PhoneTool?
         get() = chosen
-        set(v) { if (chosen != v) { flushInk(); ready = null }; chosen = v; v?.let { group = it.group }; clear(); choosing = v?.picks == true }
+        set(v) { if (chosen != v) { flushInk(); ready = null }; chosen = v; v?.let { group = it.group; if (it != PhoneTool.Sign) spot = null }; clear(); choosing = v?.picks == true }
     /** The picture the next tap puts down (Stamp, Sign and Picture tools), and whether its chooser is open. */
     var ready by mutableStateOf<Ready?>(null)
     var choosing by mutableStateOf(false)
+    /** The empty spot of the page last tapped while editing (page, across, down), marked on the page: a signature lands there. */
+    var spot by mutableStateOf<Triple<Int, Float, Float>?>(null)
+    /** The signature being drawn or placed (Signing.kt). */
+    val sign = SignState(app, file, this)
     /** The group shown in the tool bar; choosing a tool shows its group. */
     var group by mutableStateOf(ToolGroup.Mark)
     /** Colour of pens, shapes and words (0xRRGGBB), and of highlights. Document colours, the same choices as on Windows. */

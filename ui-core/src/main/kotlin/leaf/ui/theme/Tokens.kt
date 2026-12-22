@@ -195,6 +195,8 @@ object LeafTouch {
     const val handleHeight = 4
     const val icon = 24
     const val splashMark = 128
+    const val signPen = 5
+    const val signHandle = 20
 }
 
 /** Phone-only times in ms (tokens.phone.json). */
@@ -203,4 +205,6 @@ object LeafPhoneMotion {
     const val splashDraw = 1750
     const val splashHold = 800
     const val splashLeave = 300
+    const val signFade = 240
+    const val signSettle = 560
 }

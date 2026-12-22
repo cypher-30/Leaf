@@ -82,27 +82,37 @@ object PhoneImages {
         return out
     }
 
-    /** A drawn signature. [strokes] are in pad pixels; [width] is the pen width in the same pixels. Null if nothing was drawn. */
-    fun fromStrokes(strokes: List<List<PagePoint>>, rgb: Int, width: Float): ByteArray? {
+    /** A drawn signature as a picture, and where on the sheet that picture lies ([left], [top], [width], [height] in the sheet's pixels). */
+    class Inked(val bitmap: Bitmap, val png: ByteArray, val left: Float, val top: Float, val width: Float, val height: Float)
+
+    /**
+     * A drawn signature. [strokes] are in the sheet's pixels; [width] is the pen width in the same pixels. Null if nothing was drawn. The
+     * lines are smoothed through midpoints, the same way the sheet draws them (InkLine), so the picture lies exactly over the ink.
+     */
+    fun inked(strokes: List<List<PagePoint>>, rgb: Int, width: Float): Inked? {
         val pts = strokes.filter { it.isNotEmpty() }
         if (pts.isEmpty()) return null
-        val k = 3f // drawn larger than the pad so it stays sharp when placed large
-        val maxX = pts.maxOf { s -> s.maxOf { it.x } }; val maxY = pts.maxOf { s -> s.maxOf { it.y } }
-        val b = Bitmap.createBitmap(((maxX + width * 2) * k).toInt() + 2, ((maxY + width * 2) * k).toInt() + 2, Bitmap.Config.ARGB_8888)
+        val edge = width * 1.5f // half the pen, and a little air
+        val left = pts.minOf { s -> s.minOf { it.x } } - edge; val top = pts.minOf { s -> s.minOf { it.y } } - edge
+        val w = pts.maxOf { s -> s.maxOf { it.x } } + edge - left; val h = pts.maxOf { s -> s.maxOf { it.y } } + edge - top
+        val k = minOf(3f, INK_LONG_SIDE / maxOf(w, h)) // a small signature is drawn larger so it stays sharp; a big one stays a sensible size
+        val b = Bitmap.createBitmap(kotlin.math.ceil(w * k).toInt(), kotlin.math.ceil(h * k).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink(rgb); style = Paint.Style.STROKE; strokeWidth = width * k; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        c.scale(k, k); c.translate(-left, -top)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink(rgb); style = Paint.Style.STROKE; strokeWidth = width; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         for (s in pts) {
-            if (s.size == 1) { c.drawPoint(s[0].x * k, s[0].y * k, p); continue }
-            val path = Path().apply {
-                moveTo(s[0].x * k, s[0].y * k)
-                // smooth through midpoints so a shaky finger line looks like handwriting
-                for (i in 1 until s.size - 1) quadTo(s[i].x * k, s[i].y * k, (s[i].x + s[i + 1].x) * k / 2, (s[i].y + s[i + 1].y) * k / 2)
-                lineTo(s.last().x * k, s.last().y * k)
-            }
-            c.drawPath(path, p)
+            if (s.size == 1) { c.drawPoint(s[0].x, s[0].y, p); continue }
+            c.drawPath(Path().apply {
+                moveTo(s[0].x, s[0].y)
+                for (i in 1 until s.size - 1) quadTo(s[i].x, s[i].y, (s[i].x + s[i + 1].x) / 2, (s[i].y + s[i + 1].y) / 2)
+                lineTo(s.last().x, s.last().y)
+            }, p)
         }
-        return trim(b)?.let(::png)
+        val png = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        return Inked(b, png, left, top, b.width / k, b.height / k)
     }
+
+    private const val INK_LONG_SIDE = 1600f
 
     /** The typed [text] in [style]. Null when [text] is blank. */
     fun fromText(text: String, style: TypedStyle, rgb: Int): ByteArray? {

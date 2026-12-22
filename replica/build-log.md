@@ -905,3 +905,20 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **`release` build:** not debuggable, so Android runs it at full speed; same key as the test build. `run-as` does not work on it, so install the debug build over it before a data backup.
 - **Checked:** see the commit message for test numbers. Recorded from the app icon on the emulator in dark mode: no blank screen, no size jump. Screen changes measured frame by frame: brightness goes from one screen's level to the other's without a dip. Pictures: light and dark, gesture bar and three buttons, text at 180%.
 - **Not checked:** the user's phone (ColorOS may not play Android's launch animation; Leaf then plays the fold itself), the splash in light mode on video, Leaf set to Light on a dark phone, Android 8 to 11.
+
+## 2026-12-23: signing on the phone (F033): draw on a full-screen sheet, the signature settles on the page
+- **Asked by the user**, with the idea from open-ui shot 2112 (Run Receipt). Leaf's own code and drawing; nothing of theirs was copied.
+- **Built (`Signing.kt`):**
+  - Sign > Draw opens a full-screen sheet laid out sideways (the sheet is turned, the phone is not), with a signing line and Clear, Cancel and Confirm. While signing, the screen keeps the way it is held, so turning the phone to write does not spin the picture.
+  - Ink takes in every point Android measured between two frames and is smoothed exactly as the saved picture is.
+  - Confirm keeps the signature on the phone (PhoneSignatures, as before). The sheet fades while the signature shrinks, turns upright and settles: 560 ms, no bounce (`signSettle`, `signFade` tokens).
+  - It lands on the spot last tapped while editing (marked with a small ring) if that shows; otherwise in the middle of the visible part of the page. When zoomed in it is made small enough to fit the screen.
+  - Then: drag to move, drag the corner to resize, Cancel, or Done (one undo step). Fingers elsewhere still scroll and zoom. TalkBack has actions to move and resize.
+  - Saved, typed and photographed signatures settle the same way; saved and typed ones from where the sheet shows them, photos from the middle of the screen.
+  - Back or Cancel on a sheet with ink asks first. Cancel on the page keeps the signature under Saved.
+  - With Android's animations off it is first seen in its place.
+- **Also changed:** after any edit the old picture of a page stays until the new one is ready (`ReaderState.changed`), so pages no longer blink white after a change.
+- **Found and fixed on the way:** turning the phone shrank the drawing each time; Cancel and Done could be found by a screen reader behind the sheet; with animations off the signature showed for a moment where it started.
+- **Phone suite (emulator):** 67 tests, all passing on their last run. The own-stamp test timed out once while the PC had about 450 MB of memory free, then passed 3 times alone and once with its whole class; cause not proven.
+- **Checked (emulator only):** PhoneSignTest 7 (draw, land in the middle or on the spot, zoomed in: note and ink within 3 pixels of the waiting signature, move, resize, Done, one Undo, Cancel, Saved, Type, Back asks, turning the phone both ways). Recorded and looked at, slowed 5x: drawn while zoomed in in dark, Done, a saved signature; and with animations off. Brightness goes one way during the fade. Pictures in light and dark, no grey band.
+- **Not checked:** a real finger (how the ink feels, the palm, speed), smoothness on the phone, TalkBack by ear, the Photo way through Android's picker, turning the phone by hand with auto-rotate on.

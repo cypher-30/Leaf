@@ -179,7 +179,9 @@ class PhoneRound2Test {
         rule.onNodeWithText("Type").performClick()
         rule.onNode(hasContentDescription("Type your name") and hasSetTextAction()).performTextInput("Wanjiru Kamau")
         rule.onNodeWithText("Use").performClick()
-        pages.performTouchInput { click(f.reader.screenOf(0, 0.7f, 0.9f)) }
+        // it settles on the page by itself; Done writes it (moving and Cancel: PhoneSignTest)
+        waitUntil { rule.onAllNodes(hasText("Done") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Done").performClick()
         waitUntil { notes(0).any { it.kind == NoteKind.Picture } }
         idle()
         assertEquals(1, notes(0).count { it.kind == NoteKind.Picture })

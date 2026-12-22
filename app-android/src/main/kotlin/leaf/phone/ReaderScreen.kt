@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -128,8 +129,9 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     val topPx = WindowInsets.statusBars.getTop(density) + barPx
     val bottomPx = WindowInsets.navigationBars.getBottom(density) + barPx
 
-    Box(Modifier.fillMaxSize().background(c.canvas)) {
+    Box(Modifier.fillMaxSize().background(c.canvas).onGloballyPositioned { tools.sign.root = it }) {
         PageCanvas(r, topPx, bottomPx, tools = if (editing) tools else null, onTap = { p ->
+            if (tools.sign.active) return@PageCanvas // a signature is being placed: a tap elsewhere changes nothing
             val placing = tools.tool?.takeIf { editing && it.taps }
             val at = r.pageAt(p)
             if (placing == PhoneTool.EditText) {
@@ -148,7 +150,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 }
                 val l = r.linkAt(p, with(density) { LeafSpace.s3.dp.toPx() })
                 when {
-                    l == null -> chrome = !chrome
+                    l == null -> { chrome = !chrome; if (editing && tools.tool == null) tools.spot = at }
                     l.destPage != null -> r.goToPage(l.destPage!!, reduceMotion = reduce)
                     isOpenableAddress(l.uri!!) -> askLink = l.uri
                     else -> refusedLink = l.uri
@@ -157,8 +159,10 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         })
 
         if (chrome || searchOpen || editing) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(c.bg).statusBarsPadding()) {
-            if (editing) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(LeafIcons.Check, "Done editing", { tools.tool = null; editing = false })
+            if (tools.sign.active) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s5.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (tools.sign.phase != SignPhase.Drawing) Txt("Place your signature", Leaf.type.heading, maxLines = 1)
+            } else if (editing) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(LeafIcons.Check, "Done editing", { tools.tool = null; tools.spot = null; editing = false })
                 Column(Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp)) {
                     Txt("Editing", Leaf.type.heading, maxLines = 1)
                     Txt(if (file.dirty) "Changes not saved yet" else "No unsaved changes", Leaf.type.caption, c.textMuted, maxLines = 1)
@@ -220,7 +224,10 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
             Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp).background(c.border))
         }
 
-        if (editing) ToolBar(tools, Modifier.align(Alignment.BottomCenter))
+        // on the page the signature lies under the bars, like the page itself; on its way there it passes over everything
+        if (tools.sign.phase != SignPhase.Moving) { SignPicture(tools.sign); SignHandles(tools.sign) }
+        if (tools.sign.active) SignBar(tools.sign, app, Modifier.align(Alignment.BottomCenter))
+        else if (editing) ToolBar(tools, Modifier.align(Alignment.BottomCenter))
         else if (chrome && !searchOpen) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = LeafSpace.s4.dp)) {
             val shape = RoundedCornerShape(LeafRadius.full.dp)
             Row(
@@ -234,6 +241,9 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         app.busy?.let { b -> BusyBar(b.label, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = LeafSpace.s10.dp + LeafSpace.s4.dp)) }
         ReadAloudBar(readAloud, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (LeafSpace.s10 + LeafSpace.s6).dp))
         fileTool?.let { t -> FileToolPage(app, file, t, startTool = { pt -> fileTool = null; editing = true; tools.tool = pt }) { fileTool = null } }
+        SignSheet(tools.sign, tools)
+        if (tools.sign.phase == SignPhase.Moving) SignPicture(tools.sign)
+        SignJourney(tools.sign)
     }
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
@@ -436,6 +446,7 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
             }
             drawRect(c.border, Offset(x, y), Size(w, h), style = Stroke(hair))
             if (tools != null) drawToolPreview(tools, i, x, y, w, h, c.selection, hair, c.danger)
+            tools?.spot?.let { (p, fx, fy) -> if (p == i && !tools.sign.active) { val at = Offset(x + fx * w, y + fy * h); drawCircle(c.accent, 7 * hair, at, style = Stroke(2 * hair)); drawCircle(c.accent, 2 * hair, at) } }
             byPage[i]?.forEach { (k, hit) ->
                 for (b in hit.match.rects) {
                     val bx = x + b.left * w; val by = y + b.top * h; val bw = (b.right - b.left) * w; val bh = (b.bottom - b.top) * h

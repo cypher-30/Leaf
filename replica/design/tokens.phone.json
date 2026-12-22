@@ -20,13 +20,17 @@
     "handleWidth": 32,
     "handleHeight": 4,
     "icon": 24,
-    "splashMark": 128
+    "splashMark": 128,
+    "signPen": 5,
+    "signHandle": 20
   },
   "motion": {
-    "_about": "Phone-only times in ms (2026-12-23, the user found the first ones flashing and the splash too short): screen = one screen fading in over the other; the splash draws the leaf, holds it, then leaves.",
+    "_about": "Phone-only times in ms (2026-12-23, the user found the first ones flashing and the splash too short): screen = one screen fading in over the other; the splash draws the leaf, holds it, then leaves. signFade = the signing sheet fades from the page, signSettle = the signature shrinks and turns onto it.",
     "screen": 140,
     "splashDraw": 1750,
     "splashHold": 800,
-    "splashLeave": 300
+    "splashLeave": 300,
+    "signFade": 240,
+    "signSettle": 560
   }
 }
