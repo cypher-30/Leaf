@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,7 @@ import leaf.ui.theme.LeafSpace
 
 /** A panel that rises over the pages: the contents list, the pages as small pictures, or the list of search matches. */
 @Composable
-fun SidePanel(r: ReaderState, panel: Panel, onPick: (Panel) -> Unit, onClose: () -> Unit, reduce: Boolean, title: String = "") {
+fun SidePanel(r: ReaderState, panel: Panel, onPick: (Panel) -> Unit, onClose: () -> Unit, reduce: Boolean, title: String = "", onHold: (Int) -> Unit = {}) {
     val c = Leaf.colors
     Box(Modifier.fillMaxSize().background(c.scrim).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close the panel", onClick = onClose)) {
         Column(
@@ -75,7 +76,7 @@ fun SidePanel(r: ReaderState, panel: Panel, onPick: (Panel) -> Unit, onClose: ()
             val go = { page: Int -> r.goToPage(page, reduceMotion = reduce); onClose() }
             when (panel) {
                 Panel.Contents -> ContentsList(r, go)
-                Panel.Pages -> PagesGrid(r, go)
+                Panel.Pages -> PagesGrid(r, go, onHold)
                 Panel.Notes -> NotesList(r, title, go)
                 Panel.Results -> ResultsList(r, onClose, reduce)
             }
@@ -130,7 +131,7 @@ private fun ContentsList(r: ReaderState, go: (Int) -> Unit) {
 }
 
 @Composable
-private fun PagesGrid(r: ReaderState, go: (Int) -> Unit) {
+private fun PagesGrid(r: ReaderState, go: (Int) -> Unit, onHold: (Int) -> Unit) {
     val c = Leaf.colors
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = r.currentPage)
     // Small pictures for the last pages shown only: an 840-page scan would otherwise hold hundreds of MB
@@ -145,7 +146,7 @@ private fun PagesGrid(r: ReaderState, go: (Int) -> Unit) {
                 if (value == null) value = withContext(Dispatchers.IO) { r.view.renderBitmap(i, THUMB_PX).asImageBitmap() }.also { cache[i] = it }
             }
             Column(
-                Modifier.clickable(role = Role.Button) { go(i) }.semantics { contentDescription = "Page ${i + 1}"; selected = here },
+                Modifier.combinedClickable(role = Role.Button, onLongClickLabel = "Open the menu of page ${i + 1}", onLongClick = { onHold(i) }) { go(i) }.semantics { contentDescription = "Page ${i + 1}"; selected = here },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
             ) {
                 Box(Modifier.fillMaxWidth().aspectRatio(s.widthPt / s.heightPt).background(c.page).border(if (here) 3.dp else 1.dp, if (here) c.accent else c.border)) {

@@ -959,3 +959,9 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Shared:** picking the words inside a box is now one function in `pdf-core` (`wordsInBox`), used by both apps.
 - **Checked:** PhoneWordsTest 3 on the emulator, pictures in light and dark; Windows ReadBoxUiTest.
 - **Not checked:** the user's phone; a photo of paper (only the made-up scan); accuracy in languages other than English. Specks on a scan can be read as stray letters.
+
+## 2026-12-24 Phone: press and hold on pages (F041)
+- **Built:** hold on words to pick them (this is also the first way to copy words off a page on the phone), hold elsewhere or on a small picture for the page's menu, hold a page in Organise to choose it and see what can be done.
+- **Bug found and fixed:** after a change to page sizes made while reading (Undo of a turn or a crop), the pages were not laid out again and the reader stayed blank. The reader also stays on the page that shows most completely now, instead of the one under the middle of the screen.
+- **Checked (emulator):** PhoneHoldTest 6, PhoneRecoveryTest 11, pictures in light and dark.
+- **Not checked:** the user's phone; how the hold feels with a finger; TalkBack by ear.

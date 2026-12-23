@@ -16,15 +16,15 @@ import java.io.File
 
 /**
  * Print on the phone (approved substitute for Windows' printer list): the open version, with its unsaved changes, is handed to Android's
- * own print screen, which chooses the printer (or Save as PDF), pages, copies, paper and colour. Leaf sends nothing anywhere itself.
+ * own print screen ([only]: just that page), which chooses the printer (or Save as PDF), pages, copies, paper and colour. Leaf sends nothing anywhere itself.
  */
-fun printOpenFile(context: Context, app: PhoneApp, file: OpenFile) {
+fun printOpenFile(context: Context, app: PhoneApp, file: OpenFile, only: Int? = null) {
     val pm = context.getSystemService(PrintManager::class.java) ?: run { app.toast = "This phone has no printing service."; return }
     app.scope.launch {
         val copy = File(app.files.runFolder(), "print.pdf")
-        val ok = withContext(Dispatchers.IO) { runCatching { file.doc.saveCopy(copy) }.isSuccess }
+        val ok = withContext(Dispatchers.IO) { runCatching { if (only == null) file.doc.saveCopy(copy) else file.doc.extractPages(listOf(only), copy) }.isSuccess }
         if (!ok) { app.problem = Problem("Could not print", "Leaf could not get ${file.name} ready to print."); return@launch }
-        val pages = file.reader.pageCount
+        val pages = if (only == null) file.reader.pageCount else 1
         pm.print(file.name, object : PrintDocumentAdapter() {
             override fun onLayout(old: PrintAttributes?, new: PrintAttributes, cancel: CancellationSignal?, callback: LayoutResultCallback, extras: Bundle?) {
                 if (cancel?.isCanceled == true) { callback.onLayoutCancelled(); return }

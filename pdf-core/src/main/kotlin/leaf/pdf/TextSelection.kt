@@ -68,3 +68,27 @@ fun wordsInBox(chars: PageChars, box: PageRect): String {
     }
     return if (any) sb.toString().trim() else ""
 }
+
+/**
+ * The word under the point ([x], [y]) (page fractions) as the numbers of its first and last letter, or null when nothing is within [slack] of
+ * it: letters and digits together (with an apostrophe or hyphen between them), or a single other sign.
+ */
+fun wordAt(chars: PageChars, x: Float, y: Float, slack: Float): IntRange? {
+    var at = -1; var best = Float.MAX_VALUE
+    for (i in 0 until chars.count) {
+        if (!hasBox(chars, i)) continue
+        val b = chars.boxes[i]
+        val dx = maxOf(b.left - x, 0f, x - b.right); val dy = maxOf(b.top - y, 0f, y - b.bottom)
+        if (dx <= slack && dy <= slack && dx * dx + dy * dy < best) { best = dx * dx + dy * dy; at = i }
+    }
+    if (at < 0) return null
+    fun letter(i: Int) = i in 0 until chars.count && chars.lines[i] == chars.lines[at] && Character.isLetterOrDigit(chars.codes[i])
+    if (!letter(at)) return at..at
+    fun joins(i: Int) = i in 0 until chars.count && chars.codes[i] in JOINERS && letter(i - 1) && letter(i + 1)
+    var a = at; var b = at
+    while (letter(a - 1) || joins(a - 1)) a--
+    while (letter(b + 1) || joins(b + 1)) b++
+    return a..b
+}
+
+private val JOINERS = setOf('\''.code, '\u2019'.code, '-'.code)

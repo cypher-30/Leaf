@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -165,8 +166,15 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         (sections().flatMap { it.items } + extras()).firstOrNull { it.label == w }?.action?.invoke()
     }
 
+    val hold = remember(file) { HoldState(app, file) }
+    androidx.compose.runtime.DisposableEffect(hold) { app.hold = hold; onDispose { app.hold = null } }
+    LaunchedEffect(file.revision) { hold.clear() } // the letters are numbered afresh after a change
+    val startEditing = { editing = true; chrome = true; searchOpen = false }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+
     BackHandler {
         when {
+            hold.active -> hold.clear()
             fileTool != null -> fileTool = null
             panel != null -> panel = null
             tools.tool != null -> tools.tool = null
@@ -186,7 +194,10 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     val bottomPx = WindowInsets.navigationBars.getBottom(density) + barPx
 
     Box(Modifier.fillMaxSize().background(c.canvas).onGloballyPositioned { tools.sign.root = it }) {
-        PageCanvas(r, topPx, bottomPx, tools = if (editing) tools else null, onTap = { p ->
+        PageCanvas(r, topPx, bottomPx, tools = if (editing) tools else null, hold = hold, onHold = { p ->
+            if (!tools.sign.active && (!editing || tools.tool == null) && hold.hold(p)) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        }, onTap = { p ->
+            if (hold.active) { hold.clear(); return@PageCanvas }
             if (tools.sign.active) return@PageCanvas // a signature is being placed: a tap elsewhere changes nothing
             val placing = tools.tool?.takeIf { editing && it.taps }
             val at = r.pageAt(p)
@@ -257,6 +268,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         // on the page the signature lies under the bars, like the page itself; on its way there it passes over everything
         if (tools.sign.phase != SignPhase.Moving) { SignPicture(tools.sign); SignHandles(tools.sign) }
         if (tools.sign.active) SignBar(tools.sign, app, Modifier.align(Alignment.BottomCenter))
+        else if (hold.active) PickedBar(hold, tools, app.busy == null, startEditing, Modifier.align(Alignment.BottomCenter))
         else if (editing) ToolBar(tools, Modifier.align(Alignment.BottomCenter))
         else if (chrome && !searchOpen) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = LeafSpace.s4.dp)) {
             val shape = RoundedCornerShape(LeafRadius.full.dp)
@@ -267,7 +279,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
             ) { Txt("Page ${r.currentPage + 1} of ${r.pageCount}", Leaf.type.label) }
         }
 
-        panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce, title = file.name) }
+        panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce, title = file.name, onHold = { hold.menu = PageSpot(it, null) }) }
         app.busy?.let { b -> BusyBar(b.label, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = LeafSpace.s10.dp + LeafSpace.s4.dp)) }
         ReadAloudBar(readAloud, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (LeafSpace.s10 + LeafSpace.s6).dp))
         fileTool?.let { t -> FileToolPage(app, file, t, startTool = { pt -> fileTool = null; editing = true; tools.tool = pt }) { fileTool = null } }
@@ -277,6 +289,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     }
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
+    PageMenu(app, file, hold, tools) { panel = null; startEditing() }
     PlacingDialog(tools)
     AreaWordsSheet(app, tools.words)
     Choosers(app, tools)
@@ -404,7 +417,10 @@ private fun GoToPageDialog(r: ReaderState, onClose: () -> Unit, reduce: Boolean)
 
 /** The pages, drawn from the reader state, with pinch, pan, fling, double tap and tap. */
 @Composable
-private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: ToolState?, onTap: (Offset) -> Unit) {
+private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: ToolState?, hold: HoldState, onHold: (Offset) -> Unit, onTap: (Offset) -> Unit) {
+    val holdNow by rememberUpdatedState(hold)
+    val onHoldNow by rememberUpdatedState(onHold)
+    val onTapNow by rememberUpdatedState(onTap)
     val toolsNow by rememberUpdatedState(tools)
     val scope = rememberCoroutineScope()
     val c = Leaf.colors
@@ -413,11 +429,11 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
     val decay = rememberSplineBasedDecay<Float>()
     var size by remember { mutableStateOf(IntSize.Zero) }
     val margin = with(density) { LeafSpace.s3.dp.toPx() }
-    LaunchedEffect(size, topPx, bottomPx) { r.layout(size.width, size.height, margin, margin, topPx, bottomPx) }
+    LaunchedEffect(r, size, topPx, bottomPx) { r.layout(size.width, size.height, margin, margin, topPx, bottomPx) }
     val byPage = remember(r.hits) { r.hits.withIndex().groupBy { it.value.page } }
     Canvas(
         Modifier.fillMaxSize().onSizeChanged { size = it }
-            .semantics { contentDescription = "Page ${r.currentPage + 1} of ${r.pageCount}. Pinch to zoom; double tap to zoom in or out." }
+            .semantics { contentDescription = "Page ${r.currentPage + 1} of ${r.pageCount}. Pinch to zoom; double tap to zoom in or out."; onLongClick("Open the menu of page ${r.currentPage + 1}") { holdNow.menu = PageSpot(r.currentPage, null); true } }
             .pointerInput(r) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -429,9 +445,15 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
                     val t = toolsNow?.takeIf { it.tool != null }
                     val startPage = if (t != null) r.pageAt(down.position)?.first else null
                     var drawing = false
+                    val h = holdNow
+                    if (t == null) h.grab(down.position, LeafSpace.s7.dp.toPx())
                     while (true) {
                         val ev = awaitPointerEvent()
                         if (ev.changes.none { it.pressed }) break
+                        if (h.pulling) { // held words, or one of their handles: the finger picks more words
+                            ev.changes.firstOrNull { it.id == down.id }?.let { h.pull(it.position); it.consume() } // the tap detector has already used the move, so it does not count as one
+                            continue
+                        }
                         if (ev.changes.count { it.pressed } > 1) {
                             pinched = true
                             if (drawing) { t!!.cancel(); drawing = false; moving = true }
@@ -463,11 +485,12 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
                         }
                         ev.changes.firstOrNull { it.id == down.id }?.let { tracker.addPosition(it.uptimeMillis, it.position) }
                     }
-                    if (drawing) t!!.end()
+                    if (h.pulling) h.release()
+                    else if (drawing) t!!.end()
                     else if (moving && !pinched) { val v = tracker.calculateVelocity(); r.fling(v.x, v.y, decay) }
                 }
             }
-            .pointerInput(r) { detectTapGestures(onTap = onTap, onDoubleTap = { r.toggleZoom(it, reduce) }) },
+            .pointerInput(r) { detectTapGestures(onTap = { onTapNow(it) }, onLongPress = { onHoldNow(it) }, onDoubleTap = { r.toggleZoom(it, reduce) }) },
     ) {
         @Suppress("UNUSED_VARIABLE") val tick = r.drawn // draw again when pages arrive
         val z = r.zoom; val sx = r.scrollX; val sy = r.scrollY
@@ -487,6 +510,11 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
             drawRect(c.border, Offset(x, y), Size(w, h), style = Stroke(hair))
             if (tools != null) drawToolPreview(tools, i, x, y, w, h, c.selection, hair, c.danger)
             tools?.spot?.let { (p, fx, fy) -> if (p == i && !tools.sign.active) { val at = Offset(x + fx * w, y + fy * h); drawCircle(c.accent, 7 * hair, at, style = Stroke(2 * hair)); drawCircle(c.accent, 2 * hair, at) } }
+            if (hold.page == i) for (b in hold.rects) {
+                val at = Offset(x + b.left * w, y + b.top * h); val sz = Size((b.right - b.left) * w, (b.bottom - b.top) * h)
+                drawRect(c.selection, at, sz, alpha = 0.5f, blendMode = BlendMode.Multiply) // shows on light paper
+                drawRect(c.selection, at, sz, alpha = 0.35f) // and on dark parts
+            }
             byPage[i]?.forEach { (k, hit) ->
                 for (b in hit.match.rects) {
                     val bx = x + b.left * w; val by = y + b.top * h; val bw = (b.right - b.left) * w; val bh = (b.bottom - b.top) * h
@@ -495,6 +523,7 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, tools: Too
                 }
             }
         }
+        hold.handles()?.let { (a, b) -> for (q in listOf(a, b)) { val p = q + Offset(0f, LeafSpace.s4.dp.toPx() / 2 + 2 * hair); drawCircle(c.bg, LeafSpace.s4.dp.toPx() / 2 + 2 * hair, p); drawCircle(c.accent, LeafSpace.s4.dp.toPx() / 2, p) } }
     }
 }
 

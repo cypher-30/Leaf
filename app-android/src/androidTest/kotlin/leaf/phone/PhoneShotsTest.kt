@@ -120,6 +120,24 @@ class PhoneShotsTest {
         } finally { rule.runOnUiThread { app.chooseTheme(before) } }
     }
 
+    /** Press and hold: picked words with their bar, and the page's menu. */
+    @Test fun pressAndHoldInLightAndDark() {
+        val before = app.theme
+        val form = Uri.fromFile(File(rule.activity.cacheDir, "Application.pdf").also { f -> testCtx.assets.open("leaf-test-2-form.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        try {
+            for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+                val tag = theme.name.lowercase()
+                rule.runOnUiThread { app.chooseTheme(theme); app.open(form) }; waitFor("Page 1 of 2")
+                val c = app.file!!.doc.view.chars(0); val b = c.boxes[String(CharArray(c.count) { c.codes[it].toChar() }).indexOf("Allotment") + 4]
+                val at = app.file!!.reader.screenOf(0, (b.left + b.right) / 2, (b.top + b.bottom) / 2)
+                rule.runOnUiThread { app.hold!!.hold(at) }; rule.waitUntil(10_000) { app.hold!!.active }; rule.runOnUiThread { app.hold!!.release() }
+                shot("hold-words-$tag")
+                rule.runOnUiThread { app.hold!!.clear(); app.hold!!.menu = PageSpot(0, 0.5f to 0.5f) }; waitFor("Comment here"); shot("hold-page-$tag")
+                rule.runOnUiThread { app.hold!!.menu = null; app.closeToHome(discard = true) }; rule.waitForIdle()
+            }
+        } finally { rule.runOnUiThread { app.chooseTheme(before) } }
+    }
+
     /** Read words in an area: the tool, what a scan gave, and the languages. */
     @Test fun readWordsInLightAndDark() {
         val before = app.theme

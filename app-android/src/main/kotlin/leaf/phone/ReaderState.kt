@@ -113,6 +113,13 @@ class ReaderState(private val viewOf: () -> PdfiumAndroidView, startPage: Int) {
         return lo
     }
 
+    /** The page that shows most completely (the first of them when several show whole): where to stay when the pages are laid out again. */
+    val mostShown: Int get() {
+        if (viewportH == 0 || pageCount == 0) return currentPage
+        val a = (scrollY + top) / zoom; val b = (scrollY + viewportH) / zoom
+        return visible().maxByOrNull { i -> (minOf(b, tops[i] + heights[i]) - maxOf(a, tops[i])) / heights[i] } ?: currentPage
+    }
+
     /** The pages at least partly on screen. */
     fun visible(): IntRange {
         if (viewportH == 0 || pageCount == 0) return IntRange.EMPTY

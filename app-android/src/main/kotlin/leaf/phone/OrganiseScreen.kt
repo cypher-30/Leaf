@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -160,7 +161,8 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
                 LaunchedEffect(file.revision, i) { if (img == null) img = thumbs.make(file.revision, i, THUMB_PX) }
                 val shape = RoundedCornerShape(LeafRadius.md.dp)
                 Column(
-                    Modifier.clickable(role = Role.Checkbox, onClickLabel = if (on) "Stop choosing page ${i + 1}" else "Choose page ${i + 1}") {
+                    Modifier.combinedClickable(role = Role.Checkbox, onClickLabel = if (on) "Stop choosing page ${i + 1}" else "Choose page ${i + 1}",
+                        onLongClickLabel = "Choose page ${i + 1} and see what can be done with it", onLongClick = { if (!busy) { chosen = chosen + i; moreOpen = true } }) {
                         chosen = if (on) chosen - i else chosen + i
                     }.semantics { selected = on; contentDescription = "Page ${i + 1}" + if (on) ", chosen" else "" },
                     horizontalAlignment = Alignment.CenterHorizontally,

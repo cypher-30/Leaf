@@ -75,7 +75,7 @@ class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: F
         if (doc.revision != revision) {
             val now = layoutKey()
             if (now != shape) {
-                val at = reader.currentPage
+                val at = reader.mostShown
                 reader.dispose()
                 reader = ReaderState({ doc.view as PdfiumAndroidView }, at.coerceIn(0, maxOf(0, doc.view.pageCount - 1)))
                 shape = now
@@ -142,6 +142,8 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
 
     /** What Read words in an area found in the file being shown. */
     var words: WordsState? = null
+    /** Words picked by pressing and holding, and the page menu, in the file being shown. */
+    var hold: HoldState? = null
 
     /** Opens [uri] and then starts [thing] in it. */
     fun openFor(thing: String, uri: Uri) { open(uri); wanted = thing }
