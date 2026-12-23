@@ -102,6 +102,7 @@ object PdfBoxTools : PdfTools {
             val merger = PDFMergerUtility()
             val outline = PDDocumentOutline()
             var written = 0
+            val parts = ArrayList<MergeExtras.Part>()
             var limits: Pair<Int, String>? = null // the first input with limits: the merged file keeps them
             inputs.forEachIndexed { i, input ->
                 val password = PdfProtect.requireMayCopy(input.file, input.ownerPassword)
@@ -114,6 +115,7 @@ object PdfBoxTools : PdfTools {
                 for (p in src.numberOfPages - 1 downTo 0) if (p !in keep) src.removePage(p)
                 val firstIndex = dest.numberOfPages
                 merger.appendDocument(dest, src)
+                parts += MergeExtras.Part(input.file.name.removeSuffix(".pdf").removeSuffix(".PDF"), firstIndex, keep.size)
                 if (bookmarks) {
                     val item = PDOutlineItem()
                     item.title = input.file.name.removeSuffix(".pdf").removeSuffix(".PDF")
@@ -131,6 +133,13 @@ object PdfBoxTools : PdfTools {
                 mixOrder(firstCount, all.size - firstCount, mix).forEach { dest.addPage(all[it]) }
             }
             if (bookmarks) { outline.openNode(); dest.documentCatalog.documentOutline = outline } else dest.documentCatalog.documentOutline = null
+            if (options.flattenForms) PdfFlatten.apply(dest, notes = false, forms = true)
+            if (options.samePageSize) MergeExtras.samePageSize(dest)
+            if (options.mix == null) {
+                val front = if (options.contentsPage) MergeExtras.contents(dest, parts) else 0
+                if (options.footer) MergeExtras.footer(dest, parts.map { MergeExtras.Part(it.title, it.first + front, it.count) })
+                written += front
+            }
             limits?.let { (p, pw) -> PdfProtect.keepLimits(dest, p, pw) }
             dest.save(tmp)
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)

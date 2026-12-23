@@ -69,6 +69,11 @@ class MergeState(private val app: PhoneApp, scope: CoroutineScope) {
         }
     }
 
+    var contents by mutableStateOf(false)
+    var footer by mutableStateOf(false)
+    var sameSize by mutableStateOf(false)
+    var flattenForms by mutableStateOf(false)
+
     fun move(i: Int, by: Int) { val j = i + by; if (j in entries.indices) { val e = entries.removeAt(i); entries.add(j, e) } }
 
     val canMix get() = entries.size == 2
@@ -87,7 +92,8 @@ class MergeState(private val app: PhoneApp, scope: CoroutineScope) {
     /** Writes the merged file to [target] (from "Save as"). */
     fun merge(target: Uri) {
         val inputs = entries.map { MergeInput(it.file, (it.chosen() as RangeResult.Pages).pages) }
-        val opts = MergeOptions(bookmarkPerFile = bookmarks && !mixing, mix = if (mixing) MixOptions(mixEach.toInt(), mixReverse) else null)
+        val opts = MergeOptions(bookmarkPerFile = bookmarks && !mixing, mix = if (mixing) MixOptions(mixEach.toInt(), mixReverse) else null,
+            samePageSize = sameSize, contentsPage = contents && !mixing, footer = footer && !mixing, flattenForms = flattenForms)
         job.run(if (mixing) "Mixing the pages" else "Merging") { progress, stopped ->
             val out = File(app.files.runFolder(), "merged.pdf")
             val pages = PdfBoxTools.merge(inputs, opts, out) { d, t -> if (stopped()) throw java.util.concurrent.CancellationException(); progress(d, t) }
@@ -148,6 +154,12 @@ fun MergeScreen(app: PhoneApp) {
                 }
                 Hint("Pages taken from each file in turn (usually 1). Leftover pages of the longer file go at the end.")
             } else TickRow("Add a bookmark for each file", "The new file's contents list gets one entry per file, so you can jump to each.", s.bookmarks, { s.bookmarks = it }, enabled = !busy)
+            if (!(s.mix && s.canMix)) {
+                TickRow("Add a contents page at the front", "Lists the files with their page numbers. Tap a line to go there.", s.contents, { s.contents = it }, enabled = !busy)
+                TickRow("Put the file's name and page number at the bottom", "On every page, in small letters.", s.footer, { s.footer = it }, enabled = !busy)
+            }
+            TickRow("Make every page the same size", "Pages are fitted to the size of the first page.", s.sameSize, { s.sameSize = it }, enabled = !busy)
+            TickRow("Make form answers part of the page", "Nobody can change them in the new file, and forms from different files cannot mix.", s.flattenForms, { s.flattenForms = it }, enabled = !busy)
         }
     }
 }

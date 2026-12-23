@@ -800,6 +800,14 @@ class MergeOptions(
     val bookmarkPerFile: Boolean = true,
     /** When set, exactly two files are woven together page by page instead of joined (no per-file bookmarks, they would point into the middle). */
     val mix: MixOptions? = null,
+    /** Every page gets the size of the first page, keeping its direction. */
+    val samePageSize: Boolean = false,
+    /** A page at the front listing the files with their page numbers, each a link. Not when mixing. */
+    val contentsPage: Boolean = false,
+    /** Each file's name and the page number at the bottom of its pages. Not when mixing. */
+    val footer: Boolean = false,
+    /** Form answers become part of the page, so forms from different files cannot clash. */
+    val flattenForms: Boolean = false,
 )
 
 /** How two files are woven: [takeEach] pages from the first, then [takeEach] from the second, and so on; leftovers go at the end. */
@@ -1292,6 +1300,34 @@ fun splitNames(original: String, pieces: List<List<Int>>, useName: Boolean, useN
     // Two files must never get the same name (a later one would replace an earlier one).
     val seen = HashMap<String, Int>()
     return names.map { n -> val k = n.lowercase(); val c = (seen[k] ?: 0) + 1; seen[k] = c; if (c == 1) n else "$n-$c" }
+}
+
+/** What can stand in a pattern for file names, and what it becomes. */
+val NAME_PARTS = listOf("{name}" to "the file's name", "{number}" to "01, 02, 03…", "{pages}" to "for example p1-3", "{title}" to "the bookmark's title", "{date}" to "today, as 2026-12-24")
+
+/** What is wrong with a [pattern] for file names, in plain words, or null when it can be used. */
+fun namePatternProblem(pattern: String): String? {
+    val unknown = Regex("\\{[^}]*\\}?").findAll(pattern).map { it.value }.firstOrNull { p -> NAME_PARTS.none { it.first == p } }
+    return when {
+        pattern.isBlank() -> "Type a pattern, for example {name} part {number}."
+        unknown != null -> "Leaf does not know $unknown. Use {name}, {number}, {pages}, {title} or {date}."
+        pattern.any { it in "\\/:*?\"<>|" } -> "A file name cannot have any of these: \\ / : * ? \" < > |"
+        else -> null
+    }
+}
+
+/** Names for the new files made from [pattern] ([NAME_PARTS]), without ".pdf"; never two the same. */
+fun splitNamesFrom(pattern: String, original: String, pieces: List<List<Int>>, titles: List<String?>? = null, date: String = java.time.LocalDate.now().toString()): List<String> {
+    val width = pieces.size.toString().length
+    val taken = HashSet<String>()
+    return pieces.mapIndexed { i, p ->
+        val number = (i + 1).toString().padStart(width, '0')
+        val parts = mapOf("{name}" to original, "{number}" to number, "{pages}" to pagesLabel(p).replace("pages ", "p").replace("page ", "p").replace(", ", "_"), "{title}" to (titles?.getOrNull(i)?.replace(Regex("\\s+"), " ")?.trim()?.take(60) ?: ""), "{date}" to date)
+        val base = Regex("\\{[a-z]+\\}").replace(pattern) { m -> parts[m.value] ?: m.value }.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(120).trimEnd('.', ' ').ifEmpty { "part $number" }
+        var n = base; var k = 2
+        while (!taken.add(n.lowercase())) n = "$base-${k++}"
+        n
+    }
 }
 
 // ---- Organise pages ----

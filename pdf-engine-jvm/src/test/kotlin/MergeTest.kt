@@ -31,6 +31,34 @@ class MergeTest {
         assertTrue(problem("1-2-3", 5).contains("not a page")); assertTrue(problem("2", 1).contains("only 1 page,"))
     }
 
+    @Test fun aContentsPageListsTheFilesAndItsLinksGoThere() {
+        val target = out("contents"); val n = PdfBoxTools.merge(listOf(MergeInput(report, (0 until 11).toList()), MergeInput(form, listOf(0, 1)), MergeInput(scan, listOf(0))), MergeOptions(contentsPage = true, footer = true), target)
+        assertEquals(15, n)
+        Pdf.open(target).use { d -> assertEquals(15, d.view.pageCount)
+            val t = d.view.text(0).replace(Regex("\\s+"), " "); assertTrue("Contents" in t && "leaf-test-2-form 13" in t && "leaf-test-3-scan 15" in t, t)
+            assertEquals(listOf(1, 12, 14), d.view.links(0).map { it.destPage }.sortedBy { it }); assertEquals(listOf(1, 12, 14), d.view.outline().map { it.pageIndex })
+            assertTrue("leaf-test-2-form" in d.view.text(13) && "14 / 15" in d.view.text(13)); assertFalse("/ 15" in d.view.text(0)) }
+    }
+
+    @Test fun manyFilesGetMoreThanOneContentsPage() {
+        val target = out("many"); val n = PdfBoxTools.merge(List(40) { MergeInput(form, listOf(0)) }, MergeOptions(contentsPage = true, bookmarkPerFile = false), target)
+        Pdf.open(target).use { d -> assertEquals(n, d.view.pageCount); val front = n - 40; assertTrue(front in 2..3, "$front"); assertEquals((front until n).toList(), (0 until front).flatMap { p -> d.view.links(p).mapNotNull { it.destPage } }.sorted()) }
+    }
+
+    @Test fun pagesCanGetOneSizeAndFormsBecomePartOfThePage() {
+        val small = out("small").also { it.delete(); PdfBoxTools.blankPdf(leaf.pdf.BlankPaper.Letter, 1, it) }; val target = out("same")
+        PdfBoxTools.merge(listOf(MergeInput(form, listOf(0)), MergeInput(small, listOf(0))), MergeOptions(samePageSize = true, flattenForms = true), target)
+        Pdf.open(target).use { d -> val a = d.view.pageSize(0); val b = d.view.pageSize(1); assertTrue(kotlin.math.abs(a.widthPt - b.widthPt) < 1 && kotlin.math.abs(a.heightPt - b.heightPt) < 1); assertEquals(0, d.view.formFields().size); assertTrue("Greenway" in d.view.text(0)) }
+        val plain = out("plain"); PdfBoxTools.merge(listOf(MergeInput(form, listOf(0)), MergeInput(small, listOf(0))), MergeOptions(), plain); Pdf.open(plain).use { d -> assertTrue(d.view.formFields().isNotEmpty()); assertTrue(d.view.pageSize(1).widthPt > 610f) }
+    }
+
+    @Test fun namesCanFollowAPattern() {
+        val p = listOf(listOf(0, 1, 2), listOf(3), listOf(4)); val f = leaf.pdf.splitNamesFrom("{name} {number} {title} {pages} {date}", "Report", p, listOf("One/Two", null, "x"), "2026-12-24")
+        assertEquals(listOf("Report 1 One_Two p1-3 2026-12-24", "Report 2  p4 2026-12-24", "Report 3 x p5 2026-12-24"), f)
+        assertEquals(listOf("same", "same-2", "same-3"), leaf.pdf.splitNamesFrom("same", "a", p)); assertEquals("part 1", leaf.pdf.splitNamesFrom("{title}", "a", p)[0])
+        assertEquals(null, leaf.pdf.namePatternProblem("{name} part {number}")); assertTrue("{nmae}" in leaf.pdf.namePatternProblem("{nmae}")!!); assertTrue("cannot have" in leaf.pdf.namePatternProblem("a/b")!!); assertTrue(leaf.pdf.namePatternProblem("{name") != null)
+    }
+
     @Test fun mergesWholeFilesInOrderAndKeepsSourcesUntouched() {
         val before = report.length() to form.length()
         val target = out("merged")
