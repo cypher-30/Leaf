@@ -108,6 +108,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     androidx.compose.runtime.DisposableEffect(readAloud) { onDispose { readAloud.release() } }
     val tools = remember(file) { ToolState(app, file) }
     val taps = remember(file) { TapState(app, file) }
+    androidx.compose.runtime.DisposableEffect(tools) { app.finishDrawing = tools::flushInk; onDispose { app.finishDrawing = null } }
 
     BackHandler {
         when {
@@ -179,7 +180,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 }
                 IconBtn(LeafIcons.Undo, "Undo", app::undo, enabled = file.canUndo && app.busy == null)
                 IconBtn(LeafIcons.Redo, "Redo", app::redo, enabled = file.canRedo && app.busy == null)
-                LeafButton(if (file.locked) "Save a copy" else "Save", { app.save() }, enabled = file.dirty && app.busy == null, primary = true)
+                LeafButton(if (file.copyOnly) "Save a copy" else "Save", { app.save() }, enabled = file.dirty && app.busy == null, primary = true)
             } else if (!searchOpen) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(LeafIcons.ArrowBack, "Close this file and go back to Home", app::closeToHome)
                 Txt(file.name, Leaf.type.heading, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp))
@@ -223,7 +224,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                                 MenuItem("Accessibility check", LeafIcons.InfoOutline) { fileTool = FileTool.Access },
                             )),
                             MenuSection("Save", listOfNotNull(
-                                MenuItem("Save", LeafIcons.Save) { app.save() }.takeIf { file.dirty && !file.locked },
+                                MenuItem("Save", LeafIcons.Save) { app.save() }.takeIf { file.dirty && !file.copyOnly },
                                 MenuItem("Save a copy", LeafIcons.Download) { app.saveRefused = SaveRefused("Leaf writes this file, with any changes, to a new file you choose. The original stays as it is.") },
                                 MenuItem("Settings", LeafIcons.Settings) { app.rememberPlace(); app.openSettings() },
                             )),

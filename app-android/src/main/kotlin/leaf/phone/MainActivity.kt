@@ -40,11 +40,19 @@ class MainActivity : ComponentActivity() {
         val splash = !skipSplash && savedInstanceState == null && intent?.action != Intent.ACTION_VIEW && intent?.action != Intent.ACTION_SEND
         setContent { Root(app, launch, splash) }
         if (savedInstanceState == null) handle(intent)
+        else savedInstanceState.getString(CHANGING)?.let { app.carryOn(it) } // Android closed Leaf in the background
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        app.file?.takeIf { !it.locked }?.let { outState.putString(CHANGING, it.id) }
     }
 
     companion object {
         /** Set by the screen tests that are not about the splash, so each does not sit through it. */
         internal var skipSplash = false
+        /** In the state Android keeps: the safety copy of the file that was open. */
+        private const val CHANGING = "leaf.changing"
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -55,7 +63,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        app.rememberPlace()
+        app.goingAway()
     }
 
     /** "Open with Leaf" and "Share to Leaf". */

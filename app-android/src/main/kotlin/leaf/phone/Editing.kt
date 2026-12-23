@@ -173,7 +173,7 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
         when (t) {
             PhoneTool.Draw -> {
                 inkJob?.cancel()
-                if (inkPage >= 0 && inkPage != page) flushInk()
+                if (inkPage >= 0 && inkPage != page) { flushInk(); if (strokes.isNotEmpty()) { app.toast = "Leaf is still keeping your last lines. Try again in a moment."; return false } }
                 this.page = page; inkPage = page; stroke = listOf(PagePoint(x, y)); return true
             }
             PhoneTool.Shapes, PhoneTool.BlackOut, PhoneTool.Link, PhoneTool.Erase -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); return true }
@@ -251,9 +251,13 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     /** Keeps the lines drawn so far as one drawing (called after a pause, on another page, or when the tool changes). */
     fun flushInk() {
         inkJob?.cancel(); inkJob = null
+        if (strokes.isNotEmpty() && app.file === file && app.busy != null) { // another change is being made: the lines wait, they are not dropped
+            inkJob = app.scope.launch { delay(INK_PAUSE_MS); flushInk() }
+            return
+        }
         val list = strokes; val p = inkPage
         strokes = emptyList(); inkPage = -1
-        if (list.isEmpty() || p < 0) return
+        if (list.isEmpty() || p < 0 || app.file !== file) return
         val note = Note.Ink(p, pen, list, PEN_WIDTH_PT)
         app.edit("Keeping your drawing", { it.addNotes(listOf(note)) })
     }
@@ -513,11 +517,11 @@ fun AppDialogs(app: PhoneApp) {
     val copyName = f?.name?.let { n -> n.removeSuffix(".pdf").removeSuffix(".PDF") + " (edited).pdf" } ?: "Edited.pdf"
 
     if (app.askLeave && f != null) LeafDialog("Save your changes to ${f.name}?", app::stayOnFile, content = {
-        Txt(if (f.locked) "This file was opened with a password, so your changes are saved as a new copy without the password." else "If you do not save, your changes are lost.", Leaf.type.body)
+        Txt(if (f.locked) "This file was opened with a password, so your changes are saved as a new copy without the password." else if (f.separate) "These are the changes Leaf brought back. They are saved as a new copy; if you do not save, they are lost." else "If you do not save, your changes are lost.", Leaf.type.body)
     }) {
         LeafButton("Cancel", app::stayOnFile)
         LeafButton("Don't save", { app.leave(save = false) }, danger = true)
-        LeafButton(if (f.locked) "Save a copy" else "Save", { if (f.locked) { app.stayOnFile(); createCopy.launch(copyName) } else app.leave(save = true) }, primary = true)
+        LeafButton(if (f.copyOnly) "Save a copy" else "Save", { if (f.copyOnly) { app.stayOnFile(); createCopy.launch(copyName) } else app.leave(save = true) }, primary = true)
     }
 
     app.saveRefused?.let { r ->

@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 /** Phone round 1 on the phone itself: Home, opening, reading, finding, contents, password, recent files and the look setting. */
 @RunWith(AndroidJUnit4::class)
 class PhoneRound1Test {
-    init { MainActivity.skipSplash = true } // before the rule starts Leaf
+    init { startFresh() } // before the rule starts Leaf
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private val testCtx = InstrumentationRegistry.getInstrumentation().context

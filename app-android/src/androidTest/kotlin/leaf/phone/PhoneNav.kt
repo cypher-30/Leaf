@@ -13,6 +13,13 @@ fun ComposeTestRule.goToTab(name: String) {
     waitForIdle()
 }
 
+/** Called before Leaf starts: no splash, and no unsaved work left by the test before. */
+fun startFresh() {
+    MainActivity.skipSplash = true
+    PhoneRecovery.settle()
+    java.io.File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.filesDir, PhoneApp.RECOVERY_DIR).deleteRecursively()
+}
+
 /** Chooses an editing tool by its label: first its group in the tool bar (Mark, Add, Change), then the tool. */
 fun ComposeTestRule.useTool(label: String) {
     val tool = PhoneTool.entries.first { it.label == label }

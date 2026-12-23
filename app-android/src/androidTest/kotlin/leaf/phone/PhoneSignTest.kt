@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
 /** Signing (F033): draw on the full-screen sheet, the signature settles on the page, move, resize, Done as one undo step, Cancel. */
 @RunWith(AndroidJUnit4::class)
 class PhoneSignTest {
-    init { MainActivity.skipSplash = true } // before the rule starts Leaf
+    init { startFresh() } // before the rule starts Leaf
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private val inst = InstrumentationRegistry.getInstrumentation()

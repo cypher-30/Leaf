@@ -24,6 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -53,10 +57,40 @@ fun HomeScreen(app: PhoneApp, onOpenPicker: () -> Unit) {
                     { LeafButton("Remove it from Recent files", { app.forget(uri) }) }
                 })
             }
+            if (app.opening == null) UnsavedCard(app)
             SectionTitle("Recent files")
             if (app.recents.isEmpty()) Txt("Files you open appear here, so you can come back to them in one tap.", Leaf.type.body, c.textMuted, Modifier.padding(horizontal = LeafSpace.s2.dp))
             else ListGroup(app.recents) { r -> RecentRow(r, { app.open(android.net.Uri.parse(r.uri), fromRecents = true) }, { app.forget(r.uri) }) }
             Txt("Leaf works offline. Your files never leave this phone.", Leaf.type.caption, c.textMuted, Modifier.padding(horizontal = LeafSpace.s2.dp, vertical = LeafSpace.s3.dp))
+        }
+    }
+}
+
+/** Changes that were not saved when Leaf was closed last time: get each back, or throw it away. */
+@Composable
+private fun UnsavedCard(app: PhoneApp) {
+    if (app.unsaved.isEmpty()) return
+    val c = Leaf.colors
+    val shape = RoundedCornerShape(LeafRadius.lg.dp)
+    var asking by remember { mutableStateOf<Unsaved?>(null) }
+    Column(Modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.accent, shape).padding(LeafSpace.s5.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s4.dp)) {
+        Txt("You have changes that were not saved", Leaf.type.heading, modifier = Modifier.semantics { heading() })
+        Txt("Leaf was closed before they were saved, so it kept a copy on this phone.", Leaf.type.body, c.textMuted)
+        app.unsaved.forEach { u ->
+            Column(verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
+                Column {
+                    Txt(u.name, Leaf.type.label, maxLines = 2)
+                    Txt("Changed " + DateUtils.getRelativeTimeSpanString(u.savedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replace("0 minutes ago", "just now"), Leaf.type.caption, c.textMuted)
+                }
+                LeafButton("Get my changes back", { app.bringBack(u) }, Modifier.fillMaxWidth(), primary = true)
+                LeafButton("Throw away…", { asking = u }, Modifier.fillMaxWidth(), danger = true)
+            }
+        }
+    }
+    asking?.let { u ->
+        LeafDialog("Throw away these changes?", { asking = null }, content = { Txt("The changes to ${u.name} cannot be brought back after this. The file itself stays as it was last saved.", Leaf.type.body) }) {
+            LeafButton("Keep them", { asking = null })
+            LeafButton("Throw away", { app.throwAway(u); asking = null }, primary = true, danger = true)
         }
     }
 }

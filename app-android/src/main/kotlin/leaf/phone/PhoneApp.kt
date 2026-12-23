@@ -33,7 +33,13 @@ class PasswordAsk(val uri: Uri, val name: String, val wrong: Boolean)
  * An open file. Leaf edits a private copy ([work], in its own cache) through the shared engine ([doc]); Save writes that copy back over
  * the file at [uri]. [locked]: it was opened with a password, so only Save a copy works (the copy has no password), as on Windows.
  */
-class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: File, val locked: Boolean, startPage: Int) {
+class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: File, val locked: Boolean, startPage: Int,
+    /** Unsaved work brought back when the file at [uri] had changed or could not be read: a separate copy that never writes over that file. */
+    val separate: Boolean = false,
+    /** The name of its safety copy ([PhoneRecovery]). */
+    val id: String = System.nanoTime().toString()) {
+    /** Save is not possible, only Save a copy. */
+    val copyOnly get() = locked || separate
     /** The scrolling pages. Made again when an edit changes the number of pages or a page's size (Organise, Crop, Resize). */
     var reader by mutableStateOf(ReaderState({ doc.view as PdfiumAndroidView }, startPage)); private set
     private var shape = layoutKey()
@@ -47,7 +53,17 @@ class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: F
     var canUndo by mutableStateOf(false)
     var canRedo by mutableStateOf(false)
     /** Leaf's copy is saved but could not be written over the person's file yet: still counts as unsaved. */
-    var unwritten = false
+    @Volatile var unwritten = false
+    /** For a [separate] copy: the version last saved with Save a copy. */
+    @Volatile var copiedRevision = -1
+    /** The version the safety copy holds, or -1 when there is none. */
+    @Volatile var keptRevision = -1
+    @Volatile var closed = false
+    /** The person was told once that no safety copy could be made. */
+    var warned = false
+    /** The fingerprint of the file as it is without the changes ([work] holds that until Save); worked out when first needed, and again after a save. */
+    @Volatile var base: String? = if (separate) "" else null
+    val unsaved get() = if (separate) doc.revision != copiedRevision else doc.dirty || unwritten
 
     /** Call after anything that changed the document: the reader drops its old pictures, the buttons update. */
     fun refresh() {
@@ -60,7 +76,7 @@ class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: F
                 shape = now
             } else reader.changed()
         }
-        revision = doc.revision; dirty = doc.dirty || unwritten; canUndo = doc.canUndo; canRedo = doc.canRedo
+        revision = doc.revision; dirty = unsaved; canUndo = doc.canUndo; canRedo = doc.canRedo
     }
 }
 
@@ -117,7 +133,15 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     /** Leaf's private copies of open files. */
     private val openDir get() = File(context.cacheDir, "open").apply { mkdirs() }
 
+    private val recovery = PhoneRecovery(File(context.filesDir, RECOVERY_DIR))
+    /** Unsaved work left from last time, offered on Home. */
+    var unsaved by mutableStateOf<List<Unsaved>>(emptyList()); private set
+    /** Keeps lines just drawn that are not a note yet; set by the reader, called when Leaf goes to the background. */
+    var finishDrawing: (() -> Unit)? = null
+    private val looked: Job
+
     init {
+        looked = scope.launch { unsaved = withContext(PhoneRecovery.inOrder) { runCatching { recovery.find() }.getOrDefault(emptyList()) } }
         // copies left by a file that was open when the app was closed last time
         runCatching { openDir.listFiles()?.forEach { it.delete() } }
     }
@@ -212,7 +236,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
             val next = pendingOpen; pendingOpen = null
             if (next != null) open(next.first, fromRecents = next.second, force = true) else closeToHome(discard = true)
         }
-        if (save && file?.locked != true) save(then = go) else if (save) save() else go()
+        if (save && file?.copyOnly != true) save(then = go) else if (save) save() else go()
     }
 
     fun stayOnFile() { askLeave = false; pendingOpen = null }
@@ -230,6 +254,8 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     private fun closeFile() {
         val f = file ?: return
         file = null
+        f.closed = true
+        scope.launch(PhoneRecovery.inOrder) { recovery.drop(f.id) } // saved, or thrown away on purpose
         f.reader.dispose()
         scope.launch(Dispatchers.IO) { runCatching { f.doc.close() }; f.work.delete() }
     }
@@ -253,9 +279,102 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 problem = Problem("Could not finish that", e.message ?: "Something went wrong. The file is as it was before.")
             } finally {
                 busy = null
-                if (file === f) f.refresh()
+                if (file === f) { f.refresh(); safeguard(f) }
             }
         }
+    }
+
+    // ---- Safety copies of unsaved work (F078) ----
+
+    /**
+     * Keeps a safety copy of [f] when it has changes that are not saved, and drops it when it has none. A file opened with a password gets
+     * none, as on Windows: its contents are never left on the phone without the password. [place]: also note the page the person is on.
+     */
+    private fun safeguard(f: OpenFile, place: Boolean = false) {
+        if (f.locked) return
+        val page = f.reader.currentPage
+        scope.launch(PhoneRecovery.inOrder) {
+            try { keepNow(f, page, place) } catch (e: Exception) {
+                if (!f.closed) withContext(Dispatchers.Main) { if (!f.warned) { f.warned = true; toast = "Leaf could not keep a safety copy of your changes. The phone may be full. Save soon." } }
+            }
+        }
+    }
+
+    private fun keepNow(f: OpenFile, page: Int, place: Boolean) = synchronized(f) {
+        if (f.locked || f.closed) return
+        if (!f.unsaved) { if (f.keptRevision != -1) { recovery.drop(f.id); f.keptRevision = -1 }; return }
+        val now = f.doc.revision
+        if (now == f.keptRevision && !place) return
+        val base = f.base ?: PhoneRecovery.fingerprint(f.work).also { f.base = it }
+        recovery.keep(f.id, f.uri.toString(), f.name, page, base, f.doc.takeIf { now != f.keptRevision })
+        f.keptRevision = now
+    }
+
+    /** Leaf is going to the background, where Android may close it without a word: keep everything that is not saved, and the page. */
+    fun goingAway() {
+        if (busy == null) finishDrawing?.invoke()
+        rememberPlace()
+        file?.let { safeguard(it, place = true) }
+    }
+
+    /** Android closed Leaf in the background and the person came back: carry on with the file [id] they were changing. */
+    fun carryOn(id: String) {
+        scope.launch {
+            looked.join()
+            val u = unsaved.firstOrNull { it.id == id && !it.tried } ?: return@launch
+            if (file != null || opening != null) return@launch // they already opened something else: it is offered on Home
+            withContext(PhoneRecovery.inOrder) { runCatching { recovery.markTried(u) } } // if this very file makes Leaf stop, the next start does not open it again by itself
+            bringBack(u)
+        }
+    }
+
+    /**
+     * Opens the kept copy [u] with its changes. When the file it came from is as it was, Save writes into it and Undo goes back to it. When
+     * that file has changed since, or Android no longer lets Leaf read it, the copy opens on its own and nothing is written over.
+     */
+    fun bringBack(u: Unsaved) {
+        if (file?.dirty == true) { pendingOpen = null; askLeave = true; return }
+        openJob?.cancel()
+        problem = null
+        openJob = scope.launch {
+            opening = u.name
+            try {
+                val uri = Uri.parse(u.uri)
+                val f = withContext(Dispatchers.IO) {
+                    var work = runCatching { copyIn(uri) }.getOrNull()
+                    val now = work?.let { PhoneRecovery.fingerprint(it) }
+                    if (now != null && now == PhoneRecovery.fingerprint(u.copy)) { // Leaf was closed just after the save had finished
+                        val w = work!!
+                        val doc = try { Pdf.open(w) } catch (t: Throwable) { w.delete(); throw t }
+                        return@withContext OpenFile(uri, u.name, doc, w, locked = false, u.page.coerceIn(0, doc.view.pageCount - 1), id = u.id)
+                    }
+                    if (now != u.base) { work?.delete(); work = null }
+                    val doc = try { Pdf.openRecovered(work, u.copy, u.name) } catch (t: Throwable) { work?.delete(); throw t }
+                    OpenFile(uri, u.name, doc, work ?: File(openDir, "none"), locked = false, u.page.coerceIn(0, doc.view.pageCount - 1), separate = work == null, id = u.id)
+                        .also { it.keptRevision = doc.revision; it.base = if (work == null) "" else u.base }
+                }
+                closeFile()
+                f.refresh()
+                file = f
+                unsaved = unsaved.filter { it.id != u.id }
+                if (!f.separate) recents = prefs.remember(RecentFile(u.uri, u.name, System.currentTimeMillis(), f.reader.currentPage, f.doc.view.pageCount))
+                screen = Screen.Reader
+                when {
+                    f.separate -> problem = Problem("Your changes are back, in a separate copy", "${u.name} has changed since, or Android no longer lets Leaf open it, so Leaf will not write over it. Use Save a copy to keep this version.")
+                    f.dirty -> toast = "Your changes are back. Press Save to keep them."
+                    else -> { toast = "These changes were already saved."; withContext(PhoneRecovery.inOrder) { recovery.drop(u.id) } }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Exception) {
+                problem = Problem("Could not get ${u.name} back", "Leaf could not open its safety copy. The copy is still here, so you can try again. (${e.message ?: "no detail"})")
+            } finally { opening = null }
+        }
+    }
+
+    /** The person does not want the changes kept in [u]. */
+    fun throwAway(u: Unsaved) {
+        unsaved = unsaved.filter { it.id != u.id }
+        scope.launch(PhoneRecovery.inOrder) { recovery.drop(u.id) }
     }
 
     fun undo() = edit("Undoing", { it.undo() })
@@ -268,12 +387,16 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     fun save(then: () -> Unit = {}) {
         val f = file ?: return
         if (f.locked) { saveRefused = SaveRefused("${f.name} was opened with a password. Leaf saves your changes as a new copy, without the password, and leaves the original as it is."); return }
+        if (f.separate) { saveRefused = SaveRefused("This is a separate copy of ${f.name} with the changes Leaf brought back. Choose where to save it; the file it came from is left as it is."); return }
+        val page = f.reader.currentPage
         edit("Saving", { doc ->
             checkWritable(f) // before anything is written, so a refusal leaves everything as it was
+            runCatching { keepNow(f, page, place = false) } // if Leaf is stopped halfway through writing the file, the safety copy is still whole
             doc.save()
             f.unwritten = true
             writeBack(f)
             f.unwritten = false
+            f.base = null // the file is now the saved version
         }, after = { toast = "Saved"; then() })
     }
 
@@ -311,7 +434,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 val out = context.contentResolver.openOutputStream(target, "wt") ?: throw java.io.FileNotFoundException()
                 out.use { o -> tmp.inputStream().use { it.copyTo(o, 1 shl 16) } }
             } finally { tmp.delete() }
-        }, after = { toast = "Saved a copy" })
+        }, after = { f.copiedRevision = f.doc.revision; toast = "Saved a copy" })
     }
 
     /** Called when the app goes to the background: keeps the page for next time. */
@@ -328,4 +451,6 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
         }
         return Intent.createChooser(send, "Share ${f.name}")
     }
+
+    companion object { internal const val RECOVERY_DIR = "recovery" }
 }

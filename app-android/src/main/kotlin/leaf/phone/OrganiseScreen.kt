@@ -134,7 +134,7 @@ fun OrganiseScreen(app: PhoneApp, file: OpenFile) {
             }
             IconBtn(LeafIcons.Undo, "Undo", app::undo, enabled = file.canUndo && !busy)
             IconBtn(LeafIcons.Redo, "Redo", app::redo, enabled = file.canRedo && !busy)
-            LeafButton(if (file.locked) "Save a copy" else "Save", { app.save() }, enabled = file.dirty && !busy, primary = true)
+            LeafButton(if (file.copyOnly) "Save a copy" else "Save", { app.save() }, enabled = file.dirty && !busy, primary = true)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         Row(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
