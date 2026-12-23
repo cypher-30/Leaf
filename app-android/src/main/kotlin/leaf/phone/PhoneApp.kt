@@ -135,6 +135,13 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     /** A short message after an action, such as "Saved". */
     var toast by mutableStateOf<String?>(null)
     private var openJob: Job? = null
+    /** What the person searched for on the Tools tab ([FileThing.label]), started once the file they choose is open. */
+    var wanted by mutableStateOf<String?>(null)
+    /** Everything the reader can start right now, by name; set while a file is shown. */
+    var readerActions: (() -> List<MenuItem>)? = null
+
+    /** Opens [uri] and then starts [thing] in it. */
+    fun openFor(thing: String, uri: Uri) { open(uri); wanted = thing }
 
     /** Leaf's private copies of open files. */
     private val openDir get() = File(context.cacheDir, "open").apply { mkdirs() }
@@ -191,6 +198,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
         if (!force && password == null && file?.dirty == true) { pendingOpen = uri to fromRecents; askLeave = true; return }
         openJob?.cancel()
         problem = null
+        if (password == null) wanted = null // after a password the same wish still stands
         val known = recents.firstOrNull { it.uri == uri.toString() }
         openJob = scope.launch {
             val name = known?.name ?: withContext(Dispatchers.IO) { nameOf(uri) }
@@ -257,7 +265,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
         toast = "This file is signed, so Leaf leaves it as it is. Keep your changes with Save a copy."
     }
 
-    fun cancelPassword() { askPassword = null }
+    fun cancelPassword() { askPassword = null; wanted = null }
 
     fun forget(uri: String) { recents = prefs.forget(uri); if (problem?.forget == uri) problem = null }
 

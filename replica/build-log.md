@@ -947,3 +947,9 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Repair a damaged PDF:** in Tools, and offered when a .pdf will not open. The shared repair also has a second try for a broken page list (an entry that is no page, a wrong count): it walks the list itself and names the pages left out. The phone gave up on these before.
 - **F078:** the user tried getting unsaved changes back on their own phone (0.1.259) and said it works.
 - **Not checked:** both screens on the user's phone; a real signature from a certificate provider (only home-made test certificates here, and a made-up chain in the tests); a truly damaged file from the wild; very large signed files (the check reads the whole file into memory); TalkBack by ear.
+
+## 2026-12-24 Phone: search for a tool (F074)
+- **Built:** a "What do you want to do?" box on the Tools tab and at the top of an open file's More sheet. It finds tools by the words people use (join, shrink, redact, autograph), a page number in an open file, and the light or dark look. On the Tools tab, something that works inside a file asks for the PDF first and then starts.
+- **Shared with Windows:** the matching moved from the Windows app to `pdf-core` (`ToolSearch.kt`); Ctrl+K gives the same results as before (PaletteTest).
+- **Checked (emulator):** PhoneSearchTest 4; pictures in light and dark with the keyboard open, no grey band.
+- **Not checked:** the user's phone; choosing the file by hand in Android's picker after a search; TalkBack by ear.

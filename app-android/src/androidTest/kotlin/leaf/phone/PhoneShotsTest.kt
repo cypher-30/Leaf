@@ -34,6 +34,9 @@ class PhoneShotsTest {
     private val app get() = rule.activity.app
     private val testCtx = InstrumentationRegistry.getInstrumentation().context
 
+    /** Nothing remembered from the test before: Leaf opens a recent file on the page it was left on. */
+    @org.junit.Before fun clean() { rule.runOnUiThread { app.prefs.clear(); app.recents = emptyList(); app.closeToHome(discard = true) } }
+
     private fun waitFor(text: String, timeoutMs: Long = 20_000) = rule.waitUntil(timeoutMs) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     /** Saves the screen into Downloads/LeafShots (kept after the test app is removed; pulled with adb from /sdcard/Download/LeafShots). */
@@ -113,6 +116,27 @@ class PhoneShotsTest {
                     rule.waitForIdle()
                 }
                 rule.runOnUiThread { app.closeToHome(discard = true) }
+            }
+        } finally { rule.runOnUiThread { app.chooseTheme(before) } }
+    }
+
+    /** Search for a tool: the Tools tab empty, with results and with none, and the More sheet with results. */
+    @Test fun toolSearchInLightAndDark() {
+        val before = app.theme
+        val report = Uri.fromFile(File(rule.activity.cacheDir, "shots-report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        fun type(q: String) { rule.onNode(hasContentDescription("What do you want to do?") and androidx.compose.ui.test.hasSetTextAction()).performTextInput(q); rule.waitForIdle() }
+        try {
+            for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+                val tag = theme.name.lowercase()
+                rule.runOnUiThread { app.chooseTheme(theme); app.screen = Screen.Home }; rule.waitForIdle()
+                rule.goToTab("Tools"); shot("tools-$tag")
+                type("sign"); shot("search-tools-$tag")
+                rule.onNodeWithContentDescription("Empty the search").performClick(); type("zebra"); shot("search-none-$tag")
+                rule.onNodeWithContentDescription("Empty the search").performClick()
+                rule.runOnUiThread { app.open(report) }; waitFor("Page 1 of 11")
+                rule.onNodeWithContentDescription("More").performClick(); type("page 7"); shot("search-page-$tag")
+                rule.onNodeWithContentDescription("Empty the search").performClick(); type("pictures"); shot("search-more-$tag")
+                rule.runOnUiThread { app.closeToHome(discard = true) }; rule.waitForIdle()
             }
         } finally { rule.runOnUiThread { app.chooseTheme(before) } }
     }

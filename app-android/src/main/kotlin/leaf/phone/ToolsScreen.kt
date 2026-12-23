@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -52,18 +53,33 @@ val phoneTools = listOf(
 @Composable
 fun ToolsScreen(app: PhoneApp) {
     var blank by remember { mutableStateOf(false) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var choosingFor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val what = choosingFor; choosingFor = null
+        if (uri != null && what != null) app.openFor(what, uri)
+    }
+    val all = remember { everywhere(app) + Found(NEW_BLANK, NEW_BLANK_DOES, LeafIcons.Add, listOf("empty", "create", "make", "document", "new")) { blank = true } +
+        fileThings.map { f -> Found(f.label, f.does + " You choose the PDF first.", f.icon, f.words) { choosingFor = f.label; pick.launch(arrayOf("application/pdf")) } } }
+    if (query.isNotEmpty()) androidx.activity.compose.BackHandler { query = "" }
     TabPage(app, Tab.Tools) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
             verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp),
         ) {
+            ToolSearchBox(query) { query = it }
+            app.opening?.let { name -> Txt("Opening $name…", Leaf.type.body, Leaf.colors.textMuted) }
+            if (query.isNotBlank()) { SearchResults(search(all, query), query) { it.run() }; return@Column }
             Hint("Each tool makes a new file. The files you choose are never changed.")
             ListGroup(phoneTools) { t -> ListRow(t.title, t.does, icon = t.icon, onClickLabel = "Open ${t.title}", onClick = { app.openTool(t.screen) }) }
-            ListGroup(listOf(Unit)) { ListRow("New blank PDF", "Empty pages to write or draw on.", icon = LeafIcons.Add, onClick = { blank = true }) }
+            ListGroup(listOf(Unit)) { ListRow(NEW_BLANK, NEW_BLANK_DOES, icon = LeafIcons.Add, onClick = { blank = true }) }
         }
     }
     if (blank) BlankPdfDialog(app) { blank = false }
 }
+
+private const val NEW_BLANK = "New blank PDF"
+private const val NEW_BLANK_DOES = "Empty pages to write or draw on."
 
 /** New blank PDF: paper and page count, then Android's Save-as screen; the new file opens. */
 @Composable

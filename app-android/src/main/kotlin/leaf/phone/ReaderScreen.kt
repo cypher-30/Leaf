@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -110,6 +111,59 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     val taps = remember(file) { TapState(app, file) }
     androidx.compose.runtime.DisposableEffect(tools) { app.finishDrawing = tools::flushInk; onDispose { app.finishDrawing = null } }
 
+    /** Everything in the More sheet, in its groups. */
+    fun sections() = listOf(
+        MenuSection("Read", listOfNotNull(
+            MenuItem("Go to a page", LeafIcons.MenuBook) { goTo = true },
+            if (readAloud.reading) MenuItem("Stop reading aloud", LeafIcons.VolumeUp) { readAloud.stop() }
+            else MenuItem("Read aloud from this page", LeafIcons.VolumeUp) { readAloud.start(file, r.currentPage) },
+            MenuItem("Measure distance and area", LeafIcons.LineShape) { editing = true; tools.tool = PhoneTool.Measure },
+            MenuItem("Print", LeafIcons.Print) { printOpenFile(ctx, app, file) },
+            app.shareIntent()?.let { i -> MenuItem("Share this file", LeafIcons.Share) { ctx.startActivity(i) } },
+        )),
+        MenuSection("Pages", listOf(
+            MenuItem("Organise pages", LeafIcons.GridView) { app.openTool(Screen.Organise) },
+            MenuItem("Split this file", LeafIcons.CallSplit) { app.splitState = SplitState(app, app.scope).also { it.chooseOpen(file) }; app.openTool(Screen.Split) },
+            MenuItem("Pages per sheet and booklets", LeafIcons.PageLayout) { fileTool = FileTool.Sheets },
+            MenuItem("Pictures on this page", LeafIcons.Image) { fileTool = FileTool.Pictures },
+        )),
+        MenuSection("Change this file", listOf(
+            MenuItem("Document details", LeafIcons.InfoOutline) { fileTool = FileTool.Details },
+            MenuItem("Edit the contents list", LeafIcons.Subject) { fileTool = FileTool.Contents },
+            MenuItem("Links in this file", LeafIcons.Link) { fileTool = FileTool.Links },
+            MenuItem("Watermark, header and page numbers", LeafIcons.Title) { fileTool = FileTool.Marks },
+            MenuItem("Change colours", LeafIcons.DarkMode) { fileTool = FileTool.Colours },
+            MenuItem("Put another PDF on the pages", LeafIcons.UploadFile) { fileTool = FileTool.Overlay },
+            MenuItem("Files inside this PDF", LeafIcons.FolderOpen) { fileTool = FileTool.Attachments },
+            MenuItem("Form fields", LeafIcons.Edit) { fileTool = FileTool.Fields },
+            MenuItem("Form answers", LeafIcons.Download) { fileTool = FileTool.FormAnswers },
+        )),
+        MenuSection("Finish", listOf(
+            MenuItem("Sign with a certificate", LeafIcons.Signature) { certOpen = true },
+            MenuItem("Check signatures", LeafIcons.Check) { fileTool = FileTool.Signatures },
+            MenuItem("Make notes part of the page", LeafIcons.Stamp) { fileTool = FileTool.Flatten },
+            MenuItem("Remove hidden details", LeafIcons.Lock) { fileTool = FileTool.Hidden },
+            MenuItem("Accessibility check", LeafIcons.InfoOutline) { fileTool = FileTool.Access },
+        )),
+        MenuSection("Save", listOfNotNull(
+            MenuItem("Save", LeafIcons.Save) { app.save() }.takeIf { file.dirty && !file.copyOnly },
+            MenuItem("Save a copy", LeafIcons.Download) { app.saveRefused = SaveRefused("Leaf writes this file, with any changes, to a new file you choose. The original stays as it is.") },
+            MenuItem("Settings", LeafIcons.Settings) { app.rememberPlace(); app.openSettings() },
+        )),
+    )
+    /** What the reader's bars start, found by searching in the More sheet. */
+    fun extras() = listOf(
+        MenuItem("Find words in this file", LeafIcons.Search) { searchOpen = true; chrome = true },
+        MenuItem("Contents, pages and notes", LeafIcons.MenuBook) { panel = Panel.Contents },
+    ) + ToolGroup.entries.flatMap { it.tools }.map { t -> MenuItem(t.label, t.icon) { editing = true; chrome = true; tools.tool = t } }
+    app.readerActions = { sections().flatMap { it.items } + extras() }
+    androidx.compose.runtime.DisposableEffect(file) { onDispose { app.readerActions = null } }
+    LaunchedEffect(app.wanted, file) { // chosen on the Tools tab before this file was opened
+        val w = app.wanted ?: return@LaunchedEffect
+        app.wanted = null
+        (sections().flatMap { it.items } + extras()).firstOrNull { it.label == w }?.action?.invoke()
+    }
+
     BackHandler {
         when {
             fileTool != null -> fileTool = null
@@ -191,45 +245,8 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                     IconBtn(LeafIcons.MoreHoriz, "More", { menu = true })
                     if (menu) MoreSheet(
                         onDismiss = { menu = false },
-                        sections = listOf(
-                            MenuSection("Read", listOfNotNull(
-                                MenuItem("Go to a page", LeafIcons.MenuBook) { goTo = true },
-                                if (readAloud.reading) MenuItem("Stop reading aloud", LeafIcons.VolumeUp) { readAloud.stop() }
-                                else MenuItem("Read aloud from this page", LeafIcons.VolumeUp) { readAloud.start(file, r.currentPage) },
-                                MenuItem("Measure distance and area", LeafIcons.LineShape) { editing = true; tools.tool = PhoneTool.Measure },
-                                MenuItem("Print", LeafIcons.Print) { printOpenFile(ctx, app, file) },
-                                app.shareIntent()?.let { i -> MenuItem("Share this file", LeafIcons.Share) { ctx.startActivity(i) } },
-                            )),
-                            MenuSection("Pages", listOf(
-                                MenuItem("Organise pages", LeafIcons.GridView) { app.openTool(Screen.Organise) },
-                                MenuItem("Split this file", LeafIcons.CallSplit) { app.splitState = SplitState(app, app.scope).also { it.chooseOpen(file) }; app.openTool(Screen.Split) },
-                                MenuItem("Pages per sheet and booklets", LeafIcons.PageLayout) { fileTool = FileTool.Sheets },
-                                MenuItem("Pictures on this page", LeafIcons.Image) { fileTool = FileTool.Pictures },
-                            )),
-                            MenuSection("Change this file", listOf(
-                                MenuItem("Document details", LeafIcons.InfoOutline) { fileTool = FileTool.Details },
-                                MenuItem("Edit the contents list", LeafIcons.Subject) { fileTool = FileTool.Contents },
-                                MenuItem("Links in this file", LeafIcons.Link) { fileTool = FileTool.Links },
-                                MenuItem("Watermark, header and page numbers", LeafIcons.Title) { fileTool = FileTool.Marks },
-                                MenuItem("Change colours", LeafIcons.DarkMode) { fileTool = FileTool.Colours },
-                                MenuItem("Put another PDF on the pages", LeafIcons.UploadFile) { fileTool = FileTool.Overlay },
-                                MenuItem("Files inside this PDF", LeafIcons.FolderOpen) { fileTool = FileTool.Attachments },
-                                MenuItem("Form fields", LeafIcons.Edit) { fileTool = FileTool.Fields },
-                                MenuItem("Form answers", LeafIcons.Download) { fileTool = FileTool.FormAnswers },
-                            )),
-                            MenuSection("Finish", listOf(
-                                MenuItem("Sign with a certificate", LeafIcons.Signature) { certOpen = true },
-                                MenuItem("Check signatures", LeafIcons.Check) { fileTool = FileTool.Signatures },
-                                MenuItem("Make notes part of the page", LeafIcons.Stamp) { fileTool = FileTool.Flatten },
-                                MenuItem("Remove hidden details", LeafIcons.Lock) { fileTool = FileTool.Hidden },
-                                MenuItem("Accessibility check", LeafIcons.InfoOutline) { fileTool = FileTool.Access },
-                            )),
-                            MenuSection("Save", listOfNotNull(
-                                MenuItem("Save", LeafIcons.Save) { app.save() }.takeIf { file.dirty && !file.copyOnly },
-                                MenuItem("Save a copy", LeafIcons.Download) { app.saveRefused = SaveRefused("Leaf writes this file, with any changes, to a new file you choose. The original stays as it is.") },
-                                MenuItem("Settings", LeafIcons.Settings) { app.rememberPlace(); app.openSettings() },
-                            )),
-                        ),
+                        sections = sections(), extra = extras(), everywhere = everywhere(app), pages = r.pageCount,
+                        goToPage = { r.goToPage(it, reduceMotion = reduce) },
                     )
                 }
             } else SearchBar(r, searchText, { searchText = it }, onClose = { searchOpen = false; searchText = ""; r.endSearch() }, onList = { panel = Panel.Results })
@@ -296,21 +313,30 @@ class MenuSection(val title: String, val items: List<MenuItem>)
 
 /** The reader's More: a sheet from the bottom with the file's actions in named groups, each with its icon (thumb reach, no long dropdown). */
 @Composable
-private fun MoreSheet(onDismiss: () -> Unit, sections: List<MenuSection>) {
+private fun MoreSheet(onDismiss: () -> Unit, sections: List<MenuSection>, extra: List<MenuItem>, everywhere: List<Found>, pages: Int, goToPage: (Int) -> Unit) {
+    var query by remember { mutableStateOf("") }
     val c = Leaf.colors
     val shape = RoundedCornerShape(topStart = LeafRadius.xl.dp, topEnd = LeafRadius.xl.dp)
     androidx.compose.ui.window.Dialog(onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
             Column(
                 Modifier.fillMaxWidth().fillMaxHeight(MORE_HEIGHT).background(c.bg, shape).border(1.dp, c.border, shape)
-                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.navigationBarsPadding(),
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.navigationBarsPadding().imePadding(),
             ) {
                 SheetHandle()
                 Column(
                     Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s3.dp),
                     verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
                 ) {
-                    for (sec in sections.filter { it.items.isNotEmpty() }) {
+                    ToolSearchBox(query) { query = it }
+                    if (query.isNotBlank()) {
+                        val inFile = (sections.flatMap { it.items } + extra).map { m ->
+                            val about = fileThings.firstOrNull { it.label == m.label }
+                            Found(m.label, about?.does.orEmpty(), m.icon, about?.words.orEmpty(), m.action)
+                        }
+                        val jump = leaf.pdf.typedPageJump(query)?.takeIf { it in 1..pages }?.let { n -> Found("Go to page $n", "This file has $pages pages.", LeafIcons.MenuBook, emptyList()) { goToPage(n - 1) } }
+                        SearchResults(listOfNotNull(jump) + search(inFile + everywhere, query), query) { onDismiss(); it.run() }
+                    } else for (sec in sections.filter { it.items.isNotEmpty() }) {
                         SectionTitle(sec.title)
                         ListGroup(sec.items) { item -> ListRow(item.label, icon = item.icon, onClick = { onDismiss(); item.action() }) }
                     }
