@@ -111,6 +111,8 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     var choosing by mutableStateOf(false)
     /** The empty spot of the page last tapped while editing (page, across, down), marked on the page: a signature lands there. */
     var spot by mutableStateOf<Triple<Int, Float, Float>?>(null)
+    /** Finding out what the last tap was on; [spot] is known when it ends. */
+    var looking: kotlinx.coroutines.Job? = null
     /** The signature being drawn or placed (Signing.kt). */
     val sign = SignState(app, file, this)
     /** The group shown in the tool bar; choosing a tool shows its group. */

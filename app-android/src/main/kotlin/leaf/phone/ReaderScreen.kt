@@ -142,20 +142,30 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 return@PageCanvas
             }
             if (placing != null) { at?.let { (i, fx, fy) -> tools.tap(i, fx, fy) }; return@PageCanvas }
-            scope.launch {
+            val plain = editing && tools.tool == null
+            if (plain) tools.looking?.cancel()
+            val job = scope.launch {
+                /** The person has gone on to a tool while Leaf was still looking: nothing may open over it. */
+                fun late() = plain && (tools.tool != null || tools.sign.active)
                 // a form field to fill (reading or editing), then a note to read or change, then a link
                 if (at != null && tools.tool == null) {
-                    taps.fieldAt(at.first, at.second, at.third)?.let { taps.field = it; return@launch }
-                    taps.noteAt(at.first, at.second, at.third)?.let { taps.note = it; return@launch }
+                    taps.fieldAt(at.first, at.second, at.third)?.let { if (!late()) taps.field = it; return@launch }
+                    if (!late()) taps.noteAt(at.first, at.second, at.third)?.let { if (!late()) taps.note = it; return@launch }
                 }
                 val l = r.linkAt(p, with(density) { LeafSpace.s3.dp.toPx() })
                 when {
-                    l == null -> { chrome = !chrome; if (editing && tools.tool == null) tools.spot = at }
+                    l == null -> {
+                        if (!late()) chrome = !chrome
+                        // Sign may already be open: it still lands on this spot
+                        if (plain && editing && (tools.tool == null || tools.tool == PhoneTool.Sign)) tools.spot = at
+                    }
+                    late() -> { }
                     l.destPage != null -> r.goToPage(l.destPage!!, reduceMotion = reduce)
                     isOpenableAddress(l.uri!!) -> askLink = l.uri
                     else -> refusedLink = l.uri
                 }
             }
+            if (plain) tools.looking = job
         })
 
         if (chrome || searchOpen || editing) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(c.bg).statusBarsPadding()) {

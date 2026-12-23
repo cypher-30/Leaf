@@ -4,6 +4,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -50,9 +51,16 @@ class PhoneSignTest {
     private fun placed() { rule.waitUntil(15_000) { rule.onAllNodes(hasContentDescription("Your signature on page", substring = true)).fetchSemanticsNodes().isNotEmpty() }; rule.waitForIdle() }
     private fun saved() = PhoneSignatures(rule.activity)
 
+    /** The waiting signature's own box on screen. The box a finger can grab has the same middle, but is never lower than a finger, so a thin signature is smaller than it. */
+    private fun box(): Rect {
+        val b = signature.fetchSemanticsNode().boundsInRoot
+        val h = b.width / signState().aspect
+        return Rect(b.left, b.center.y - h / 2, b.right, b.center.y + h / 2)
+    }
+
     /** Where the waiting signature is on the page, from its box on screen. */
     private fun rectOnPage(): PageRect {
-        val b = signature.fetchSemanticsNode().boundsInRoot
+        val b = box()
         val (l, t) = r.pointOn(0, b.topLeft); val (x, y) = r.pointOn(0, b.bottomRight)
         return PageRect(l, t, x, y)
     }
@@ -105,9 +113,11 @@ class PhoneSignTest {
         val bigger = rectOnPage()
         assertTrue(bigger.right - bigger.left > moved.right - moved.left + 0.03f, "dragging the corner makes it bigger")
         assertEquals(moved.left, bigger.left, 0.004f, "its other corner stays put")
+        val b = box(); val before = shot()
         rule.onNodeWithText("Done").performClick()
         rule.waitUntil(15_000) { !shows("Place your signature") }
         same(bigger, pictures().single().bounds)
+        sameInk(before, b)
         rule.onNodeWithContentDescription("Undo").performClick()
         rule.waitUntil(15_000) { app.busy == null && pictures().isEmpty() }
         assertTrue(!f.canUndo, "it was one step")
@@ -128,14 +138,18 @@ class PhoneSignTest {
         openSheet(); scribble()
         rule.onNodeWithText("Confirm").performClick()
         placed()
-        val b = signature.fetchSemanticsNode().boundsInRoot
+        val b = box()
         assertTrue(b.left >= 0 && b.right <= r.viewportW, "all of it is on screen: $b")
         val shown = rectOnPage()
         val before = shot()
         rule.onNodeWithText("Done").performClick()
         rule.waitUntil(15_000) { !shows("Place your signature") }
         same(shown, pictures().single().bounds, 0.002f)
-        // the ink of the page's own picture is where the waiting signature's was, to a pixel or two
+        sameInk(before, b)
+    }
+
+    /** The ink of the page's own picture is where the waiting signature's was, to a pixel or two. */
+    private fun sameInk(before: Bitmap, b: Rect) {
         rule.waitUntil(5_000) { r.upToDate(0) }
         val now = shot()
         val inkA = assertNotNull(ink(before, b)); val inkB = assertNotNull(ink(now, b))
@@ -145,7 +159,7 @@ class PhoneSignTest {
     private fun shot(): Bitmap { rule.waitForIdle(); return inst.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false) }
 
     /** The box around the pen-blue pixels inside [b] (away from its frame). */
-    private fun ink(s: Bitmap, b: androidx.compose.ui.geometry.Rect): IntArray? {
+    private fun ink(s: Bitmap, b: Rect): IntArray? {
         val o = intArrayOf(Int.MAX_VALUE, Int.MAX_VALUE, -1, -1)
         for (y in b.top.toInt() + 5 until b.bottom.toInt() - 5) for (x in b.left.toInt() + 5 until b.right.toInt() - 5) {
             val p = s.getPixel(x, y); val red = p shr 16 and 255; val blue = p and 255
@@ -224,9 +238,10 @@ class PhoneSignTest {
         rule.onNode(hasContentDescription("Type your name") and hasSetTextAction()).performTextInput("Wanjiru Kamau")
         rule.onNodeWithText("Use").performClick()
         placed()
-        val q = rectOnPage()
+        val (x, y) = r.pointOn(0, signature.fetchSemanticsNode().boundsInRoot.center)
         rule.onNodeWithText("Done").performClick()
         rule.waitUntil(15_000) { pictures().size == 1 && app.busy == null }
-        assertEquals((q.left + q.right) / 2, pictures()[0].bounds.let { (it.left + it.right) / 2 }, 0.004f)
+        val q = pictures()[0].bounds
+        assertEquals(x, (q.left + q.right) / 2, 0.004f); assertEquals(y, (q.top + q.bottom) / 2, 0.004f)
     }
 }

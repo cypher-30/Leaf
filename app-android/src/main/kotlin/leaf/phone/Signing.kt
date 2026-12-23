@@ -217,6 +217,7 @@ class SignState(private val app: PhoneApp, private val file: OpenFile, private v
     suspend fun travel(reduce: Boolean) {
         progress.snapTo(0f); sheet.snapTo(if (lines.isEmpty()) 0f else 1f)
         withFrameNanos { } // the Cancel and Done bar has its height now
+        withTimeoutOrNull(SPOT_WAIT_MS) { tools.looking?.join() } // a tap just before Sign may still be finding out what it was on
         land()
         if (reduce) { progress.snapTo(1f); sheet.snapTo(0f) } else kotlinx.coroutines.coroutineScope {
             launch { sheet.animateTo(0f, tween(LeafPhoneMotion.signFade, easing = LeafMotion.standardEasing)) }
@@ -297,6 +298,8 @@ class SignState(private val app: PhoneApp, private val file: OpenFile, private v
     companion object {
         /** The signature being drawn or placed now, for the tests. */
         internal var shown: SignState? = null; private set
+        /** The longest a signature waits to learn where the person tapped. */
+        private const val SPOT_WAIT_MS = 1000L
         /** The usual width on the page, and the most of the visible part it may take. */
         private const val LAND_WIDTH = 0.3f
         private const val LAND_SEEN_W = 0.7f
