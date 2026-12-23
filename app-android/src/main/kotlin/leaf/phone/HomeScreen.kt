@@ -53,8 +53,10 @@ fun HomeScreen(app: PhoneApp, onOpenPicker: () -> Unit) {
         ) {
             app.opening?.let { name -> Txt("Opening $name…", Leaf.type.body, c.textMuted, Modifier.padding(vertical = LeafSpace.s2.dp)) }
             app.problem?.let { p ->
-                ProblemCard(p.title, p.body, onClose = { app.problem = null }, action = p.forget?.let { uri ->
-                    { LeafButton("Remove it from Recent files", { app.forget(uri) }) }
+                ProblemCard(p.title, p.body, onClose = { app.problem = null }, action = when {
+                    p.forget != null -> { { LeafButton("Remove it from Recent files", { app.forget(p.forget) }) } }
+                    p.repair != null -> { { LeafButton("Try to repair it", { app.tryRepair(p.repair) }) } }
+                    else -> null
                 })
             }
             if (app.opening == null) UnsavedCard(app)

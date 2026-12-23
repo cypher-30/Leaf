@@ -533,7 +533,8 @@ fun AppDialogs(app: PhoneApp) {
 
     if (app.screen != Screen.Home) app.problem?.let { p ->
         LeafDialog(p.title, { app.problem = null }, content = { Txt(p.body, Leaf.type.body) }) {
-            LeafButton("OK", { app.problem = null }, primary = true)
+            LeafButton("OK", { app.problem = null }, primary = p.repair == null)
+            p.repair?.let { u -> LeafButton("Try to repair it", { app.tryRepair(u) }, primary = true) }
         }
     }
 

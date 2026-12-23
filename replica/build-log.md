@@ -936,3 +936,14 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Not kept, on purpose:** a file opened with a password (as on Windows, its contents are never left without the password). **Not kept, known gap:** words still being typed in a box, and a signature not yet placed with Done (a drawn one is under Saved after Confirm).
 - **Checked (emulator):** phone suite 78/78 (PhoneRecoveryTest 11 new), RecoveredDocumentTest 4/4 on Android (newly in the phone's engine tests). By hand over USB commands: drew a line, home, `am kill`, back: the line was there; force stop: the card on Home, light and dark, no grey band.
 - **Not checked:** the user's own phone; a very large file (each change copies the whole file if Android does not allow links); a phone with no space left; TalkBack by ear.
+
+## 2026-12-24 Phone: signed files are safe, Check signatures (F035), Repair (F060)
+- **Bug found and fixed (F034):** on the phone, Save wrote over a signed file and broke its signature; Windows refuses this. The phone now refuses too and offers Save a copy, also when Save is quicker than the look for signatures after opening. A message says so after the first change (Windows asks before it).
+- **Check signatures:** More > Check signatures lists each certificate signature: who signed, whether the file still matches, whether anything was added after, and whether Android trusts the issuer.
+- **Three mistakes in the shared check, fixed for Windows and the phone:**
+  - A home-made certificate counted as issued by someone known when a trusted certificate was packed beside it. The path now has to lead from the signer's own certificate to a trusted issuer.
+  - A file changed after signing said "could not check" with a technical reason. It now says the signed part was changed.
+  - Anything placed in the gap beside the signature, which no signature covers, was not noticed. It now makes the signature untrusted.
+- **Repair a damaged PDF:** in Tools, and offered when a .pdf will not open. The shared repair also has a second try for a broken page list (an entry that is no page, a wrong count): it walks the list itself and names the pages left out. The phone gave up on these before.
+- **F078:** the user tried getting unsaved changes back on their own phone (0.1.259) and said it works.
+- **Not checked:** both screens on the user's phone; a real signature from a certificate provider (only home-made test certificates here, and a made-up chain in the tests); a truly damaged file from the wild; very large signed files (the check reads the whole file into memory); TalkBack by ear.

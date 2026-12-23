@@ -117,6 +117,35 @@ class PhoneShotsTest {
         } finally { rule.runOnUiThread { app.chooseTheme(before) } }
     }
 
+    /** Check signatures (a signed file and one without), the message when a file will not open, and Repair chosen, done and unable. */
+    @Test fun signaturesAndRepairInLightAndDark() {
+        val before = app.theme
+        fun made(name: String, change: (ByteArray) -> ByteArray = { it }, from: String = "leaf-test-1-report.pdf") =
+            Uri.fromFile(File(rule.activity.cacheDir, name).also { f -> f.writeBytes(change(testCtx.assets.open(from).use { it.readBytes() })) })
+        val signed = made("Agreement.pdf", from = "leaf-test-6-signed.pdf")
+        val changed = made("Changed agreement.pdf", { b -> b.also { it[12] = (it[12] + 1).toByte() } }, "leaf-test-6-signed.pdf")
+        val damaged = made("Damaged report.pdf", { b -> String(b, Charsets.ISO_8859_1).replace(Regex("startxref\\s+\\d+"), "startxref\n999999").toByteArray(Charsets.ISO_8859_1) })
+        val junk = made("Broken.pdf", { "nothing to read here".toByteArray() })
+        try {
+            for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+                val tag = theme.name.lowercase()
+                rule.runOnUiThread { app.chooseTheme(theme) }
+                for ((uri, name) in listOf(signed to "signature-good", changed to "signature-bad")) {
+                    rule.runOnUiThread { app.open(uri) }; waitFor("Page 1 of 11")
+                    rule.moreItem("Check signatures"); waitFor(if (uri == signed) "matches the file" else "cannot be trusted")
+                    shot("$name-$tag")
+                    rule.runOnUiThread { app.closeToHome(discard = true) }; waitFor("Open a PDF")
+                }
+                rule.runOnUiThread { app.open(junk) }; waitFor("Try to repair it"); shot("will-not-open-$tag")
+                rule.onNode(hasText("Try to repair it") and hasClickAction()).performClick(); waitFor("Broken.pdf")
+                rule.onNode(hasText("Make a repaired copy") and hasClickAction()).performClick(); waitFor("Could not finish"); shot("repair-cannot-$tag")
+                rule.runOnUiThread { app.repairState!!.job.reset(); app.repairState!!.choose(damaged) }; waitFor("Damaged report.pdf"); shot("repair-chosen-$tag")
+                rule.onNode(hasText("Make a repaired copy") and hasClickAction()).performClick(); waitFor("Rebuilt"); shot("repair-done-$tag")
+                rule.runOnUiThread { app.repairState!!.clear(); app.screen = Screen.Home }
+            }
+        } finally { rule.runOnUiThread { app.chooseTheme(before) } }
+    }
+
     /** The screens added after the design pass: Notes tab, Form answers, Accessibility, Form fields with its sheet, Measure, own stamp, Organise bars, Compare, workflow. */
     @Test fun newestScreensInLightAndDark() {
         val before = app.theme

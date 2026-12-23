@@ -44,6 +44,7 @@ val phoneTools = listOf(
     ToolEntry(Screen.Convert, LeafIcons.SwapHoriz, "Convert", "PDF to pictures or text, or pictures to a PDF."),
     ToolEntry(Screen.Protect, LeafIcons.Lock, "Passwords", "Add a password to a copy, or make a copy without one."),
     ToolEntry(Screen.Compare, LeafIcons.Subject, "Compare two files", "See which pages differ, and the words that changed."),
+    ToolEntry(Screen.Repair, LeafIcons.Subject, "Repair a damaged PDF", "Rebuild a file that will not open or has pages missing."),
     ToolEntry(Screen.Batch, LeafIcons.GridView, "Batch", "Do one of these to many PDFs at once."),
 )
 

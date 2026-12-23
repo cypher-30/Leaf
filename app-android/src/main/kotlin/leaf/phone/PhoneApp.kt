@@ -22,10 +22,10 @@ import leaf.pdf.jvm.PdfBoxTools
 import java.io.File
 import leaf.ui.theme.ThemeChoice
 
-enum class Screen { Home, Reader, Settings, Tools, Merge, Split, Organise, Compress, Protect, Ocr, Convert, Batch, Scan, Compare }
+enum class Screen { Home, Reader, Settings, Tools, Merge, Split, Organise, Compress, Protect, Ocr, Convert, Batch, Scan, Compare, Repair }
 
-/** A plain-words problem to show: what happened and what to do. */
-class Problem(val title: String, val body: String, val forget: String? = null)
+/** A plain-words problem to show: what happened and what to do. [forget]: a recent file to offer to remove; [repair]: a file to offer to repair. */
+class Problem(val title: String, val body: String, val forget: String? = null, val repair: Uri? = null)
 
 /** The file waiting for its password ([wrong] = the last one typed did not open it). */
 class PasswordAsk(val uri: Uri, val name: String, val wrong: Boolean)
@@ -101,6 +101,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     /** Each tool's choices, kept while the person visits Android's file screens or another tool. */
     var mergeState: MergeState? = null
     var splitState: SplitState? = null
+    var repairState: RepairState? = null
     /** Where a tool goes back to (Home, the Tools list or the reader). */
     private var toolFrom = Screen.Home
 
@@ -215,7 +216,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 askPassword = PasswordAsk(uri, name, e.wrong)
             } catch (e: IllegalArgumentException) {
                 if (password != null && e.message == "That password is not right.") askPassword = PasswordAsk(uri, name, true)
-                else problem = Problem("Could not open this file", "$name is not a PDF Leaf can read, or it is damaged. (${e.message ?: "no detail"})")
+                else problem = cannotRead(uri, name, e)
             } catch (e: SecurityException) {
                 problem = Problem("Leaf can no longer open this file", "Android no longer lets Leaf read $name. Open it again with Open a PDF, or from the app it came from.", forget = if (fromRecents) uri.toString() else null)
             } catch (e: java.io.FileNotFoundException) {
@@ -223,11 +224,22 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                problem = Problem("Could not open this file", "$name is not a PDF Leaf can read, or it is damaged. (${e.message ?: "no detail"})")
+                problem = cannotRead(uri, name, e)
             } finally {
                 opening = null
             }
         }
+    }
+
+    /** A file that will not open: damaged, or no PDF at all. One that says it is a PDF can be tried in Repair (F060). */
+    private fun cannotRead(uri: Uri, name: String, e: Exception) =
+        Problem("Could not open this file", "$name is not a PDF Leaf can read, or it is damaged. (${e.message ?: "no detail"})", repair = uri.takeIf { name.endsWith(".pdf", ignoreCase = true) })
+
+    /** Opens Repair with the file at [uri] already chosen. */
+    fun tryRepair(uri: Uri) {
+        problem = null
+        val r = repairState ?: RepairState(this).also { repairState = it }
+        r.choose(uri); openTool(Screen.Repair)
     }
 
     /** Finds out in the background whether [f] is signed: opening does not wait for it, and [save] looks again itself. */

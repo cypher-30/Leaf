@@ -70,6 +70,22 @@ class RepairTest {
         }
         val r = try { PdfBoxTools.repair(f, out()) } catch (e: IllegalArgumentException) { throw AssertionError("repair refused: ${e.message}") }
         assertTrue(r.pagesKept in 1..3 && r.pagesKept == r.pagesFound - r.lostPages.size, "kept ${r.pagesKept} of ${r.pagesFound}"); Pdf.open(out()).use { assertEquals(r.pagesKept, it.view.pageCount) }
+        if (r.lostPages.isNotEmpty()) assertEquals(listOf(1), r.lostPages, "page 2 is the broken one")
+        val words = PdfBoxTools.pageTexts(out()).joinToString(" "); assertTrue("Page number 1" in words && "Page number 3" in words, words)
+    }
+
+    @Test fun aPageListThatSaysItIsEmptyStillGivesItsPages() {
+        val src = threePages(); val f = File(dir, "nocount.pdf")
+        Loader.loadPDF(src).use { d ->
+            val list = d.documentCatalog.cosObject.getDictionaryObject(COSName.PAGES) as org.apache.pdfbox.cos.COSDictionary
+            list.setInt(COSName.COUNT, 0)
+            // the page size comes from the list, not from the pages themselves
+            list.setItem(COSName.MEDIA_BOX, PDRectangle.A5.cosArray); val kids = list.getDictionaryObject(COSName.KIDS) as org.apache.pdfbox.cos.COSArray
+            for (i in 0 until kids.size()) (kids.getObject(i) as org.apache.pdfbox.cos.COSDictionary).removeItem(COSName.MEDIA_BOX)
+            d.save(f)
+        }
+        val r = PdfBoxTools.repair(f, out()); assertEquals(3, r.pagesKept); assertTrue(r.lostPages.isEmpty())
+        Pdf.open(out()).use { assertEquals(3, it.view.pageCount); assertEquals(PDRectangle.A5.width, it.view.pageSize(2).widthPt, 0.5f) }
     }
 
     @Test fun notAPdfGivesAPlainMessageAndNoFile() {
