@@ -117,6 +117,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
             MenuItem("Go to a page", LeafIcons.MenuBook) { goTo = true },
             if (readAloud.reading) MenuItem("Stop reading aloud", LeafIcons.VolumeUp) { readAloud.stop() }
             else MenuItem("Read aloud from this page", LeafIcons.VolumeUp) { readAloud.start(file, r.currentPage) },
+            MenuItem("Read words in an area", LeafIcons.Subject) { editing = true; chrome = true; tools.tool = PhoneTool.ReadWords },
             MenuItem("Measure distance and area", LeafIcons.LineShape) { editing = true; tools.tool = PhoneTool.Measure },
             MenuItem("Print", LeafIcons.Print) { printOpenFile(ctx, app, file) },
             app.shareIntent()?.let { i -> MenuItem("Share this file", LeafIcons.Share) { ctx.startActivity(i) } },
@@ -157,7 +158,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         MenuItem("Contents, pages and notes", LeafIcons.MenuBook) { panel = Panel.Contents },
     ) + ToolGroup.entries.flatMap { it.tools }.map { t -> MenuItem(t.label, t.icon) { editing = true; chrome = true; tools.tool = t } }
     app.readerActions = { sections().flatMap { it.items } + extras() }
-    androidx.compose.runtime.DisposableEffect(file) { onDispose { app.readerActions = null } }
+    androidx.compose.runtime.DisposableEffect(file) { app.words = tools.words; onDispose { app.readerActions = null; app.words = null; tools.words.close() } }
     LaunchedEffect(app.wanted, file) { // chosen on the Tools tab before this file was opened
         val w = app.wanted ?: return@LaunchedEffect
         app.wanted = null
@@ -277,6 +278,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
     PlacingDialog(tools)
+    AreaWordsSheet(app, tools.words)
     Choosers(app, tools)
     FieldDialog(app, taps)
     NoteDialog(app, taps, editing)
@@ -536,7 +538,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawToolPreview(t: 
         }
         return
     }
-    if ((t.tool == PhoneTool.Link || t.tool == PhoneTool.Erase) && t.page == i && a != null && b != null) {
+    if ((t.tool == PhoneTool.Link || t.tool == PhoneTool.Erase || t.tool == PhoneTool.ReadWords) && t.page == i && a != null && b != null) {
         drawRect(selection, Offset(x + minOf(a.x, b.x) * w, y + minOf(a.y, b.y) * h), Size(abs(b.x - a.x) * w, abs(b.y - a.y) * h), alpha = 0.35f)
         return
     }

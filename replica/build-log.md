@@ -953,3 +953,9 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Shared with Windows:** the matching moved from the Windows app to `pdf-core` (`ToolSearch.kt`); Ctrl+K gives the same results as before (PaletteTest).
 - **Checked (emulator):** PhoneSearchTest 4; pictures in light and dark with the keyboard open, no grey band.
 - **Not checked:** the user's phone; choosing the file by hand in Android's picker after a search; TalkBack by ear.
+
+## 2026-12-24 Phone: read words in an area (F063)
+- **Built:** More > Read words in an area. Drag a box: the page's own words if there are any, otherwise that part of the page's picture is read on the phone (English, Swahili, French, German, Spanish, Portuguese or Italian; Windows' box still reads English only). The words can be copied. A file whose owner turned off copying is refused.
+- **Shared:** picking the words inside a box is now one function in `pdf-core` (`wordsInBox`), used by both apps.
+- **Checked:** PhoneWordsTest 3 on the emulator, pictures in light and dark; Windows ReadBoxUiTest.
+- **Not checked:** the user's phone; a photo of paper (only the made-up scan); accuracy in languages other than English. Specks on a scan can be read as stray letters.

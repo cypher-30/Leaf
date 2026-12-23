@@ -2881,18 +2881,8 @@ class AppState(
         t.boxRect = rect; t.boxPage = page; t.boxReading = true
         background("Reading the words in the box", wait, onError = { t.boxReading = false; t.boxError = it.message ?: "Leaf could not read the words in that box." }) {
             val view = t.doc.view
-            val ch = view.chars(page)
-            val sb = StringBuilder(); var lastLine = Int.MIN_VALUE; var any = false
-            for (i in 0 until ch.count) {
-                val b = ch.boxes[i]; val cx = (b.left + b.right) / 2; val cy = (b.top + b.bottom) / 2
-                val inside = cx in rect.left..rect.right && cy in rect.top..rect.bottom
-                val code = ch.codes[i]
-                if (!inside) continue
-                if (Character.isWhitespace(code)) { if (sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' '); continue }
-                if (ch.lines[i] != lastLine && lastLine != Int.MIN_VALUE) { while (sb.isNotEmpty() && sb.last() == ' ') sb.setLength(sb.length - 1); sb.append('\n') }
-                lastLine = ch.lines[i]; sb.appendCodePoint(code); any = true
-            }
-            if (any) { t.boxWords = sb.toString().trim(); t.boxSource = "the page's own words" }
+            val own = leaf.pdf.wordsInBox(view.chars(page), rect)
+            if (own.isNotEmpty()) { t.boxWords = own; t.boxSource = "the page's own words" }
             else {
                 val sz = view.pageSize(page)
                 val px = (sz.widthPt / 72f * 300f).toInt().coerceIn(900, 3600)

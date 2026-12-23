@@ -140,6 +140,9 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     /** Everything the reader can start right now, by name; set while a file is shown. */
     var readerActions: (() -> List<MenuItem>)? = null
 
+    /** What Read words in an area found in the file being shown. */
+    var words: WordsState? = null
+
     /** Opens [uri] and then starts [thing] in it. */
     fun openFor(thing: String, uri: Uri) { open(uri); wanted = thing }
 

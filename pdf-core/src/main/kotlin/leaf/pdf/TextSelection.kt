@@ -54,3 +54,17 @@ fun selectedText(chars: PageChars, first: Int, last: Int): String {
     }
     return sb.toString().replace(Regex("\\s+"), " ").trim()
 }
+
+/** The page's own words whose middles lie inside [box], line by line; empty when there are none there (F063). */
+fun wordsInBox(chars: PageChars, box: PageRect): String {
+    val sb = StringBuilder(); var lastLine = Int.MIN_VALUE; var any = false
+    for (i in 0 until chars.count) {
+        val b = chars.boxes[i]
+        if ((b.left + b.right) / 2 !in box.left..box.right || (b.top + b.bottom) / 2 !in box.top..box.bottom) continue
+        val code = chars.codes[i]
+        if (Character.isWhitespace(code)) { if (sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' '); continue }
+        if (chars.lines[i] != lastLine && lastLine != Int.MIN_VALUE) { while (sb.isNotEmpty() && sb.last() == ' ') sb.setLength(sb.length - 1); sb.append('\n') }
+        lastLine = chars.lines[i]; sb.appendCodePoint(code); any = true
+    }
+    return if (any) sb.toString().trim() else ""
+}

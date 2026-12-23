@@ -30,6 +30,7 @@ val fileThings: List<FileThing> = listOf(
     t("Contents, pages and notes", LeafIcons.MenuBook, "The contents list, small pictures of the pages, and your notes.", "bookmarks, outline, chapters, thumbnails, comments, list of notes, summary"),
     t("Go to a page", LeafIcons.MenuBook, "Jump to a page by its number.", "jump, number"),
     t("Read aloud from this page", LeafIcons.VolumeUp, "The phone's voice reads the words out.", "speak, voice, listen, text to speech, narrate"),
+    t("Read words in an area", LeafIcons.Subject, "Copy words off a scan or a picture, or a part of the page.", "ocr, scan, copy text, snapshot, picture, extract, grab, select"),
     t("Measure distance and area", LeafIcons.LineShape, "Drag across the page to measure it.", "ruler, length, size, scale"),
     t("Print", LeafIcons.Print, "Print with Android's own print screen.", "printer, paper"),
     t("Share this file", LeafIcons.Share, "Send the file with another app.", "send, email, whatsapp, mail"),

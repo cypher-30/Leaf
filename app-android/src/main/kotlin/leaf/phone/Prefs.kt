@@ -17,6 +17,11 @@ class Prefs(context: Context) {
         get() = runCatching { ThemeChoice.valueOf(p.getString("theme", null) ?: "System") }.getOrDefault(ThemeChoice.System)
         set(v) { p.edit().putString("theme", v.name).apply() }
 
+    /** The language Read words in an area reads pictures in. */
+    var ocrLanguage: String
+        get() = p.getString("ocrLanguage", null) ?: "eng"
+        set(v) { p.edit().putString("ocrLanguage", v).apply() }
+
     fun recents(): List<RecentFile> = runCatching {
         val a = JSONArray(p.getString("recents", "[]"))
         List(a.length()) { i -> a.getJSONObject(i).let { o -> RecentFile(o.getString("uri"), o.getString("name"), o.getLong("at"), o.optInt("page"), o.optInt("pages")) } }

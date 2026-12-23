@@ -71,10 +71,12 @@ enum class PhoneTool(val label: String, val icon: ImageVector, val hint: String,
     /** Started from More > Form fields, not shown in the bar's groups (a form is built rarely; the bar stays at six tools a group). */
     Field("Form field", LeafIcons.Edit, "Tap the page where the new field goes. Tap again for another.", taps = true),
     /** Started from More > Measure; nothing in the file changes. */
-    Measure("Measure", LeafIcons.LineShape, "Drag across the page to measure. Nothing in the file changes.");
+    Measure("Measure", LeafIcons.LineShape, "Drag across the page to measure. Nothing in the file changes."),
+    /** Started from More > Read words in an area; nothing in the file changes. */
+    ReadWords("Read words", LeafIcons.Subject, "Drag a box over the words you want, on a scan too. Nothing in the file changes.");
 
     /** The group the tool sits in on the phone's tool bar (each group fits across the screen). */
-    val group: ToolGroup get() = ToolGroup.entries.firstOrNull { this in it.tools } ?: if (this == Measure) ToolGroup.Mark else ToolGroup.Add
+    val group: ToolGroup get() = ToolGroup.entries.firstOrNull { this in it.tools } ?: if (this == Measure || this == ReadWords) ToolGroup.Mark else ToolGroup.Add
 
     /** Tools that put down a picture the person chooses or makes first. */
     val picks get() = this == Stamp || this == Sign || this == Picture
@@ -153,6 +155,8 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
             "Width " + u.length(w) + ", height " + u.length(h) + ", area " + u.area(w * h)
         }
     }
+    /** Read words in an area: what the last box held. */
+    val words = WordsState(app, file)
     /** A dragged area waiting to be told where its link goes (LinkDialog). */
     var linkDraft by mutableStateOf<LinkDraft?>(null)
     private var chars: leaf.pdf.PageChars? = null
@@ -176,7 +180,7 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
                 if (inkPage >= 0 && inkPage != page) { flushInk(); if (strokes.isNotEmpty()) { app.toast = "Leaf is still keeping your last lines. Try again in a moment."; return false } }
                 this.page = page; inkPage = page; stroke = listOf(PagePoint(x, y)); return true
             }
-            PhoneTool.Shapes, PhoneTool.BlackOut, PhoneTool.Link, PhoneTool.Erase -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); return true }
+            PhoneTool.Shapes, PhoneTool.BlackOut, PhoneTool.Link, PhoneTool.Erase, PhoneTool.ReadWords -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); return true }
             PhoneTool.Measure -> { this.page = page; from = PagePoint(x, y); to = PagePoint(x, y); measured = Triple(page, from!!, to!!); return true }
             else -> return false
         }
@@ -185,7 +189,7 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
     fun move(x: Float, y: Float) {
         when (tool) {
             PhoneTool.Draw -> if (stroke.isNotEmpty()) stroke = stroke + PagePoint(x, y)
-            PhoneTool.Shapes, PhoneTool.BlackOut, PhoneTool.Link, PhoneTool.Erase -> if (from != null) to = PagePoint(x, y)
+            PhoneTool.Shapes, PhoneTool.BlackOut, PhoneTool.Link, PhoneTool.Erase, PhoneTool.ReadWords -> if (from != null) to = PagePoint(x, y)
             PhoneTool.Measure -> if (from != null) { to = PagePoint(x, y); measured = Triple(page, from!!, to!!) }
             else -> {
                 val c = chars ?: return
@@ -215,6 +219,13 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
                     var gone = ""
                     app.edit("Erasing the words", { gone = it.eraseText(p, r) }, after = { app.toast = "Took out “${gone.take(60)}${if (gone.length > 60) "…" else ""}”. Undo brings it back." })
                 } else app.edit("Covering the area", { it.whiteout(p, r) }, after = { app.toast = "Covered with the paper's colour. The words under it are still in the file: use Black out to remove them for good." })
+                return
+            }
+            PhoneTool.ReadWords -> {
+                val a = from; val b = to; val p = page
+                clear()
+                if (a == null || b == null || p < 0 || abs(a.x - b.x) < MIN_SHAPE || abs(a.y - b.y) < MIN_SHAPE) return
+                words.read(p, leaf.pdf.PageRect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y)))
                 return
             }
             PhoneTool.Link -> {
@@ -379,7 +390,7 @@ fun ToolBar(tools: ToolState, modifier: Modifier = Modifier) {
                     }
                     if (t == PhoneTool.Erase) Segmented(listOf(true to "Take the words out", false to "Cover with paper colour"), tools.eraseWords, { tools.eraseWords = it })
                     val markerTool = t.markup == MarkupKind.Highlight
-                    if (!t.picks && t != PhoneTool.BlackOut && t != PhoneTool.Link && t != PhoneTool.Erase && t != PhoneTool.Measure && t != PhoneTool.Field) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
+                    if (!t.picks && t != PhoneTool.BlackOut && t != PhoneTool.Link && t != PhoneTool.Erase && t != PhoneTool.Measure && t != PhoneTool.Field && t != PhoneTool.ReadWords) ColourRow(if (markerTool) NoteColours.markers else NoteColours.pens, if (markerTool) tools.marker else tools.pen) { if (markerTool) tools.marker = it else tools.pen = it }
                 }
             }
         }

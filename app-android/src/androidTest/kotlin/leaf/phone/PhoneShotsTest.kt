@@ -120,6 +120,22 @@ class PhoneShotsTest {
         } finally { rule.runOnUiThread { app.chooseTheme(before) } }
     }
 
+    /** Read words in an area: the tool, what a scan gave, and the languages. */
+    @Test fun readWordsInLightAndDark() {
+        val before = app.theme
+        val scan = Uri.fromFile(File(rule.activity.cacheDir, "Letter scan.pdf").also { f -> testCtx.assets.open("leaf-test-3-scan.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        try {
+            for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+                val tag = theme.name.lowercase()
+                rule.runOnUiThread { app.chooseTheme(theme); app.open(scan) }; waitFor("Page 1 of 6")
+                rule.moreItem("Read words in an area"); shot("words-tool-$tag")
+                rule.runOnUiThread { app.words!!.read(0, leaf.pdf.PageRect(0.05f, 0.05f, 0.95f, 0.35f)) }; waitFor("Language:", 60_000); shot("words-found-$tag")
+                rule.onNode(hasText("Language:", substring = true) and hasClickAction()).performClick(); waitFor("English"); shot("words-language-$tag")
+                rule.runOnUiThread { app.words!!.close(); app.closeToHome(discard = true) }; rule.waitForIdle()
+            }
+        } finally { rule.runOnUiThread { app.chooseTheme(before) } }
+    }
+
     /** Search for a tool: the Tools tab empty, with results and with none, and the More sheet with results. */
     @Test fun toolSearchInLightAndDark() {
         val before = app.theme
