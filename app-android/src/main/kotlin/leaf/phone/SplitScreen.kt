@@ -50,6 +50,9 @@ class SplitState(private val app: PhoneApp, private val scope: CoroutineScope) {
     var useNumber by mutableStateOf(true)
     var usePages by mutableStateOf(false)
     var useTitle by mutableStateOf(true)
+    /** Names from the person's own pattern (F052) instead of the ticks. */
+    var ownNames by mutableStateOf(false)
+    var namePattern by mutableStateOf("{name} part {number}")
     /** The words of each page, read once for "where words are found". */
     var texts by mutableStateOf<List<String>?>(null)
     val job = ToolJob(scope)
@@ -86,6 +89,7 @@ class SplitState(private val app: PhoneApp, private val scope: CoroutineScope) {
     /** What the split will make, or why it cannot yet. "By size" is measured when Split is pressed. */
     fun plan(): SplitPlan? {
         val s = source ?: return null
+        if (ownNames) leaf.pdf.namePatternProblem(namePattern)?.let { return SplitPlan(emptyList(), it) }
         return when (mode) {
             SplitMode.ByBookmark -> planSplitByBookmarks(s.bookmarks, level, pattern, s.pages)
             SplitMode.ByText -> texts?.let { planSplitByText(it, pattern) } ?: SplitPlan(emptyList(), "Reading the words of each page…", pending = true)
@@ -98,7 +102,8 @@ class SplitState(private val app: PhoneApp, private val scope: CoroutineScope) {
     }
 
     fun names(pieces: List<List<Int>>, titles: List<String?>?): List<String> =
-        splitNames(source!!.name.substringBeforeLast('.'), pieces, useName, useNumber, usePages, titles, useTitle && mode == SplitMode.ByBookmark)
+        if (ownNames) leaf.pdf.splitNamesFrom(namePattern, source!!.name.substringBeforeLast('.'), pieces, titles)
+        else splitNames(source!!.name.substringBeforeLast('.'), pieces, useName, useNumber, usePages, titles, useTitle && mode == SplitMode.ByBookmark)
 
     /** Makes the files and writes them into the folder at [tree]. */
     fun split(tree: Uri) {
@@ -189,10 +194,16 @@ fun SplitScreen(app: PhoneApp) {
         }
 
         SectionTitle("Names of the new files")
+        TickRow("Use my own pattern", "For names such as Invoice 01 2026-12-24", s.ownNames, { s.ownNames = it })
+        if (s.ownNames) {
+            Field(s.namePattern, { s.namePattern = it.take(80) }, "{name} part {number}", label = "Pattern for the names", error = leaf.pdf.namePatternProblem(s.namePattern) != null)
+            Hint("Type your own words and any of these: " + leaf.pdf.NAME_PARTS.joinToString("; ") { (k, v) -> "$k is $v" } + ".")
+        } else {
         TickRow("The file's name", src.name.substringBeforeLast('.'), s.useName, { s.useName = it })
         TickRow("A number", "01, 02, 03… so they stay in order", s.useNumber, { s.useNumber = it })
         TickRow("The pages in it", "For example p1-3", s.usePages, { s.usePages = it })
         if (s.mode == SplitMode.ByBookmark) TickRow("The bookmark's title", "For example Chapter 2", s.useTitle, { s.useTitle = it })
+        }
 
         if (plan != null && plan.problem == null && plan.pieces.isNotEmpty()) {
             SectionTitle("What Leaf will make: ${plan.pieces.size} files")
