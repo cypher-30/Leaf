@@ -580,6 +580,17 @@ class PhoneRound3Test {
         assertEquals(orig, (0 until 11).map { doc.view.text(it).trim().take(40) })
     }
 
+    @Test fun batchMarksEveryPageAndReferenceNumbersCarryOnFromFileToFile() {
+        fun src(a: String) = File(rule.activity.cacheDir, "marks-$a").also { f -> testCtx.assets.open(a).use { i -> f.outputStream().use { i.copyTo(it) } } }
+        fun run(a: BatchAction, f: File, m: BatchMarks) = runChain(listOf(a), f, File(rule.activity.cacheDir, "marks-" + System.nanoTime()).apply { mkdirs() }, "x", "", { false }, m).first.single()
+        fun words(f: File, p: Int) = leaf.pdf.jvm.Pdf.open(f).use { it.view.text(p) }
+        val report = src("leaf-test-1-report.pdf"); val form = src("leaf-test-2-form.pdf"); val before = report.readBytes()
+        val m = BatchMarks("CASE-", 5); run(BatchAction.Bates, report, m).let { assertTrue("CASE-000005" in words(it, 0) && "CASE-000015" in words(it, 10)) }
+        assertTrue("CASE-000016" in words(run(BatchAction.Bates, form, m), 0)); assertEquals(18, m.next)
+        assertTrue("DRAFT" in words(run(BatchAction.Watermark, form, BatchMarks("DRAFT")), 1)); assertTrue("Top words" in words(run(BatchAction.Header, form, BatchMarks("Top words")), 1))
+        assertTrue("2 of 2" in words(run(BatchAction.Numbers, form, BatchMarks()), 1)); assertTrue(before.contentEquals(report.readBytes()))
+    }
+
     @Test fun batchStepsRunOneAfterAnotherAndPasswordStepsKeepTheirPlace() {
         val src = File(rule.activity.cacheDir, "chain-in.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } }
         fun run(vararg steps: BatchAction): Pair<List<File>, List<String>> {
