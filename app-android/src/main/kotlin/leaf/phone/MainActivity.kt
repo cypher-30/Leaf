@@ -115,7 +115,7 @@ private fun Root(app: PhoneApp, launch: LaunchScreen, splashFirst: Boolean) {
             Screen.Home -> HomeScreen(app, onOpenPicker = { picker.launch(arrayOf("application/pdf")) })
             Screen.Reader -> {
                 val f = app.file
-                if (f != null) ReaderScreen(app, f) else androidx.compose.runtime.LaunchedEffect(Unit) { if (app.screen == Screen.Reader) app.screen = Screen.Home } // only when shown, not while sliding out
+                if (f != null) androidx.compose.runtime.key(f) { ReaderScreen(app, f) } else androidx.compose.runtime.LaunchedEffect(Unit) { if (app.screen == Screen.Reader) app.screen = Screen.Home } // only when shown, not while sliding out
             }
             Screen.Tools -> ToolsScreen(app)
             Screen.Merge -> MergeScreen(app)

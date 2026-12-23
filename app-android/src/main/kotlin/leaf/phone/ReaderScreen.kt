@@ -106,6 +106,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     var refusedLink by remember { mutableStateOf<String?>(null) }
     var linkProblem by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
+    var filesOpen by remember { mutableStateOf(false) }
     var layoutOpen by remember { mutableStateOf(false) }
     var certOpen by remember { mutableStateOf(false) }
     var fileTool by remember { mutableStateOf<FileTool?>(null) }
@@ -119,6 +120,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     fun sections() = listOf(
         MenuSection("Read", listOfNotNull(
             MenuItem("Go to a page", LeafIcons.MenuBook) { goTo = true },
+            MenuItem("Open files", LeafIcons.FolderOpen) { filesOpen = true },
             MenuItem("How pages are shown", LeafIcons.PageLayout) { layoutOpen = true },
             MenuItem("Full screen", LeafIcons.Fullscreen) { app.fullScreen = true; app.toast = "Tap the page to leave full screen." },
             if (readAloud.reading) MenuItem("Stop reading aloud", LeafIcons.VolumeUp) { readAloud.stop() }
@@ -261,7 +263,14 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 LeafButton(if (file.copyOnly) "Save a copy" else "Save", { app.save() }, enabled = file.dirty && app.busy == null, primary = true)
             } else if (!searchOpen) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(LeafIcons.ArrowBack, "Close this file and go back to Home", app::closeToHome)
-                Txt(file.name, Leaf.type.heading, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp))
+                Row(
+                    Modifier.weight(1f).height(leaf.ui.theme.LeafTouch.target.dp).clickable(role = Role.Button, onClickLabel = "See the open files or open another") { filesOpen = true }.padding(horizontal = LeafSpace.s2.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp),
+                ) {
+                    Txt(file.name, Leaf.type.heading, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    val open = app.parked.size + 1
+                    if (open > 1) Txt("$open", Leaf.type.label, c.text, Modifier.background(c.accentSoft, RoundedCornerShape(LeafRadius.full.dp)).padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s1.dp).semantics { contentDescription = "$open files open" })
+                }
                 IconBtn(LeafIcons.Search, "Find words in this file", { searchOpen = true; chrome = true })
                 IconBtn(LeafIcons.MenuBook, "Contents, pages and notes", { panel = Panel.Contents })
                 IconBtn(LeafIcons.Edit, "Mark up, sign and edit this file", { editing = true; chrome = true })
@@ -301,6 +310,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     }
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
+    if (filesOpen) OpenFilesDialog(app, file) { filesOpen = false }
     if (layoutOpen) LayoutDialog(app) { layoutOpen = false }
     PageMenu(app, file, hold, tools) { panel = null; startEditing() }
     PlacingDialog(tools)

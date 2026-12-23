@@ -60,6 +60,10 @@ fun HomeScreen(app: PhoneApp, onOpenPicker: () -> Unit) {
                 })
             }
             if (app.opening == null) UnsavedCard(app)
+            if (app.parked.isNotEmpty()) {
+                SectionTitle("Open now")
+                OpenFilesList(app, app.parked) { app.show(it) }
+            }
             SectionTitle("Recent files")
             if (app.recents.isEmpty()) Txt("Files you open appear here, so you can come back to them in one tap.", Leaf.type.body, c.textMuted, Modifier.padding(horizontal = LeafSpace.s2.dp))
             else ListGroup(app.recents) { r -> RecentRow(r, { app.open(android.net.Uri.parse(r.uri), fromRecents = true) }, { app.forget(r.uri) }) }

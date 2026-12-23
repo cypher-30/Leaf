@@ -532,13 +532,13 @@ fun AppDialogs(app: PhoneApp) {
     }) {
         LeafButton("Cancel", app::stayOnFile)
         LeafButton("Don't save", { app.leave(save = false) }, danger = true)
-        LeafButton(if (f.copyOnly) "Save a copy" else "Save", { if (f.copyOnly) { app.stayOnFile(); createCopy.launch(copyName) } else app.leave(save = true) }, primary = true)
+        LeafButton(if (f.copyOnly) "Save a copy" else "Save", { if (f.copyOnly) { app.stayOnFile(); app.copyFor = f; createCopy.launch(copyName) } else app.leave(save = true) }, primary = true)
     }
 
     app.saveRefused?.let { r ->
         LeafDialog("Save a copy instead?", { app.saveRefused = null }, content = { Txt(r.reason, Leaf.type.body) }) {
             LeafButton("Cancel", { app.saveRefused = null })
-            LeafButton("Save a copy", { app.saveRefused = null; createCopy.launch(copyName) }, primary = true)
+            LeafButton("Save a copy", { app.saveRefused = null; app.copyFor = f; createCopy.launch(copyName) }, primary = true)
         }
     }
 

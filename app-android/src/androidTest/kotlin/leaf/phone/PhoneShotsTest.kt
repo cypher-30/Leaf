@@ -120,6 +120,28 @@ class PhoneShotsTest {
         } finally { rule.runOnUiThread { app.chooseTheme(before) } }
     }
 
+    /** Several open files: the number by the name, the list, and Open now on Home. */
+    @Test fun openFilesInLightAndDark() {
+        val before = app.theme
+        fun made(name: String, from: String) = Uri.fromFile(File(rule.activity.cacheDir, name).also { f -> testCtx.assets.open(from).use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val list = listOf(made("Letter scan.pdf", "leaf-test-3-scan.pdf") to "Letter scan.pdf", made("Application.pdf", "leaf-test-2-form.pdf") to "Application.pdf", made("Field guide.pdf", "leaf-test-1-report.pdf") to "Field guide.pdf")
+        try {
+            for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+                val tag = theme.name.lowercase()
+                rule.runOnUiThread { app.chooseTheme(theme) }
+                for ((u, n) in list) {
+                    rule.runOnUiThread { app.open(u) }; rule.waitUntil(20_000) { app.file?.name == n }; rule.waitForIdle()
+                    if (n == "Application.pdf") { rule.runOnUiThread { app.edit("Turning", { it.rotatePage(1, 90) }) }; rule.waitUntil(20_000) { app.busy == null } }
+                }
+                rule.waitUntil(20_000) { app.file!!.reader.pageImage(0) != null }; shot("files-reader-$tag")
+                rule.onNode(hasText("Field guide.pdf") and hasClickAction()).performClick(); waitFor("Each file keeps"); shot("files-list-$tag")
+                rule.onNode(hasText("Close") and hasClickAction()).performClick(); rule.waitForIdle()
+                rule.runOnUiThread { app.closeToHome(discard = true) }; waitFor("Open now"); shot("files-home-$tag")
+                while (app.parked.isNotEmpty()) { val p = app.parked.first(); rule.runOnUiThread { app.show(p) }; rule.waitUntil(20_000) { app.file === p }; rule.runOnUiThread { app.closeToHome(discard = true) }; rule.waitForIdle() }
+            }
+        } finally { rule.runOnUiThread { app.chooseTheme(before) } }
+    }
+
     /** How pages are shown: the choices, one at a time, side by side, a book and full screen. */
     @Test fun pageLayoutsInLightAndDark() {
         val before = app.theme

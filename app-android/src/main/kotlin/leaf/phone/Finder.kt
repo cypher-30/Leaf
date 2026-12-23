@@ -29,6 +29,7 @@ val fileThings: List<FileThing> = listOf(
     t("Find words in this file", LeafIcons.Search, "Search the pages for a word.", "search, look for, text"),
     t("Contents, pages and notes", LeafIcons.MenuBook, "The contents list, small pictures of the pages, and your notes.", "bookmarks, outline, chapters, thumbnails, comments, list of notes, summary"),
     t("Go to a page", LeafIcons.MenuBook, "Jump to a page by its number.", "jump, number"),
+    t("Open files", LeafIcons.FolderOpen, "Go to another open file, or open one more.", "switch, tabs, several files, another file, multiple, close"),
     t("How pages are shown", LeafIcons.PageLayout, "One under another, one at a time, or two side by side.", "layout, view, single page, two pages, book, facing, scroll, swipe, continuous"),
     t("Full screen", LeafIcons.Fullscreen, "Only the pages, without any bars.", "fullscreen, reading mode, presentation, hide bars"),
     t("Read aloud from this page", LeafIcons.VolumeUp, "The phone's voice reads the words out.", "speak, voice, listen, text to speech, narrate"),

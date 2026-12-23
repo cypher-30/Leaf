@@ -972,3 +972,10 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Also changed:** the page you went to stays the current page until you scroll on (it was whichever page lay under the middle of the screen); hiding the bars or turning the phone keeps the line you were reading, not only the page.
 - **Checked:** PhoneLayoutTest 5, and the reading, hold and signing tests again (emulator); Windows PageLayoutTest; pictures in light and dark, no grey band.
 - **Not checked:** the user's phone, how a page turn feels with a finger, two pages with the phone on its side, TalkBack by ear.
+
+## 2026-12-24 Phone: several files open (F004)
+- **Built:** opening a file no longer closes the one before it. The number by the file name says how many are open; tapping the name lists them. Home shows them under Open now. Closing asks only about files with changes.
+- **Found while reviewing, fixed before the commit:** a refused save or the unsaved-changes question could have been answered for the file opened next; a safety copy could have been brought back beside the same file with other changes, each saving over the other (it now opens as a separate copy); an unchanged file is read again, in case another app changed it.
+- **Checked (emulator):** PhoneFilesTest 10, PhoneRecoveryTest 11, PhoneSignedFileTest 6, pictures in light and dark.
+- **Known gaps:** no two files side by side; a file reached through two different apps has two addresses, so Leaf cannot tell it is the same one and the later Save wins.
+- **Not checked:** the user's phone, very large files open together.

@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import leaf.pdf.PdfDocument
@@ -70,6 +71,10 @@ class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: F
     @Volatile var base: String? = if (separate) "" else null
     val unsaved get() = if (separate) doc.revision != copiedRevision else (doc.dirty || unwritten) && !(signed && doc.revision == copiedRevision)
 
+    /** Another file is shown now: lets go of this one's page pictures; [wake] draws them again on the same page. */
+    fun rest() = reader.dispose()
+    fun wake() { val at = reader.currentPage; reader = ReaderState({ doc.view as PdfiumAndroidView }, at.coerceIn(0, maxOf(0, doc.view.pageCount - 1))) }
+
     /** Call after anything that changed the document: the reader drops its old pictures, the buttons update. */
     fun refresh() {
         if (doc.revision != revision) {
@@ -127,7 +132,10 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     var opening by mutableStateOf<String?>(null)
     var problem by mutableStateOf<Problem?>(null)
     var askPassword by mutableStateOf<PasswordAsk?>(null)
+    /** The file being shown. */
     var file by mutableStateOf<OpenFile?>(null)
+    /** The other open files, last shown first (F004). They keep their changes and their page. */
+    var parked by mutableStateOf<List<OpenFile>>(emptyList()); private set
     var busy by mutableStateOf<Busy?>(null)
     var saveRefused by mutableStateOf<SaveRefused?>(null)
     /** Set when the person asked to leave a file with unsaved changes: asks Save, Don't save or Cancel. */
@@ -202,19 +210,78 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
             }
         }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "PDF"
 
-    /** The file to open once the person has decided about the unsaved changes of the one open now. */
-    private var pendingOpen: Pair<Uri, Boolean>? = null
+    /**
+     * Puts the file being shown aside, still open, once Leaf has finished what it is doing to it. When too many are open, the one not
+     * looked at for longest that has no unsaved changes is closed.
+     */
+    private suspend fun park() {
+        val idle = suspend { androidx.compose.runtime.snapshotFlow { busy }.first { it == null } }
+        idle(); finishDrawing?.invoke(); idle() // lines just drawn belong to this file
+        val f = file ?: return
+        // a question about this file must never be answered for the next one
+        askLeave = false
+        if (saveRefused != null) { saveRefused = null; toast = "${f.name} is not saved yet. It is still open, with its changes." }
+        recents = prefs.updatePage(f.uri.toString(), f.reader.currentPage)
+        safeguard(f, place = true)
+        file = null
+        f.rest()
+        parked = listOf(f) + parked
+        while (parked.size >= MAX_OPEN) closeQuietly(parked.lastOrNull { !it.dirty } ?: break)
+    }
 
-    /** Opens [uri] (from the file picker, "Open with", "Share" or the recent list). Asks first when the open file has unsaved changes. */
-    fun open(uri: Uri, password: String? = null, fromRecents: Boolean = false, force: Boolean = false) {
-        if (!force && password == null && file?.dirty == true) { pendingOpen = uri to fromRecents; askLeave = true; return }
+    /** Shows [f], one of the [parked] files. */
+    fun show(f: OpenFile) {
         openJob?.cancel()
+        problem = null
+        openJob = scope.launch { bringUp(f) }
+    }
+
+    private suspend fun bringUp(f: OpenFile) {
+        if (f.closed || f === file) return
+        park()
+        parked = parked - f
+        f.wake(); f.refresh()
+        file = f
+        screen = Screen.Reader
+        tellSigned(f)
+    }
+
+    /** Closes an open file from the list; with unsaved changes it is shown first and Leaf asks. */
+    fun close(f: OpenFile) {
+        if (f === file) { closeToHome(); return }
+        if (!f.dirty) { closeQuietly(f); return }
+        openJob?.cancel()
+        openJob = scope.launch { bringUp(f); if (file === f) askLeave = true }
+    }
+
+    private fun closeQuietly(f: OpenFile) { parked = parked - f; letGo(f) }
+
+    /** The open file from [uri] that must not be opened again beside itself: it has changes, or it needed a password. */
+    private fun openFrom(uri: Uri) = (listOfNotNull(file) + parked).firstOrNull { it.uri == uri && !it.separate && (it.dirty || it.locked) }
+
+    /** Closes the unchanged open files from [uri], which has just been read again (another app may have changed it). Gives the page they were on. */
+    private fun closeOlder(uri: Uri): Int? {
+        val old = parked.filter { it.uri == uri && !it.dirty && !it.separate }
+        old.forEach { closeQuietly(it) }
+        return old.firstOrNull()?.reader?.currentPage
+    }
+
+    /** Opens [uri] (from the file picker, "Open with", "Share" or the recent list). The file open now stays open beside it. */
+    fun open(uri: Uri, password: String? = null, fromRecents: Boolean = false) {
+        openJob?.cancel()
+        val again = openFrom(uri)
+        if (again != null && password == null) { // it is open already, perhaps with changes: do not open it twice
+            problem = null
+            if (again === file) screen = Screen.Reader else { wanted = null; show(again) }
+            return
+        }
         problem = null
         if (password == null) wanted = null // after a password the same wish still stands
         val known = recents.firstOrNull { it.uri == uri.toString() }
         openJob = scope.launch {
             val name = known?.name ?: withContext(Dispatchers.IO) { nameOf(uri) }
             opening = name
+            var made: Pair<PdfDocument, File>? = null // read, but not shown yet
             try {
                 // Keep the right to open it again from the recent list, and to save over it (only files from the file picker allow this)
                 val rw = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -223,12 +290,13 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 val (doc, work) = withContext(Dispatchers.IO) {
                     val work = copyIn(uri)
                     try {
-                        (if (password == null) Pdf.open(work) else Pdf.openProtected(work, password)) to work
+                        (if (password == null) Pdf.open(work) else Pdf.openProtected(work, password)).let { it to work }.also { made = it }
                     } catch (t: Throwable) { work.delete(); throw t }
                 }
-                closeFile()
-                val start = known?.page?.coerceIn(0, doc.view.pageCount - 1) ?: 0
+                park()
+                val start = (closeOlder(uri) ?: known?.page)?.coerceIn(0, doc.view.pageCount - 1) ?: 0
                 file = OpenFile(uri, name, doc, work, locked = password != null, start).also { it.refresh(); lookForSignature(it) }
+                made = null
                 askPassword = null
                 recents = prefs.remember(RecentFile(uri.toString(), name, System.currentTimeMillis(), start, doc.view.pageCount))
                 screen = Screen.Reader
@@ -246,6 +314,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
             } catch (e: Exception) {
                 problem = cannotRead(uri, name, e)
             } finally {
+                made?.let { (d, w) -> forgetRead(d, w) }
                 opening = null
             }
         }
@@ -281,22 +350,19 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
 
     fun forget(uri: String) { recents = prefs.forget(uri); if (problem?.forget == uri) problem = null }
 
-    /** The person chose Save or Don't save in the unsaved-changes question: carry on to Home, or to the file they were opening. */
+    /** The person chose Save or Don't save in the unsaved-changes question: carry on to Home. */
     fun leave(save: Boolean) {
         askLeave = false
-        val go = {
-            val next = pendingOpen; pendingOpen = null
-            if (next != null) open(next.first, fromRecents = next.second, force = true) else closeToHome(discard = true)
-        }
+        val go = { closeToHome(discard = true) }
         if (save && file?.copyOnly != true) save(then = go) else if (save) save() else go()
     }
 
-    fun stayOnFile() { askLeave = false; pendingOpen = null }
+    fun stayOnFile() { askLeave = false }
 
     /** Back to Home, remembering the page the person was on. With unsaved changes it asks first (see [askLeave]). */
     fun closeToHome(discard: Boolean = false) {
         val f = file
-        if (f != null && f.dirty && !discard) { pendingOpen = null; askLeave = true; return }
+        if (f != null && f.dirty && !discard) { askLeave = true; return }
         askLeave = false
         f?.let { recents = prefs.updatePage(it.uri.toString(), it.reader.currentPage) }
         closeFile()
@@ -306,6 +372,13 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     private fun closeFile() {
         val f = file ?: return
         file = null
+        letGo(f)
+    }
+
+    /** A document that was read but never shown, because the person went on to something else. */
+    private fun forgetRead(doc: PdfDocument, work: File) { scope.launch(Dispatchers.IO) { runCatching { doc.close() }; work.delete() } }
+
+    private fun letGo(f: OpenFile) {
         f.closed = true
         scope.launch(PhoneRecovery.inOrder) { recovery.drop(f.id) } // saved, or thrown away on purpose
         f.reader.dispose()
@@ -316,8 +389,9 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
      * Runs one change to the open document off the main thread, one at a time, then redraws. [label] says what Leaf is doing ("Adding
      * the highlight"); a problem is shown in plain words and the document stays as it was.
      */
-    fun edit(label: String, change: (PdfDocument) -> Unit, after: () -> Unit = {}) {
-        val f = file ?: return
+    fun edit(label: String, change: (PdfDocument) -> Unit, after: () -> Unit = {}) { editIn(file ?: return, label, change, after) }
+
+    private fun editIn(f: OpenFile, label: String, change: (PdfDocument) -> Unit, after: () -> Unit) {
         if (busy != null) { toast = "Leaf is still ${busy!!.label.replaceFirstChar { it.lowercase() }}. Try again in a moment."; return }
         busy = Busy(label)
         scope.launch {
@@ -334,7 +408,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 problem = Problem("Could not finish that", e.message ?: "Something went wrong. The file is as it was before.")
             } finally {
                 busy = null
-                if (file === f) { f.refresh(); safeguard(f); tellSigned(f) }
+                if (!f.closed) { f.refresh(); safeguard(f); tellSigned(f) }
             }
         }
     }
@@ -388,42 +462,45 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
      * that file has changed since, or Android no longer lets Leaf read it, the copy opens on its own and nothing is written over.
      */
     fun bringBack(u: Unsaved) {
-        if (file?.dirty == true) { pendingOpen = null; askLeave = true; return }
         openJob?.cancel()
         problem = null
         openJob = scope.launch {
             opening = u.name
+            var made: OpenFile? = null // read, but not shown yet
             try {
                 val uri = Uri.parse(u.uri)
+                val rival = openFrom(uri) != null // open already with other changes: two versions must not save over each other
                 val f = withContext(Dispatchers.IO) {
-                    var work = runCatching { copyIn(uri) }.getOrNull()
+                    var work = if (rival) null else runCatching { copyIn(uri) }.getOrNull()
                     val now = work?.let { PhoneRecovery.fingerprint(it) }
                     if (now != null && now == PhoneRecovery.fingerprint(u.copy)) { // Leaf was closed just after the save had finished
                         val w = work!!
                         val doc = try { Pdf.open(w) } catch (t: Throwable) { w.delete(); throw t }
-                        return@withContext OpenFile(uri, u.name, doc, w, locked = false, u.page.coerceIn(0, doc.view.pageCount - 1), id = u.id)
+                        return@withContext OpenFile(uri, u.name, doc, w, locked = false, u.page.coerceIn(0, doc.view.pageCount - 1), id = u.id).also { made = it }
                     }
                     if (now != u.base) { work?.delete(); work = null }
                     val doc = try { Pdf.openRecovered(work, u.copy, u.name) } catch (t: Throwable) { work?.delete(); throw t }
                     OpenFile(uri, u.name, doc, work ?: File(openDir, "none"), locked = false, u.page.coerceIn(0, doc.view.pageCount - 1), separate = work == null, id = u.id)
-                        .also { it.keptRevision = doc.revision; it.base = if (work == null) "" else u.base }
+                        .also { it.keptRevision = doc.revision; it.base = if (work == null) "" else u.base; made = it }
                 }
-                closeFile()
+                park()
+                if (!f.separate) closeOlder(uri)
                 f.refresh()
                 file = f
+                made = null
                 lookForSignature(f)
                 unsaved = unsaved.filter { it.id != u.id }
                 if (!f.separate) recents = prefs.remember(RecentFile(u.uri, u.name, System.currentTimeMillis(), f.reader.currentPage, f.doc.view.pageCount))
                 screen = Screen.Reader
                 when {
-                    f.separate -> problem = Problem("Your changes are back, in a separate copy", "${u.name} has changed since, or Android no longer lets Leaf open it, so Leaf will not write over it. Use Save a copy to keep this version.")
+                    f.separate -> problem = Problem("Your changes are back, in a separate copy", if (rival) "${u.name} is also open with other changes, so Leaf keeps these apart. Use Save a copy to keep this version." else "${u.name} has changed since, or Android no longer lets Leaf open it, so Leaf will not write over it. Use Save a copy to keep this version.")
                     f.dirty -> toast = "Your changes are back. Press Save to keep them."
                     else -> { toast = "These changes were already saved."; withContext(PhoneRecovery.inOrder) { recovery.drop(u.id) } }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Exception) {
                 problem = Problem("Could not get ${u.name} back", "Leaf could not open its safety copy. The copy is still here, so you can try again. (${e.message ?: "no detail"})")
-            } finally { opening = null }
+            } finally { made?.let { forgetRead(it.doc, it.work) }; opening = null }
         }
     }
 
@@ -485,11 +562,15 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     /** Thrown inside [save] when the file is signed. */
     private class SignedFileException : RuntimeException()
 
+    /** The file Android's "Save as" screen was opened for: another file may have been opened into Leaf before the person answered it. */
+    var copyFor: OpenFile? = null
+
     /** Writes the open version, with its changes, to [target] (a new file the person chose with Android's "Save as" screen). */
     fun saveCopy(target: Uri) {
-        val f = file ?: return
+        val f = copyFor?.takeIf { !it.closed } ?: file ?: return
+        copyFor = null
         saveRefused = null
-        edit("Saving a copy", { doc ->
+        editIn(f, "Saving a copy", { doc ->
             val tmp = File(openDir, "copy-${System.nanoTime()}.pdf")
             try {
                 doc.saveCopy(tmp)
@@ -514,5 +595,5 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
         return Intent.createChooser(send, "Share ${f.name}")
     }
 
-    companion object { internal const val RECOVERY_DIR = "recovery" }
+    companion object { internal const val RECOVERY_DIR = "recovery"; const val MAX_OPEN = 8 }
 }
