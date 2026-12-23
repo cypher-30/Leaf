@@ -100,7 +100,7 @@ class PhoneSignTest {
         assertTrue(pictures().isEmpty(), "nothing is in the file before Done")
         assertEquals(1, saved().list().size, "kept on this phone")
         val landed = rectOnPage()
-        assertTrue(landed.right - landed.left > (landed.bottom - landed.top) * r.heights[0] / r.pageW, "it lies upright, wider than tall")
+        assertTrue(landed.right - landed.left > (landed.bottom - landed.top) * r.heights[0] / r.widths[0], "it lies upright, wider than tall")
         // the middle of the part of the page between the bars
         val mid = signature.fetchSemanticsNode().boundsInRoot.center
         assertTrue(abs(mid.x - r.viewportW / 2f) < 3f, "in the middle across: $mid")

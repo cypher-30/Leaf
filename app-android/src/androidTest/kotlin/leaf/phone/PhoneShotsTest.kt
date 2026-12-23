@@ -120,6 +120,25 @@ class PhoneShotsTest {
         } finally { rule.runOnUiThread { app.chooseTheme(before) } }
     }
 
+    /** How pages are shown: the choices, one at a time, side by side, a book and full screen. */
+    @Test fun pageLayoutsInLightAndDark() {
+        val before = app.theme
+        val report = Uri.fromFile(File(rule.activity.cacheDir, "Report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        try {
+            for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+                val tag = theme.name.lowercase()
+                rule.runOnUiThread { app.chooseTheme(theme); app.open(report) }; waitFor("of 11")
+                for ((l, name) in listOf(leaf.pdf.PageLayout.Single to "one", leaf.pdf.PageLayout.FacingContinuous to "two", leaf.pdf.PageLayout.Facing to "book")) {
+                    rule.runOnUiThread { app.choosePages(l) }; rule.waitForIdle(); rule.runOnUiThread { app.file!!.reader.goToPage(2, reduceMotion = true) }
+                    rule.waitUntil(20_000) { app.file!!.reader.let { r -> r.visible().all { r.pageImage(it) != null } } }; shot("layout-$name-$tag")
+                }
+                rule.moreItem("How pages are shown"); shot("layout-choices-$tag"); rule.onNode(hasText("Done") and hasClickAction()).performClick()
+                rule.runOnUiThread { app.choosePages(leaf.pdf.PageLayout.Continuous); app.fullScreen = true }; Thread.sleep(800); shot("layout-full-$tag")
+                rule.runOnUiThread { app.closeToHome(discard = true) }; rule.waitForIdle()
+            }
+        } finally { rule.runOnUiThread { app.chooseTheme(before) } }
+    }
+
     /** Press and hold: picked words with their bar, and the page's menu. */
     @Test fun pressAndHoldInLightAndDark() {
         val before = app.theme

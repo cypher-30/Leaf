@@ -17,6 +17,14 @@ class Prefs(context: Context) {
         get() = runCatching { ThemeChoice.valueOf(p.getString("theme", null) ?: "System") }.getOrDefault(ThemeChoice.System)
         set(v) { p.edit().putString("theme", v.name).apply() }
 
+    /** How the reader lays pages out (F002), and whether the first page stands alone when two show side by side. */
+    var pageLayout: leaf.pdf.PageLayout
+        get() = leaf.pdf.PageLayout.entries.firstOrNull { it.name == p.getString("pageLayout", null) } ?: leaf.pdf.PageLayout.Continuous
+        set(v) { p.edit().putString("pageLayout", v.name).apply() }
+    var coverAlone: Boolean
+        get() = p.getBoolean("coverAlone", true)
+        set(v) { p.edit().putBoolean("coverAlone", v).apply() }
+
     /** The language Read words in an area reads pictures in. */
     var ocrLanguage: String
         get() = p.getString("ocrLanguage", null) ?: "eng"

@@ -965,3 +965,10 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Bug found and fixed:** after a change to page sizes made while reading (Undo of a turn or a crop), the pages were not laid out again and the reader stayed blank. The reader also stays on the page that shows most completely now, instead of the one under the middle of the screen.
 - **Checked (emulator):** PhoneHoldTest 6, PhoneRecoveryTest 11, pictures in light and dark.
 - **Not checked:** the user's phone; how the hold feels with a finger; TalkBack by ear.
+
+## 2026-12-24 Phone: page layouts and full screen (F002)
+- **Built:** the four layouts Windows has, chosen in More > How pages are shown, and full screen. One page at a time and the open book turn with a sideways swipe that follows the finger; the others scroll. TalkBack gets Next page and Page before.
+- **Shared:** which pages sit together and how large they are is worked out in `pdf-core` (`PageLayout.kt`) for both apps.
+- **Also changed:** the page you went to stays the current page until you scroll on (it was whichever page lay under the middle of the screen); hiding the bars or turning the phone keeps the line you were reading, not only the page.
+- **Checked:** PhoneLayoutTest 5, and the reading, hold and signing tests again (emulator); Windows PageLayoutTest; pictures in light and dark, no grey band.
+- **Not checked:** the user's phone, how a page turn feels with a finger, two pages with the phone on its side, TalkBack by ear.

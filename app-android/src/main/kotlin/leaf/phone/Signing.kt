@@ -253,7 +253,7 @@ class SignState(private val app: PhoneApp, private val file: OpenFile, private v
     fun spotNow(): SignSpot? {
         val s = start; val p = progress.value
         val r = file.reader
-        val end = rect?.let { SignSpot(r.screenOf(page, (it.left + it.right) / 2, (it.top + it.bottom) / 2), (it.right - it.left) * r.pageW * r.zoom, 0f) }
+        val end = rect?.let { SignSpot(r.screenOf(page, (it.left + it.right) / 2, (it.top + it.bottom) / 2), (it.right - it.left) * r.widths[page] * r.zoom, 0f) }
         if (end == null || s == null) return s ?: end
         if (p >= 1f) return end
         return SignSpot(s.centre + (end.centre - s.centre) * p, s.width * (end.width / s.width).pow(p), s.turn * (1f - p))
@@ -261,13 +261,13 @@ class SignState(private val app: PhoneApp, private val file: OpenFile, private v
 
     fun moveBy(dx: Float, dy: Float) {
         val q = rect ?: return; val r = file.reader
-        rect = kept(q.left + dx / (r.pageW * r.zoom), q.top + dy / (r.heights[page] * r.zoom), q.right - q.left, q.bottom - q.top)
+        rect = kept(q.left + dx / (r.widths[page] * r.zoom), q.top + dy / (r.heights[page] * r.zoom), q.right - q.left, q.bottom - q.top)
     }
 
     /** Changes the width by [dx] pixels on screen, keeping its shape and its top left corner, between [minPx] wide and the page's edges. */
     fun widen(dx: Float, minPx: Float) {
         val q = rect ?: return; val r = file.reader
-        val pw = r.pageW * r.zoom; val ph = r.heights[page] * r.zoom
+        val pw = r.widths[page] * r.zoom; val ph = r.heights[page] * r.zoom
         val most = minOf((1f - q.left) * pw, (1f - q.top) * ph * aspect)
         val w = ((q.right - q.left) * pw + dx).coerceIn(minOf(minPx, most), most)
         rect = PageRect(q.left, q.top, q.left + w / pw, q.top + w / aspect / ph)

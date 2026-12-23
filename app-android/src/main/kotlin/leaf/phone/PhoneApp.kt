@@ -140,6 +140,13 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     /** Everything the reader can start right now, by name; set while a file is shown. */
     var readerActions: (() -> List<MenuItem>)? = null
 
+    /** How pages are laid out in the reader (F002), for every file. */
+    var pageLayout by mutableStateOf(prefs.pageLayout); private set
+    var coverAlone by mutableStateOf(prefs.coverAlone); private set
+    fun choosePages(l: leaf.pdf.PageLayout, cover: Boolean = coverAlone) { pageLayout = l; coverAlone = cover; prefs.pageLayout = l; prefs.coverAlone = cover }
+    /** Only the pages: Leaf's bars and Android's are hidden until the page is tapped. */
+    var fullScreen by mutableStateOf(false)
+
     /** What Read words in an area found in the file being shown. */
     var words: WordsState? = null
     /** Words picked by pressing and holding, and the page menu, in the file being shown. */
