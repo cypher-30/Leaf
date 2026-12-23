@@ -233,6 +233,12 @@ class ReaderState(private val viewOf: () -> PdfiumAndroidView, startPage: Int) {
         scrollX = (bx * z2 - cx).coerceIn(0f, maxX()); scrollY = (by * z2 - cy).coerceIn(0f, maxY())
     }
 
+    /** The zoom at which this page is as large as on paper, on a screen with [dpi] dots to the inch; kept within what the reader can show. */
+    fun paperZoom(dpi: Float): Float = (view.pageSize(currentPage).widthPt / 72f * dpi / widths[currentPage]).coerceIn(MIN_ZOOM, MAX_ZOOM)
+
+    /** Zooms to [z] around the middle of the screen. */
+    fun zoomTo(z: Float) { if (viewportW == 0) return; stop(); zoomBy(z / zoom, viewportW / 2f, viewportH / 2f) }
+
     fun fling(vx: Float, vy: Float, decay: DecayAnimationSpec<Float>) {
         stop()
         motion = scope.launch {

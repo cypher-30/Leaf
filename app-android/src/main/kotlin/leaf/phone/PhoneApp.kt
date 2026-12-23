@@ -152,6 +152,9 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     var pageLayout by mutableStateOf(prefs.pageLayout); private set
     var coverAlone by mutableStateOf(prefs.coverAlone); private set
     fun choosePages(l: leaf.pdf.PageLayout, cover: Boolean = coverAlone) { pageLayout = l; coverAlone = cover; prefs.pageLayout = l; prefs.coverAlone = cover }
+    /** Pages light on dark while reading (F006), for every file. */
+    var darkPages by mutableStateOf(prefs.darkPages); private set
+    fun chooseDarkPages(on: Boolean) { darkPages = on; prefs.darkPages = on }
     /** Only the pages: Leaf's bars and Android's are hidden until the page is tapped. */
     var fullScreen by mutableStateOf(false)
 

@@ -40,7 +40,7 @@ fun SettingsScreen(app: PhoneApp, onBack: () -> Unit, asTab: Boolean) {
                 when (app.theme) {
                     ThemeChoice.System -> "Follows your phone's own light or dark setting."
                     ThemeChoice.Light -> "Always light, whatever your phone is set to."
-                    ThemeChoice.Dark -> "Always dark, whatever your phone is set to. Pages stay as they were made."
+                    ThemeChoice.Dark -> "Always dark, whatever your phone is set to. For dark pages too, open a file and choose More > How pages are shown."
                 },
             )
             SectionTitle("About Leaf")

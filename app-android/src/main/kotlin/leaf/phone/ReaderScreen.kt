@@ -206,7 +206,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     FullScreen(full)
 
     Box(Modifier.fillMaxSize().background(c.canvas).onGloballyPositioned { tools.sign.root = it }) {
-        PageCanvas(r, topPx, bottomPx, app.pageLayout, app.coverAlone, tools = if (editing) tools else null, hold = hold, onHold = { p ->
+        PageCanvas(r, topPx, bottomPx, app.pageLayout, app.coverAlone, dark = app.darkPages && !editing, tools = if (editing) tools else null, hold = hold, onHold = { p ->
             if (!tools.sign.active && (!editing || tools.tool == null) && hold.hold(p)) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         }, onTap = { p ->
             if (hold.active) { hold.clear(); return@PageCanvas }
@@ -311,7 +311,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
     if (filesOpen) OpenFilesDialog(app, file) { filesOpen = false }
-    if (layoutOpen) LayoutDialog(app) { layoutOpen = false }
+    if (layoutOpen) LayoutDialog(app, r) { layoutOpen = false }
     PageMenu(app, file, hold, tools) { panel = null; startEditing() }
     PlacingDialog(tools)
     AreaWordsSheet(app, tools.words)
@@ -440,7 +440,7 @@ private fun GoToPageDialog(r: ReaderState, onClose: () -> Unit, reduce: Boolean)
 
 /** The pages, drawn from the reader state, with pinch, pan, fling, double tap and tap. */
 @Composable
-private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, layout: leaf.pdf.PageLayout, cover: Boolean, tools: ToolState?, hold: HoldState, onHold: (Offset) -> Unit, onTap: (Offset) -> Unit) {
+private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, layout: leaf.pdf.PageLayout, cover: Boolean, dark: Boolean, tools: ToolState?, hold: HoldState, onHold: (Offset) -> Unit, onTap: (Offset) -> Unit) {
     val holdNow by rememberUpdatedState(hold)
     val onHoldNow by rememberUpdatedState(onHold)
     val onTapNow by rememberUpdatedState(onTap)
@@ -520,17 +520,19 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, layout: le
         @Suppress("UNUSED_VARIABLE") val tick = r.drawn // draw again when pages arrive
         val z = r.zoom
         val hair = 1.dp.toPx()
+        val look = if (dark) DarkPage else null
+        val over = if (dark) BlendMode.Screen else BlendMode.Multiply // found words must stand out on dark paper too
         for (i in r.visible()) {
             val x = r.xOf(i); val y = r.yOf(i)
             val w = r.widths[i] * z; val h = r.heights[i] * z
-            drawRect(c.page, Offset(x, y), Size(w, h))
+            drawRect(if (dark) leaf.ui.theme.DarkColors.surface else c.page, Offset(x, y), Size(w, h))
             r.pageImage(i)?.let { img ->
-                drawImage(img, dstOffset = IntOffset(x.roundToInt(), y.roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Medium)
+                drawImage(img, dstOffset = IntOffset(x.roundToInt(), y.roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()), colorFilter = look, filterQuality = FilterQuality.Medium)
             }
             r.tiles[i]?.let { t ->
                 val k = z / t.zoomAt
                 drawImage(t.image, dstOffset = IntOffset((x + t.left * k).roundToInt(), (y + t.top * k).roundToInt()),
-                    dstSize = IntSize((t.image.width * k).roundToInt(), (t.image.height * k).roundToInt()), filterQuality = FilterQuality.Medium)
+                    dstSize = IntSize((t.image.width * k).roundToInt(), (t.image.height * k).roundToInt()), colorFilter = look, filterQuality = FilterQuality.Medium)
             }
             drawRect(c.border, Offset(x, y), Size(w, h), style = Stroke(hair))
             if (tools != null) drawToolPreview(tools, i, x, y, w, h, c.selection, hair, c.danger)
@@ -543,7 +545,7 @@ private fun PageCanvas(r: ReaderState, topPx: Float, bottomPx: Float, layout: le
             byPage[i]?.forEach { (k, hit) ->
                 for (b in hit.match.rects) {
                     val bx = x + b.left * w; val by = y + b.top * h; val bw = (b.right - b.left) * w; val bh = (b.bottom - b.top) * h
-                    drawRoundRect(c.searchHighlight, Offset(bx - hair, by - hair), Size(bw + 2 * hair, bh + 2 * hair), CornerRadius(2 * hair), alpha = if (k == r.current) 1f else 0.6f, blendMode = BlendMode.Multiply)
+                    drawRoundRect(c.searchHighlight, Offset(bx - hair, by - hair), Size(bw + 2 * hair, bh + 2 * hair), CornerRadius(2 * hair), alpha = if (dark) 0.4f else if (k == r.current) 1f else 0.6f, blendMode = over)
                     if (k == r.current) drawRoundRect(c.accent, Offset(bx - 2 * hair, by - 2 * hair), Size(bw + 4 * hair, bh + 4 * hair), CornerRadius(3 * hair), style = Stroke(2 * hair))
                 }
             }

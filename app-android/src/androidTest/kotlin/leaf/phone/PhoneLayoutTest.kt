@@ -2,6 +2,8 @@ package leaf.phone
 
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -86,6 +88,21 @@ class PhoneLayoutTest {
         assertTrue(abs(((r.scrollY + r.top) / r.zoom - r.tops[3]) / r.heights[3] - line) < 0.02f, "the same line is at the top")
         rule.runOnUiThread { app.toast = null }; pages.performTouchInput { click(Offset(width / 2f, height / 2f)) }; rule.waitUntil(5_000) { bars() }; waitFor("layout-report.pdf")
         rule.moreItem("Full screen"); rule.waitUntil(5_000) { !bars() }; rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitUntil(5_000) { bars() }; assertTrue(app.file != null)
+    }
+
+    @Test fun darkPagesAreOnlyForReadingAndTheChoiceIsKept() {
+        fun paper(): Int { val b = pages.captureToImage().toPixelMap(); val at = r.screenOf(0, 0.02f, 0.3f); val c = b[at.x.toInt(), at.y.toInt()]; return ((c.red + c.green + c.blue) / 3 * 255).toInt() }
+        rule.waitUntil(20_000) { r.pageImage(0) != null }; rule.waitForIdle(); assertTrue(paper() > 240, "white paper: ${paper()}")
+        rule.moreItem("How pages are shown"); tap("Dark pages"); tap("Done"); assertTrue(app.prefs.darkPages); assertTrue(paper() < 70, "dark paper: ${paper()}")
+        rule.onNode(hasContentDescription("Mark up, sign and edit this file")).performClick(); rule.waitForIdle(); assertTrue(paper() > 240, "true colours while editing: ${paper()}")
+        assertFalse(app.file!!.dirty); rule.runOnUiThread { app.chooseDarkPages(false) }
+    }
+
+    @Test fun sizeOnPaperAndFitTheScreen() {
+        rule.moreItem("How pages are shown"); tap("Size on paper"); val dpi = rule.activity.resources.displayMetrics.xdpi
+        val inches = r.widths[0] * r.zoom / dpi; val real = app.file!!.doc.view.pageSize(0).widthPt / 72f
+        assertTrue(abs(inches - real) < 0.05f || r.zoom == ReaderState.MAX_ZOOM, "$inches in, the paper is $real in"); assertTrue(r.zoom > 1f)
+        rule.moreItem("How pages are shown"); tap("Fit the screen"); assertEquals(1f, r.zoom)
     }
 
     @Test fun findAndPickingWordsWorkInABook() {

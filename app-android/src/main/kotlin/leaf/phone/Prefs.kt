@@ -25,6 +25,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("coverAlone", true)
         set(v) { p.edit().putBoolean("coverAlone", v).apply() }
 
+    /** Show pages light on dark while reading (F006). Only how they look here: the file keeps its colours. */
+    var darkPages: Boolean
+        get() = p.getBoolean("darkPages", false)
+        set(v) { p.edit().putBoolean("darkPages", v).apply() }
+
     /** The language Read words in an area reads pictures in. */
     var ocrLanguage: String
         get() = p.getString("ocrLanguage", null) ?: "eng"
