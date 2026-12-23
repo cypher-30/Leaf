@@ -517,7 +517,7 @@ fun AppDialogs(app: PhoneApp) {
     val copyName = f?.name?.let { n -> n.removeSuffix(".pdf").removeSuffix(".PDF") + " (edited).pdf" } ?: "Edited.pdf"
 
     if (app.askLeave && f != null) LeafDialog("Save your changes to ${f.name}?", app::stayOnFile, content = {
-        Txt(if (f.locked) "This file was opened with a password, so your changes are saved as a new copy without the password." else if (f.separate) "These are the changes Leaf brought back. They are saved as a new copy; if you do not save, they are lost." else "If you do not save, your changes are lost.", Leaf.type.body)
+        Txt(if (f.locked) "This file was opened with a password, so your changes are saved as a new copy without the password." else if (f.separate) "These are the changes Leaf brought back. They are saved as a new copy; if you do not save, they are lost." else if (f.signed) "This file is signed, and saving over it would break its signature. Your changes are saved as a new copy, which is not signed." else "If you do not save, your changes are lost.", Leaf.type.body)
     }) {
         LeafButton("Cancel", app::stayOnFile)
         LeafButton("Don't save", { app.leave(save = false) }, danger = true)

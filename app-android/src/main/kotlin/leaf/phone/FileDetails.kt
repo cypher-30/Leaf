@@ -33,7 +33,7 @@ import leaf.ui.theme.LeafSpace
 
 /** The tools that change the open file as a whole, each a full page over the reader. */
 enum class FileTool(val label: String) {
-    Details("Document details"), Contents("Edit the contents list"), Links("Links in this file"), Pictures("Pictures on this page"), Colours("Change colours"), Sheets("Pages per sheet and booklets"), Overlay("Put another PDF on the pages"), Attachments("Files inside this PDF"), FormAnswers("Form answers"), Access("Accessibility check"), Fields("Form fields"), Hidden("Remove hidden details"), Flatten("Make notes part of the page"), Marks("Watermark, header and page numbers"),
+    Details("Document details"), Contents("Edit the contents list"), Links("Links in this file"), Pictures("Pictures on this page"), Colours("Change colours"), Sheets("Pages per sheet and booklets"), Overlay("Put another PDF on the pages"), Attachments("Files inside this PDF"), FormAnswers("Form answers"), Access("Accessibility check"), Signatures("Check signatures"), Fields("Form fields"), Hidden("Remove hidden details"), Flatten("Make notes part of the page"), Marks("Watermark, header and page numbers"),
 }
 
 @Composable
@@ -48,6 +48,7 @@ fun FileToolPage(app: PhoneApp, file: OpenFile, tool: FileTool, startTool: (Phon
     FileTool.Attachments -> AttachmentsPage(app, file, onClose)
     FileTool.FormAnswers -> FormAnswersPage(app, file, onClose)
     FileTool.Access -> AccessPage(app, file, onClose)
+    FileTool.Signatures -> SignaturesPage(app, file, onClose)
     FileTool.Fields -> FormFieldsPage(app, file, onClose) { startTool(PhoneTool.Field) }
     FileTool.Hidden -> HiddenPage(app, file, onClose)
     FileTool.Flatten -> FlattenPage(app, file, onClose)

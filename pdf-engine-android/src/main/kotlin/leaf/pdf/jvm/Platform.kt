@@ -231,3 +231,10 @@ internal fun checkedXml(xml: ByteArray): ByteArray {
 }
 internal fun safeTransformerFactory(): javax.xml.transform.TransformerFactory =
     javax.xml.transform.TransformerFactory.newInstance().apply { runCatching { setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true) } }
+
+// ---- who may vouch for a certificate signature ----
+/** The certificate issuers Android trusts; empty when the list cannot be read. */
+internal fun trustedRoots(): List<java.security.cert.X509Certificate> = try {
+    val ks = java.security.KeyStore.getInstance("AndroidCAStore").also { it.load(null, null) }
+    ks.aliases().toList().mapNotNull { ks.getCertificate(it) as? java.security.cert.X509Certificate }
+} catch (_: Throwable) { emptyList() }

@@ -24,7 +24,7 @@ class PageRect(val left: Float, val top: Float, val right: Float, val bottom: Fl
 
 /**
  * What Leaf found out about one signature in a file. [valid]: the signature matches the signed part and the certificate was in date. [coversWholeFile]:
- * nothing was added after it. [laterBytes]: how many bytes follow the signed part. [issuerKnown]: Windows trusts who issued the certificate.
+ * nothing was added after it. [laterBytes]: how many bytes follow the signed part. [issuerKnown]: Windows (or, on the phone, Android) trusts who issued the certificate.
  * [problem] is a plain sentence when something is wrong, else null. Revocation (a withdrawn certificate) is never checked: Leaf works offline.
  */
 class SignatureCheck(
@@ -916,6 +916,9 @@ interface PdfTools {
 
     /** The signatures in [file], oldest first, empty when there are none. Call off the UI thread. */
     fun checkSignatures(file: java.io.File): List<SignatureCheck>
+
+    /** Whether [file] has a certificate signature, without checking it (lighter than [checkSignatures]); false when the file cannot be read. Call off the UI thread. */
+    fun hasSignatures(file: java.io.File): Boolean
 
     /** The words Tesseract reads in one picture ([picture] is the bytes of a picture file), in reading order, or "" when it finds none. Slow: call off the UI thread. */
     fun readPictureText(picture: ByteArray, languages: List<String>): String

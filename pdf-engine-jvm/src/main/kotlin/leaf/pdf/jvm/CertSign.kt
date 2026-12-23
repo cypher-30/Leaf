@@ -40,6 +40,12 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Security
+import java.security.cert.CertPathBuilder
+import java.security.cert.CertStore
+import java.security.cert.CollectionCertStoreParameters
+import java.security.cert.PKIXBuilderParameters
+import java.security.cert.TrustAnchor
+import java.security.cert.X509CertSelector
 import java.security.cert.X509Certificate
 import java.util.Calendar
 import java.util.Date
@@ -224,6 +230,7 @@ internal object PdfCertSign {
         if (range.size != 4) return bad("This signature does not say which part of the file it covers, so it cannot be checked.")
         val end = range[2].toLong() + range[3]
         if (range[0] != 0 || end > bytes.size || range[1] < 0 || range[2] < range[1]) return bad("The file was saved again after it was signed (or it is damaged), so this signature no longer matches it.")
+        if (!onlySignatureBetween(bytes, range[1], range[2])) return bad("There is something in the file next to this signature that the signature does not cover, so it cannot be trusted.")
         val signed = try { s.getSignedContent(bytes.inputStream()) } catch (e: Exception) { return bad("The signed part of the file could not be read.") }
         val contents = s.getContents(bytes)
         if (contents.isEmpty()) return bad("This signature has no content.")
@@ -234,24 +241,38 @@ internal object PdfCertSign {
             val holder = certs.firstOrNull() ?: return bad("The certificate of the signer is not in the file, so Leaf cannot check it.")
             val x = JcaX509CertificateConverter().setProvider(bc).getCertificate(holder)
             signer = nameOf(x)
-            val ok = si.verify(JcaSimpleSignerInfoVerifierBuilder().setProvider(bc).build(x))
+            val ok = try { si.verify(JcaSimpleSignerInfoVerifierBuilder().setProvider(bc).build(x)) } catch (_: org.bouncycastle.cms.CMSSignerDigestMismatchException) { false } // thrown when the signed part was changed
             val within = try { x.checkValidity(s.signDate?.time ?: Date()); true } catch (_: Exception) { false }
             val later = (bytes.size - end).toInt().coerceAtLeast(0)
             val chain = cms.certificates.getMatches(null).map { JcaX509CertificateConverter().setProvider(bc).getCertificate(it as X509CertificateHolder) }
-            val known = windowsKnows(chain)
+            val known = vouchedFor(x, chain, trustedRoots(), s.signDate?.time ?: Date())
             SignatureCheck(signer, reason, loc, whenSigned, valid = ok && within, coversWholeFile = later <= 2, laterBytes = later, issuerKnown = known,
                 problem = when { !ok -> "The signature does not match the file: the signed part was changed after signing, or the signature is not genuine."; !within -> "The certificate was not in date when this was signed."; else -> null })
         } catch (e: Exception) { bad("Leaf could not check this signature (${e.message ?: e.javaClass.simpleName}).") }
     }
 
-    /** Whether the Windows list of trusted issuers vouches for the top of the certificate chain. False off Windows or when the list cannot be read. */
-    private fun windowsKnows(chain: List<X509Certificate>): Boolean {
-        if (chain.isEmpty()) return false
+    /** Between the two signed parts there may only be the signature itself, `<` hex digits `>`: anything else there would be content nobody signed. */
+    private fun onlySignatureBetween(bytes: ByteArray, from: Int, until: Int): Boolean {
+        if (until - from < 2 || bytes[from] != '<'.code.toByte() || bytes[until - 1] != '>'.code.toByte()) return false
+        for (i in from + 1 until until - 1) { val ch = bytes[i].toInt().toChar(); if (!(ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' || ch.code in intArrayOf(0, 9, 10, 12, 13, 32))) return false }
+        return true
+    }
+
+    /**
+     * Whether one of [roots] vouches for [signer], directly or through issuers among [others] (the other certificates in the signature), on the
+     * day [at]. The path starts at the signer itself: a trusted certificate that is merely packed beside a home-made one proves nothing.
+     * Withdrawn certificates are not looked up (offline). False when it cannot be worked out.
+     */
+    internal fun vouchedFor(signer: X509Certificate, others: Collection<X509Certificate>, roots: Collection<X509Certificate>, at: Date): Boolean {
+        if (roots.isEmpty()) return false
+        if (signer in roots) return true
         return try {
-            val ks = KeyStore.getInstance("Windows-ROOT").also { it.load(null, null) }
-            val roots = ks.aliases().toList().mapNotNull { (ks.getCertificate(it) as? X509Certificate) }
-            chain.any { c -> roots.any { r -> r.subjectX500Principal == c.issuerX500Principal && runCatching { c.verify(r.publicKey); true }.getOrDefault(false) } ||
-                roots.any { r -> r == c } }
-        } catch (_: Throwable) { false }
+            val want = PKIXBuilderParameters(roots.map { TrustAnchor(it, null) }.toSet(), X509CertSelector().apply { certificate = signer })
+            want.isRevocationEnabled = false
+            want.date = at
+            want.addCertStore(CertStore.getInstance("Collection", CollectionCertStoreParameters(others + signer), bc))
+            CertPathBuilder.getInstance("PKIX", bc).build(want)
+            true
+        } catch (_: Exception) { false }
     }
 }

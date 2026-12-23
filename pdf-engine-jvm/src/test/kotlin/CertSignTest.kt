@@ -87,7 +87,7 @@ class CertSignTest {
         val src = flat(); val out = File(dir, "tamper.pdf"); tools.signFile(src, out, pfx(), "secret1", 0, null, "", "")
         val b = out.readBytes(); b[20] = (b[20] + 1).toByte(); File(dir, "tamper2.pdf").writeBytes(b)
         val c = tools.checkSignatures(File(dir, "tamper2.pdf")).single()
-        assertFalse(c.valid); assertTrue(c.problem != null)
+        assertFalse(c.valid); assertTrue(c.problem!!.contains("changed after signing"), c.problem); assertEquals("Wanjiru Kamau", c.signer)
     }
 
     @Test fun somethingAddedAfterwardsIsReportedAsChangedAfterSigning() {
@@ -112,6 +112,50 @@ class CertSignTest {
         leaf.pdf.jvm.Pdf.open(out).use { it.saveCopy(copy) }
         val c = tools.checkSignatures(copy)
         assertTrue(c.size == 1 && c.single().valid && c.single().coversWholeFile, "an unchanged signed file saved as a copy keeps its signature: ${c.map { it.problem }}")
+    }
+
+    /** A certificate for [name], signed by [issuer] (by itself when null). */
+    private fun cert(name: String, issuer: Pair<java.security.KeyPair, java.security.cert.X509Certificate>?, ca: Boolean): Pair<java.security.KeyPair, java.security.cert.X509Certificate> {
+        val keys = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val now = System.currentTimeMillis(); val day = 86_400_000L
+        val own = org.bouncycastle.asn1.x500.X500Name("CN=$name")
+        val by = issuer?.second?.let { org.bouncycastle.asn1.x500.X500Name(it.subjectX500Principal.name) } ?: own
+        val b = org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder(by, java.math.BigInteger.valueOf(System.nanoTime()), java.util.Date(now - day), java.util.Date(now + 30 * day), own, keys.public)
+        b.addExtension(org.bouncycastle.asn1.x509.Extension.basicConstraints, true, org.bouncycastle.asn1.x509.BasicConstraints(ca))
+        val made = b.build(org.bouncycastle.operator.jcajce.JcaContentSignerBuilder("SHA256withRSA").build((issuer?.first ?: keys).private))
+        return keys to org.bouncycastle.cert.jcajce.JcaX509CertificateConverter().getCertificate(made)
+    }
+
+    @Test fun onlyTheSignersOwnIssuersCanVouchForThem() {
+        val root = cert("Test Root", null, ca = true); val middle = cert("Test Middle", root, ca = true)
+        val signer = cert("Ann", middle, ca = false).second; val homeMade = cert("Ann", null, ca = false).second
+        val notAnIssuer = cert("Shop", root, ca = false); val underShop = cert("Ann", notAnIssuer, ca = false).second
+        val now = java.util.Date(); val roots = listOf(root.second)
+        fun ok(s: java.security.cert.X509Certificate, others: List<java.security.cert.X509Certificate>, r: List<java.security.cert.X509Certificate> = roots, at: java.util.Date = now) = leaf.pdf.jvm.PdfCertSign.vouchedFor(s, others, r, at)
+        assertTrue(ok(signer, listOf(signer, middle.second)), "signer, middle, trusted root")
+        assertTrue(ok(cert("Ben", root, ca = false).second, emptyList()), "straight under the root")
+        assertFalse(ok(signer, listOf(signer)), "the middle one is missing")
+        assertFalse(ok(homeMade, listOf(homeMade, middle.second, root.second)), "real certificates packed beside a home-made one prove nothing")
+        assertFalse(ok(underShop, listOf(underShop, notAnIssuer.second)), "a certificate that may not issue others cannot vouch")
+        assertFalse(ok(signer, listOf(signer, middle.second), emptyList())); assertFalse(ok(signer, listOf(signer, middle.second), listOf(homeMade)))
+        assertFalse(ok(signer, listOf(signer, middle.second), at = java.util.Date(now.time + 90L * 86_400_000L)), "out of date by then")
+    }
+
+    @Test fun thisDevicesOwnListOfIssuersCanBeRead() {
+        val roots = leaf.pdf.jvm.trustedRoots(); assertTrue(roots.size > 5, "${roots.size} issuers")
+    }
+
+    @Test fun somethingHiddenBesideTheSignatureIsNotTrusted() {
+        val out = File(dir, "gap.pdf"); tools.signFile(flat(), out, pfx(), "secret1", 0, null, "", "")
+        val range = Loader.loadPDF(out).use { it.signatureDictionaries.single().byteRange }
+        val b = out.readBytes(); "> /Extra <".toByteArray().copyInto(b, range[2] - 12) // in the empty padding, which no signature covers
+        val bad = File(dir, "gap2.pdf").also { it.writeBytes(b) }
+        val c = tools.checkSignatures(bad).single(); assertFalse(c.valid); assertTrue(c.problem!!.contains("does not cover"), c.problem)
+    }
+
+    @Test fun whetherAFileIsSignedCanBeAskedOnItsOwn() {
+        val src = flat(); val out = File(dir, "has.pdf"); tools.signFile(src, out, pfx(), "secret1", 0, null, "", "")
+        assertTrue(tools.hasSignatures(out)); assertFalse(tools.hasSignatures(src)); assertFalse(tools.hasSignatures(withBox()), "an empty box is not a signature")
     }
 
     @Test fun aWrongPasswordOrBoxOrSameFileIsRefusedInPlainWords() {

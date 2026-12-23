@@ -27,6 +27,14 @@ import leaf.ui.theme.LeafSpace
 
 private fun AccessStatus.word() = when (this) { AccessStatus.Pass -> "Good"; AccessStatus.Warn -> "Check"; AccessStatus.Fail -> "Problem" }
 
+/** Good, Check or Problem: a word on a soft colour, so it does not rely on the colour alone. */
+@Composable
+fun StatusPill(s: AccessStatus) {
+    val c = Leaf.colors
+    val bg = when (s) { AccessStatus.Pass -> c.accentSoft; AccessStatus.Warn -> c.warningSoft; AccessStatus.Fail -> c.dangerSoft }
+    Txt(s.word(), Leaf.type.label, c.text, Modifier.background(bg, RoundedCornerShape(LeafRadius.full.dp)).padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s1.dp))
+}
+
 /**
  * Accessibility check (F071) on the phone: the same checks and quick fixes as Windows (language, title in the title bar, form tab order,
  * PDF/UA mark), each fix one undo step. The tag editor stays on Windows: a phone screen is too small to rework a file's reading structure.
@@ -59,8 +67,7 @@ fun AccessPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
         for (r in l.sortedBy { when (it.status) { AccessStatus.Fail -> 0; AccessStatus.Warn -> 1; AccessStatus.Pass -> 2 } }) {
             Column(Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(LeafRadius.lg.dp)).padding(LeafSpace.s4.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
-                    val (bg, fg) = when (r.status) { AccessStatus.Pass -> c.accentSoft to c.text; AccessStatus.Warn -> c.warningSoft to c.text; AccessStatus.Fail -> c.dangerSoft to c.text }
-                    Txt(r.status.word(), Leaf.type.label, fg, Modifier.background(bg, RoundedCornerShape(LeafRadius.full.dp)).padding(horizontal = LeafSpace.s3.dp, vertical = LeafSpace.s1.dp))
+                    StatusPill(r.status)
                     Txt(r.title, Leaf.type.label, modifier = Modifier.weight(1f))
                 }
                 Txt(r.detail, Leaf.type.body, c.textMuted)

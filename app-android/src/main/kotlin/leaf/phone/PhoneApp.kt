@@ -18,6 +18,7 @@ import leaf.pdf.PdfDocument
 import leaf.pdf.android.PasswordNeeded
 import leaf.pdf.android.PdfiumAndroidView
 import leaf.pdf.jvm.Pdf
+import leaf.pdf.jvm.PdfBoxTools
 import java.io.File
 import leaf.ui.theme.ThemeChoice
 
@@ -39,7 +40,11 @@ class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: F
     /** The name of its safety copy ([PhoneRecovery]). */
     val id: String = System.nanoTime().toString()) {
     /** Save is not possible, only Save a copy. */
-    val copyOnly get() = locked || separate
+    val copyOnly get() = locked || separate || signed
+    /** The file has a certificate signature: saving over it would break that, so it is never written over (F034). Looked up just after opening. */
+    var signed by mutableStateOf(false)
+    /** The person was told once that changes to a signed file go into a copy. */
+    var signedTold = false
     /** The scrolling pages. Made again when an edit changes the number of pages or a page's size (Organise, Crop, Resize). */
     var reader by mutableStateOf(ReaderState({ doc.view as PdfiumAndroidView }, startPage)); private set
     private var shape = layoutKey()
@@ -54,7 +59,7 @@ class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: F
     var canRedo by mutableStateOf(false)
     /** Leaf's copy is saved but could not be written over the person's file yet: still counts as unsaved. */
     @Volatile var unwritten = false
-    /** For a [separate] copy: the version last saved with Save a copy. */
+    /** For a [separate] copy or a [signed] file: the version last saved with Save a copy. */
     @Volatile var copiedRevision = -1
     /** The version the safety copy holds, or -1 when there is none. */
     @Volatile var keptRevision = -1
@@ -63,7 +68,7 @@ class OpenFile(val uri: Uri, val name: String, val doc: PdfDocument, val work: F
     var warned = false
     /** The fingerprint of the file as it is without the changes ([work] holds that until Save); worked out when first needed, and again after a save. */
     @Volatile var base: String? = if (separate) "" else null
-    val unsaved get() = if (separate) doc.revision != copiedRevision else doc.dirty || unwritten
+    val unsaved get() = if (separate) doc.revision != copiedRevision else (doc.dirty || unwritten) && !(signed && doc.revision == copiedRevision)
 
     /** Call after anything that changed the document: the reader drops its old pictures, the buttons update. */
     fun refresh() {
@@ -202,7 +207,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 }
                 closeFile()
                 val start = known?.page?.coerceIn(0, doc.view.pageCount - 1) ?: 0
-                file = OpenFile(uri, name, doc, work, locked = password != null, start).also { it.refresh() }
+                file = OpenFile(uri, name, doc, work, locked = password != null, start).also { it.refresh(); lookForSignature(it) }
                 askPassword = null
                 recents = prefs.remember(RecentFile(uri.toString(), name, System.currentTimeMillis(), start, doc.view.pageCount))
                 screen = Screen.Reader
@@ -223,6 +228,21 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 opening = null
             }
         }
+    }
+
+    /** Finds out in the background whether [f] is signed: opening does not wait for it, and [save] looks again itself. */
+    private fun lookForSignature(f: OpenFile) {
+        if (f.locked || f.separate) return // never written over anyway
+        scope.launch {
+            if (withContext(Dispatchers.IO) { runCatching { PdfBoxTools.hasSignatures(f.work) }.getOrDefault(false) }) { f.signed = true; f.refresh(); tellSigned(f) }
+        }
+    }
+
+    /** Once per file, after the first change to a signed one: where the changes go. */
+    private fun tellSigned(f: OpenFile) {
+        if (file !== f || !f.signed || !f.dirty || f.signedTold) return
+        f.signedTold = true
+        toast = "This file is signed, so Leaf leaves it as it is. Keep your changes with Save a copy."
     }
 
     fun cancelPassword() { askPassword = null }
@@ -273,13 +293,16 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 withContext(Dispatchers.IO) { change(f.doc) }
                 after()
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: SignedFileException) {
+                f.signed = true
+                saveRefused = signedRefusal(f)
             } catch (e: SaveRefusedException) {
                 saveRefused = SaveRefused("Android does not let Leaf change ${f.name} where it is (it may have come from another app, or from a folder Leaf cannot write to). Save a copy instead, and choose where it goes.")
             } catch (e: Exception) {
                 problem = Problem("Could not finish that", e.message ?: "Something went wrong. The file is as it was before.")
             } finally {
                 busy = null
-                if (file === f) { f.refresh(); safeguard(f) }
+                if (file === f) { f.refresh(); safeguard(f); tellSigned(f) }
             }
         }
     }
@@ -356,6 +379,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 closeFile()
                 f.refresh()
                 file = f
+                lookForSignature(f)
                 unsaved = unsaved.filter { it.id != u.id }
                 if (!f.separate) recents = prefs.remember(RecentFile(u.uri, u.name, System.currentTimeMillis(), f.reader.currentPage, f.doc.view.pageCount))
                 screen = Screen.Reader
@@ -388,8 +412,10 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
         val f = file ?: return
         if (f.locked) { saveRefused = SaveRefused("${f.name} was opened with a password. Leaf saves your changes as a new copy, without the password, and leaves the original as it is."); return }
         if (f.separate) { saveRefused = SaveRefused("This is a separate copy of ${f.name} with the changes Leaf brought back. Choose where to save it; the file it came from is left as it is."); return }
+        if (f.signed) { saveRefused = signedRefusal(f); return }
         val page = f.reader.currentPage
         edit("Saving", { doc ->
+            if (PdfBoxTools.hasSignatures(f.work)) throw SignedFileException() // Save was quicker than the look after opening
             checkWritable(f) // before anything is written, so a refusal leaves everything as it was
             runCatching { keepNow(f, page, place = false) } // if Leaf is stopped halfway through writing the file, the safety copy is still whole
             doc.save()
@@ -399,6 +425,8 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
             f.base = null // the file is now the saved version
         }, after = { toast = "Saved"; then() })
     }
+
+    private fun signedRefusal(f: OpenFile) = SaveRefused("${f.name} has a certificate signature, and saving over it would break that. Leaf saves your changes as a new copy, which is not signed, and leaves the signed file as it is.")
 
     /** Throws [SaveRefusedException] when Android will not let Leaf write to the file (opening it for adding changes nothing). */
     private fun checkWritable(f: OpenFile) {
@@ -422,6 +450,8 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
 
     /** Thrown inside [save] when Android does not let Leaf write over the file. */
     class SaveRefusedException : RuntimeException()
+    /** Thrown inside [save] when the file is signed. */
+    private class SignedFileException : RuntimeException()
 
     /** Writes the open version, with its changes, to [target] (a new file the person chose with Android's "Save as" screen). */
     fun saveCopy(target: Uri) {

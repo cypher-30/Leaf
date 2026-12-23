@@ -219,6 +219,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                             )),
                             MenuSection("Finish", listOf(
                                 MenuItem("Sign with a certificate", LeafIcons.Signature) { certOpen = true },
+                                MenuItem("Check signatures", LeafIcons.Check) { fileTool = FileTool.Signatures },
                                 MenuItem("Make notes part of the page", LeafIcons.Stamp) { fileTool = FileTool.Flatten },
                                 MenuItem("Remove hidden details", LeafIcons.Lock) { fileTool = FileTool.Hidden },
                                 MenuItem("Accessibility check", LeafIcons.InfoOutline) { fileTool = FileTool.Access },
