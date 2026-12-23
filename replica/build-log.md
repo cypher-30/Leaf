@@ -979,3 +979,11 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Checked (emulator):** PhoneFilesTest 10, PhoneRecoveryTest 11, PhoneSignedFileTest 6, pictures in light and dark.
 - **Known gaps:** no two files side by side; a file reached through two different apps has two addresses, so Leaf cannot tell it is the same one and the later Save wins.
 - **Not checked:** the user's phone, very large files open together.
+
+## 2026-12-24 Phone: fix for several files open, and what is still to check
+- **Bug found in review of ef4f81e:** with 8 files open, switching closed the oldest unchanged file, which could be the very one tapped. The limit is now applied only after one more file has been opened. Save a copy also refuses, instead of saving another file, when the file it was for has been closed.
+- **Not run yet:** this fix and its two tests are compiled only. The PC ran low on memory and the emulator was stopped.
+- **Phone suite on ef4f81e, stopped partway:** PhoneFilesTest 10, PhoneHoldTest 6, PhoneLayoutTest 5, PhoneRecoveryTest 11, PhoneRepairTest 4 passed; PhoneRound1Test 10 of 11 (`goToAPageByNumberAndExplainAWrongOne` timed out; it passed earlier the same day; cause not known). The other eight classes did not run.
+- **Windows, full suites with this code:** pdf-engine-jvm 450, app-desktop 463, no failures.
+- **Correction to the F002 entry:** the two full-screen pictures were covered by Android's own "Viewing full screen" notice, so full screen in light and dark still has to be looked at.
+- **Not measured:** memory with eight files open.

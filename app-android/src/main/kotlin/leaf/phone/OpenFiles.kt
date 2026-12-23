@@ -23,7 +23,7 @@ fun OpenFilesDialog(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { onClose(); app.open(uri) } }
     LeafDialog("Open files", onClose, content = {
         OpenFilesList(app, listOf(file) + app.parked, shown = file) { f -> onClose(); if (f !== file) app.show(f) }
-        Hint("Each file keeps its page and its changes until you close it.")
+        Hint("Each file keeps its page and its changes while Leaf is open.")
     }) {
         LeafButton("Close", onClose)
         LeafButton("Open another", { pick.launch(arrayOf("application/pdf")) }, primary = true, icon = LeafIcons.Add)

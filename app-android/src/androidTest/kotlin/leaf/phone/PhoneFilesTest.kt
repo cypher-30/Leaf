@@ -115,6 +115,23 @@ class PhoneFilesTest {
         assertEquals(PhoneApp.MAX_OPEN, app.parked.size + 1); assertTrue(app.parked.any { it.name == "Report.pdf" }, "the one with changes stays"); assertFalse(app.parked.any { it.name == "Form 1.pdf" })
     }
 
+    @Test fun switchingWithTheMostFilesOpenClosesNothing() {
+        for (i in 1..PhoneApp.MAX_OPEN) open(copy("leaf-test-2-form.pdf", "Form $i.pdf"))
+        val all = (app.parked + f).toSet(); assertEquals(PhoneApp.MAX_OPEN, all.size)
+        repeat(3) { // the one not looked at for longest, each time
+            val oldest = app.parked.last(); rule.runOnUiThread { app.show(oldest) }; rule.waitUntil(20_000) { app.file === oldest }; rule.waitForIdle()
+            rule.waitUntil(20_000) { oldest.reader.pageImage(0) != null }
+            assertFalse(oldest.closed); assertEquals(all, (app.parked + f).toSet()); assertTrue(all.none { it.closed })
+        }
+    }
+
+    @Test fun openingAnUnchangedFileAgainWithTheMostFilesOpenClosesNoOther() {
+        for (i in 1..PhoneApp.MAX_OPEN) open(copy("leaf-test-2-form.pdf", "Form $i.pdf"))
+        rule.runOnUiThread { app.open(Uri.fromFile(File(rule.activity.cacheDir, "Form 1.pdf"))) }; rule.waitUntil(20_000) { app.file?.name == "Form 1.pdf" && app.opening == null }; rule.waitForIdle()
+        assertEquals((1..PhoneApp.MAX_OPEN).map { "Form $it.pdf" }.toSet(), (app.parked + f).map { it.name }.toSet()); assertEquals(PhoneApp.MAX_OPEN, app.parked.size + 1)
+        InstrumentationRegistry.getArguments().getString("hold")?.let { Thread.sleep(it.toLong()) } // -e hold 20000: time to measure memory with every file open
+    }
+
     @Test fun afterACrashEveryChangedFileIsOffered() {
         open(report); rule.runOnUiThread { app.edit("Deleting", { it.deletePage(0) }) }; idle()
         open(form); rule.runOnUiThread { app.edit("Turning", { it.rotatePage(0, 90) }) }; idle(); assertEquals(2, kept)

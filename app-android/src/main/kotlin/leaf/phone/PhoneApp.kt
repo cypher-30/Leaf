@@ -211,8 +211,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
         }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "PDF"
 
     /**
-     * Puts the file being shown aside, still open, once Leaf has finished what it is doing to it. When too many are open, the one not
-     * looked at for longest that has no unsaved changes is closed.
+     * Puts the file being shown aside, still open, once Leaf has finished what it is doing to it.
      */
     private suspend fun park() {
         val idle = suspend { androidx.compose.runtime.snapshotFlow { busy }.first { it == null } }
@@ -226,8 +225,10 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
         file = null
         f.rest()
         parked = listOf(f) + parked
-        while (parked.size >= MAX_OPEN) closeQuietly(parked.lastOrNull { !it.dirty } ?: break)
     }
+
+    /** After one more file was opened: when too many are open, closes the one not looked at for longest that has no unsaved changes. */
+    private fun keepWithinLimit() { while (parked.size >= MAX_OPEN) closeQuietly(parked.lastOrNull { !it.dirty } ?: break) }
 
     /** Shows [f], one of the [parked] files. */
     fun show(f: OpenFile) {
@@ -297,6 +298,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 val start = (closeOlder(uri) ?: known?.page)?.coerceIn(0, doc.view.pageCount - 1) ?: 0
                 file = OpenFile(uri, name, doc, work, locked = password != null, start).also { it.refresh(); lookForSignature(it) }
                 made = null
+                keepWithinLimit()
                 askPassword = null
                 recents = prefs.remember(RecentFile(uri.toString(), name, System.currentTimeMillis(), start, doc.view.pageCount))
                 screen = Screen.Reader
@@ -488,6 +490,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
                 f.refresh()
                 file = f
                 made = null
+                keepWithinLimit()
                 lookForSignature(f)
                 unsaved = unsaved.filter { it.id != u.id }
                 if (!f.separate) recents = prefs.remember(RecentFile(u.uri, u.name, System.currentTimeMillis(), f.reader.currentPage, f.doc.view.pageCount))
@@ -567,8 +570,9 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
 
     /** Writes the open version, with its changes, to [target] (a new file the person chose with Android's "Save as" screen). */
     fun saveCopy(target: Uri) {
-        val f = copyFor?.takeIf { !it.closed } ?: file ?: return
+        val f = copyFor ?: file ?: return
         copyFor = null
+        if (f.closed) { toast = "${f.name} was closed, so no copy was saved."; return } // never another file under this one's name
         saveRefused = null
         editIn(f, "Saving a copy", { doc ->
             val tmp = File(openDir, "copy-${System.nanoTime()}.pdf")
