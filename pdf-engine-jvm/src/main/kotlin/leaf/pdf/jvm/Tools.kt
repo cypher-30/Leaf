@@ -51,6 +51,9 @@ object PdfBoxTools : PdfTools {
     override fun pdfToText(source: File, pages: List<Int>, format: leaf.pdf.TextFormat, options: leaf.pdf.TextExportOptions, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean, ownerPassword: String?): leaf.pdf.TextExportResult =
         PdfTextExport.export(source, pages, format, options, target, onProgress, cancelled, ownerPassword)
 
+    override fun wordsToPdf(source: File, paper: leaf.pdf.BlankPaper, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): leaf.pdf.WordsPdfResult =
+        WordsToPdf.make(source, paper, target, onProgress, cancelled)
+
     override fun picturesToPdf(pictures: List<File>, fit: leaf.pdf.PageFit, target: File, onProgress: (Int, Int) -> Unit, cancelled: () -> Boolean): Int =
         PdfPictures.fromPictures(pictures, fit, target, onProgress, cancelled)
 

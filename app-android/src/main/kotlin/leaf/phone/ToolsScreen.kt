@@ -42,7 +42,7 @@ val phoneTools = listOf(
     ToolEntry(Screen.Split, LeafIcons.CallSplit, "Split a file", "Make several smaller PDFs from one."),
     ToolEntry(Screen.Compress, LeafIcons.Compress, "Make a file smaller", "For email and uploads: redraws large pictures."),
     ToolEntry(Screen.Ocr, LeafIcons.Search, "Scan to text", "Make the words in scanned pages searchable."),
-    ToolEntry(Screen.Convert, LeafIcons.SwapHoriz, "Convert", "PDF to pictures or text, or pictures to a PDF."),
+    ToolEntry(Screen.Convert, LeafIcons.SwapHoriz, "Convert", "PDF to pictures or text. Pictures, text, web pages or comics to PDF."),
     ToolEntry(Screen.Protect, LeafIcons.Lock, "Passwords", "Add a password to a copy, or make a copy without one."),
     ToolEntry(Screen.Compare, LeafIcons.Subject, "Compare two files", "See which pages differ, and the words that changed."),
     ToolEntry(Screen.Repair, LeafIcons.Subject, "Repair a damaged PDF", "Rebuild a file that will not open or has pages missing."),

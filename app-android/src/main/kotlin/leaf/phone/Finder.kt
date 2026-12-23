@@ -79,7 +79,7 @@ private val toolWords: Map<Screen, List<String>> = mapOf(
     Screen.Split to "divide, separate, extract, cut, break",
     Screen.Compress to "compress, shrink, reduce, size, optimise, optimize, email",
     Screen.Ocr to "ocr, scanned, recognise, recognize, searchable, read words",
-    Screen.Convert to "export, image, images, jpg, png, word, markdown, html, txt, pictures",
+    Screen.Convert to "export, image, images, jpg, png, word, markdown, html, txt, pictures, cbz, comic, web page, text file",
     Screen.Protect to "lock, unlock, encrypt, private, secure, protect, remove password",
     Screen.Compare to "difference, differences, changes, versions",
     Screen.Repair to "fix, broken, corrupt, recover, will not open, rebuild",

@@ -67,7 +67,7 @@ val phoneTests = listOf(
     // round 3: page tools and whole-file tools
     "MergeTest", "MergeMixTest", "SplitTest", "SplitSmartTest", "SplitByTextTest", "OrganiseTest", "InsertPagesTest", "BlankPagesTest",
     "CropTest", "OutlineEditTest", "SanitiseTest", "FlattenTest", "BatesTest", "TextExportTest", "PicturesTest", "RedactTest", "CopyLimitToolsTest", "CompressTest",
-    "RecoveredDocumentTest", "RepairTest",
+    "RecoveredDocumentTest", "RepairTest", "WordsToPdfTest",
 )
 val portedTests by tasks.registering(Sync::class) {
     from(rootProject.file("pdf-engine-jvm/src/test/kotlin")) { include(phoneTests.map { "$it.kt" }) }

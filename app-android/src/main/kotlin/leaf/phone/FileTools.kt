@@ -266,6 +266,8 @@ enum class ConvertWay(val label: String, val help: String) {
     ToPictures("PDF to pictures", "Each page becomes a PNG or JPG picture."),
     FromPictures("Pictures to PDF", "Photos or pictures become the pages of one PDF."),
     ToText("PDF to text", "The words of a PDF as a text, Markdown or web page file."),
+    FromWords("Text or web page to PDF", "A text (TXT), Markdown (MD) or web page (HTML) file becomes a PDF."),
+    FromComic("Comic book to PDF", "A CBZ file, which is a bundle of page pictures, becomes a PDF."),
 }
 
 @Composable
@@ -282,6 +284,20 @@ fun ConvertScreen(app: PhoneApp, startWay: ConvertWay = ConvertWay.ToPictures) {
     val pictures = remember { mutableStateListOf<Pair<String, File>>() }
     var adding by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var other by remember { mutableStateOf<Pair<String, File>?>(null) } // the comic book or words file
+    var otherProblem by remember { mutableStateOf<String?>(null) }
+    var paper by remember { mutableStateOf(leaf.pdf.BlankPaper.A4) }
+    val pickOther = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        adding = true; otherProblem = null; other = null; s.job.reset()
+        scope.launch {
+            val name = withContext(Dispatchers.IO) { app.files.nameOf(uri) }; val kind = name.substringAfterLast('.', "").lowercase()
+            val kinds = if (way == ConvertWay.FromComic) listOf("cbz", "zip") else leaf.pdf.WordsFile.EXTENSIONS
+            if (kind !in kinds) otherProblem = if (way == ConvertWay.FromComic) "$name is not a comic book Leaf can read. Choose a .cbz file." else "$name is not a text, Markdown or web page file. Choose a .txt, .md or .html file."
+            else runCatching { withContext(Dispatchers.IO) { app.files.copyIn(uri) } }.onSuccess { other = name to it }.onFailure { otherProblem = "Leaf could not read $name." }
+            adding = false
+        }
+    }
     val keep = rememberKeeper(app, s.job, if (way == ConvertWay.ToText) when (textFormat) { TextFormat.Text -> "text/plain"; TextFormat.Markdown -> "text/markdown"; TextFormat.Web -> "text/html" } else "application/pdf")
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val src = s.source ?: return@rememberLauncherForActivityResult
@@ -310,10 +326,10 @@ fun ConvertScreen(app: PhoneApp, startWay: ConvertWay = ConvertWay.ToPictures) {
         if (!ok) { f.delete(); return@rememberLauncherForActivityResult }
         scope.launch { if (withContext(Dispatchers.IO) { Photos.upright(f) }) pictures += "Photo ${pictures.size + 1}" to f else f.delete() }
     }
-    val ready = when (way) { ConvertWay.FromPictures -> pictures.isNotEmpty() && !adding; else -> s.source?.let { it.protection != Protection.NeedsPassword } == true }
+    val ready = when (way) { ConvertWay.FromPictures -> pictures.isNotEmpty() && !adding; ConvertWay.FromWords, ConvertWay.FromComic -> other != null; else -> s.source?.let { it.protection != Protection.NeedsPassword } == true }
     ToolPage("Convert", onBack = { if (!s.job.working) app.backFromTool() }, footer = if (!ready && s.job.stage is ToolStage.Choosing) null else ({
         ToolFooter(s.job, app, onSave = keep) {
-            LeafButton(when (way) { ConvertWay.ToPictures -> "Make pictures and choose a folder…"; ConvertWay.FromPictures -> "Make the PDF"; ConvertWay.ToText -> "Save the words" }, {
+            LeafButton(when (way) { ConvertWay.ToPictures -> "Make pictures and choose a folder…"; ConvertWay.FromPictures, ConvertWay.FromWords, ConvertWay.FromComic -> "Make the PDF"; ConvertWay.ToText -> "Save the words" }, {
                 when (way) {
                     ConvertWay.ToPictures -> folder.launch(null)
                     ConvertWay.FromPictures -> {
@@ -322,6 +338,24 @@ fun ConvertScreen(app: PhoneApp, startWay: ConvertWay = ConvertWay.ToPictures) {
                             val out = File(app.files.runFolder(), "pictures.pdf")
                             val n = PdfBoxTools.picturesToPdf(list, fit, out, progress, stopped)
                             ToolStage.Done("Made a PDF of $n ${if (n == 1) "page" else "pages"}", "Your pictures are unchanged.", ready = out, suggest = PhoneFiles.suggested(pictures.first().first, "pictures"))
+                        }
+                    }
+                    ConvertWay.FromWords -> other?.let { (name, file) ->
+                        s.job.run("Making the PDF") { progress, stopped ->
+                            val out = File(app.files.runFolder(), "words.pdf")
+                            val r = PdfBoxTools.wordsToPdf(file, paper, out, progress, stopped)
+                            ToolStage.Done("Made a PDF of ${r.pages} ${if (r.pages == 1) "page" else "pages"}",
+                                (if (r.missing.isEmpty()) "" else "Leaf's font does not have ${r.missing.take(5).joinToString(" ")}${if (r.missing.size > 5) " and ${r.missing.size - 5} more" else ""}; they show as a question mark. ") + "$name is unchanged.",
+                                ready = out, suggest = name.substringBeforeLast('.') + ".pdf")
+                        }
+                    }
+                    ConvertWay.FromComic -> other?.let { (name, file) ->
+                        s.job.run("Making the PDF") { progress, stopped ->
+                            val dir = app.files.runFolder(); val out = File(app.files.runFolder(), "comic.pdf")
+                            try {
+                                val n = PdfBoxTools.picturesToPdf(leaf.pdf.Comics.extract(file, dir), PageFit.PictureSize, out, progress, stopped)
+                                ToolStage.Done("Made a PDF of $n ${if (n == 1) "page" else "pages"}", "$name is unchanged.", ready = out, suggest = name.substringBeforeLast('.') + ".pdf")
+                            } finally { dir.deleteRecursively() }
                         }
                     }
                     ConvertWay.ToText -> {
@@ -338,7 +372,7 @@ fun ConvertScreen(app: PhoneApp, startWay: ConvertWay = ConvertWay.ToPictures) {
             }, Modifier.fillMaxWidth(), primary = true, enabled = ready)
         }
     })) {
-        ChoiceList(ConvertWay.entries.map { Triple(it, it.label, it.help) }, way, { way = it; s.job.reset() })
+        ChoiceList(ConvertWay.entries.map { Triple(it, it.label, it.help) }, way, { way = it; other = null; otherProblem = null; s.job.reset() })
         when (way) {
             ConvertWay.FromPictures -> {
                 pictures.forEachIndexed { i, (name, _) -> FileCard(name, "Page ${i + 1}", actions = { IconBtn(LeafIcons.Close, "Take $name off", { pictures.removeAt(i) }) }) }
@@ -351,6 +385,19 @@ fun ConvertScreen(app: PhoneApp, startWay: ConvertWay = ConvertWay.ToPictures) {
                 if (pictures.isEmpty()) Hint("Lay the page flat in good light and fill the photo with it. Each photo becomes one page.")
                 SectionTitle("Page size")
                 ChoiceList(PageFit.entries.map { Triple(it, it.label, it.help) }, fit, { fit = it })
+            }
+            ConvertWay.FromWords, ConvertWay.FromComic -> {
+                val comic = way == ConvertWay.FromComic
+                otherProblem?.let { ProblemCard("Choose another file", it, onClose = { otherProblem = null }) }
+                other?.let { (name, file) -> FileCard(name, sizeLabel(file.length()), actions = { IconBtn(LeafIcons.Close, "Choose another file", { other = null; s.job.reset() }, enabled = !s.job.working) }) }
+                    ?: LeafButton(if (comic) "Choose a comic book" else "Choose a file", { pickOther.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), primary = true, icon = LeafIcons.FolderOpen, enabled = !adding)
+                if (adding) Txt("Reading the file…", Leaf.type.body, Leaf.colors.textMuted)
+                if (comic) Hint("Each picture becomes one page, in reading order.")
+                else {
+                    Hint("Leaf sets the words, headings and lists on plain pages. Pictures, colours and the design of a web page are left out.")
+                    SectionTitle("Page size")
+                    ChoiceList(leaf.pdf.BlankPaper.entries.map { Triple(it, it.label, null) }, paper, { paper = it; s.job.reset() })
+                }
             }
             else -> if (ChooseSource(app, s)) {
                 if (way == ConvertWay.ToPictures) {

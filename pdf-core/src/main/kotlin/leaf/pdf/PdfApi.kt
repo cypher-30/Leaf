@@ -932,6 +932,9 @@ interface PdfTools {
     fun pdfToText(source: java.io.File, pages: List<Int>, format: TextFormat, options: TextExportOptions, target: java.io.File,
                   onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }, ownerPassword: String? = null): TextExportResult
 
+    /** Sets the words of a text, Markdown or web page file ([WordsFile.EXTENSIONS]) on new pages. Pictures and page design are left out. */
+    fun wordsToPdf(source: java.io.File, paper: BlankPaper, target: java.io.File, onProgress: (Int, Int) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }): WordsPdfResult
+
     /**
      * Makes one page per picture in [pictures] (in that order) in [target], which must not exist. Returns the page count. A picture that
      * cannot be read stops the run with its name in the message, and nothing is written. [onProgress] gets (pictures done, total).
