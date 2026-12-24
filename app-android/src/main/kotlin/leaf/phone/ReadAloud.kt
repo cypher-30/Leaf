@@ -3,6 +3,7 @@ package leaf.phone
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -54,10 +55,25 @@ class ReadAloud(context: Context, private val app: PhoneApp) {
         })
     }
 
+    /** The voices on this phone that work without the internet: the phone's own language first. */
+    var voices by mutableStateOf<List<Voice>>(emptyList()); private set
+    var chosen by mutableStateOf<String?>(null); private set
+    var speed by mutableStateOf(app.prefs.voiceSpeed); private set
+
     private fun pickOfflineVoice() = runCatching {
-        val lang = java.util.Locale.getDefault().language
-        tts.voices?.filter { !it.isNetworkConnectionRequired && it.locale.language == lang }?.minByOrNull { it.quality * -1 }?.let { tts.voice = it }
+        val here = java.util.Locale.getDefault(); val lang = here.language
+        voices = tts.voices.orEmpty().filter { !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+            .sortedWith(compareBy({ it.locale.language != lang }, { it.locale.country != here.country }, { it.locale.displayName }, { -it.quality }, { it.name }))
+        val v = voices.firstOrNull { it.name == app.prefs.voice } ?: voices.firstOrNull { it.locale.language == lang }
+        if (v != null) { tts.voice = v; chosen = v.name }
+        tts.setSpeechRate(speed)
     }
+
+    fun choose(v: Voice) { app.prefs.voice = v.name; chosen = v.name; runCatching { tts.voice = v }; again() }
+    fun chooseSpeed(s: Float) { app.prefs.voiceSpeed = s; speed = s; tts.setSpeechRate(s); again() }
+    /** Says a few words, so the person hears the choice; while reading, the page starts again with it instead. */
+    private fun again() { if (reading) app.scope.launch { speakFrom(page) } else if (ready) tts.speak("This is how Leaf reads to you.", TextToSpeech.QUEUE_FLUSH, null, "sample") }
+    fun hush() { if (!reading) tts.stop() }
 
     fun start(f: OpenFile, from: Int) {
         file = f; reading = true; problem = null
@@ -86,7 +102,7 @@ class ReadAloud(context: Context, private val app: PhoneApp) {
 
 /** The small bar while Leaf reads aloud: which page, and Stop. */
 @Composable
-fun ReadAloudBar(r: ReadAloud, modifier: Modifier = Modifier) {
+fun ReadAloudBar(r: ReadAloud, onVoice: () -> Unit, modifier: Modifier = Modifier) {
     val c = Leaf.colors
     val shape = RoundedCornerShape(LeafRadius.full.dp)
     r.problem?.let { p -> ProblemCard("Could not read aloud", p, onClose = { r.problem = null }, modifier = modifier.padding(LeafSpace.s4.dp)); return }
@@ -97,6 +113,27 @@ fun ReadAloudBar(r: ReadAloud, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.padding(end = LeafSpace.s2.dp)) { Txt("Reading page ${r.page + 1} aloud", Leaf.type.label, maxLines = 1) }
+        IconBtn(LeafIcons.Settings, "Voice and speed", onVoice)
         IconBtn(LeafIcons.Close, "Stop reading aloud", r::stop)
     }
 }
+
+/** Which voice reads and how fast (F007). Only voices already on the phone that work without the internet. */
+@Composable
+fun VoiceDialog(r: ReadAloud, onClose: () -> Unit) {
+    val close = { r.hush(); onClose() }
+    LeafDialog("Voice and speed", close, content = {
+        SectionTitle("Speed")
+        Segmented(listOf(0.75f to "Slow", 1f to "Normal", 1.25f to "Fast", 1.6f to "Faster"), r.speed, r::chooseSpeed)
+        SectionTitle("Voice")
+        if (r.voices.isEmpty()) Txt("No voice that works without the internet was found. You can add one in Android's Settings, under Text-to-speech.", Leaf.type.body)
+        else {
+            val names = r.voices.groupBy { it.locale }.flatMap { (l, vs) -> vs.mapIndexed { i, v -> Triple(v, l.displayName, if (vs.size > 1) "Voice ${i + 1} of ${vs.size}" else null) } }.take(MAX_VOICES)
+            ChoiceList(names, r.voices.firstOrNull { it.name == r.chosen } ?: names[0].first) { r.choose(it) }
+            Hint("These are the voices on this phone that work without the internet. Android's Settings can add more, under Text-to-speech.")
+        }
+    }) { LeafButton("Done", close, primary = true) }
+}
+
+/** Enough for every language most phones have; the phone's own language comes first. */
+private const val MAX_VOICES = 60

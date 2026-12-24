@@ -48,7 +48,7 @@ class PhoneRound3Test {
     private val app get() = rule.activity.app
     private val made = ArrayList<Uri>()
 
-    private fun file(name: String): Uri = Uri.fromFile(File(rule.activity.cacheDir, "r3-$name").also { f ->
+    private fun file(name: String): Uri = Uri.fromFile(File(testDir(rule.activity), "r3-$name").also { f ->
         testCtx.assets.open(name).use { i -> f.outputStream().use { i.copyTo(it) } }
     })
 
@@ -490,6 +490,7 @@ class PhoneRound3Test {
         rule.onNodeWithContentDescription("Done editing").performClick()
         rule.moreItem("Form fields")
         waitFor("PhoneSurname")
+        rule.waitUntil(10_000) { app.toast == null } // the "added" message lies over the end of the list for a moment
         val del = rule.onNodeWithContentDescription("Delete the field PhoneSurname"); runCatching { del.performScrollTo() }; del.performClick()
         idle()
         assertTrue(f.doc.view.formFields().none { it.name == "PhoneSurname" }, "delete takes the field out")
@@ -581,8 +582,8 @@ class PhoneRound3Test {
     }
 
     @Test fun batchMarksEveryPageAndReferenceNumbersCarryOnFromFileToFile() {
-        fun src(a: String) = File(rule.activity.cacheDir, "marks-$a").also { f -> testCtx.assets.open(a).use { i -> f.outputStream().use { i.copyTo(it) } } }
-        fun run(a: BatchAction, f: File, m: BatchMarks) = runChain(listOf(a), f, File(rule.activity.cacheDir, "marks-" + System.nanoTime()).apply { mkdirs() }, "x", "", { false }, m).first.single()
+        fun src(a: String) = File(testDir(rule.activity), "marks-$a").also { f -> testCtx.assets.open(a).use { i -> f.outputStream().use { i.copyTo(it) } } }
+        fun run(a: BatchAction, f: File, m: BatchMarks) = runChain(listOf(a), f, File(testDir(rule.activity), "marks-" + System.nanoTime()).apply { mkdirs() }, "x", "", { false }, m).first.single()
         fun words(f: File, p: Int) = leaf.pdf.jvm.Pdf.open(f).use { it.view.text(p) }
         val report = src("leaf-test-1-report.pdf"); val form = src("leaf-test-2-form.pdf"); val before = report.readBytes()
         val m = BatchMarks("CASE-", 5); run(BatchAction.Bates, report, m).let { assertTrue("CASE-000005" in words(it, 0) && "CASE-000015" in words(it, 10)) }
@@ -592,9 +593,9 @@ class PhoneRound3Test {
     }
 
     @Test fun batchStepsRunOneAfterAnotherAndPasswordStepsKeepTheirPlace() {
-        val src = File(rule.activity.cacheDir, "chain-in.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } }
+        val src = File(testDir(rule.activity), "chain-in.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } }
         fun run(vararg steps: BatchAction): Pair<List<File>, List<String>> {
-            val dir = File(rule.activity.cacheDir, "chain-" + System.nanoTime()).apply { mkdirs() }
+            val dir = File(testDir(rule.activity), "chain-" + System.nanoTime()).apply { mkdirs() }
             return runChain(steps.toList(), src, dir, "report", "leaf-pw-1", { false })
         }
         val (one, _) = run(BatchAction.AddPassword)

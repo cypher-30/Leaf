@@ -45,7 +45,7 @@ class PhoneLayoutTest {
 
     @Before fun open() {
         rule.runOnUiThread { app.prefs.clear(); app.choosePages(PageLayout.Continuous, true); app.recents = emptyList(); app.closeToHome(discard = true) }
-        val x = File(rule.activity.cacheDir, "layout-report.pdf").also { o -> inst.context.assets.open("leaf-test-1-report.pdf").use { i -> o.outputStream().use { i.copyTo(it) } } }
+        val x = File(testDir(rule.activity), "layout-report.pdf").also { o -> inst.context.assets.open("leaf-test-1-report.pdf").use { i -> o.outputStream().use { i.copyTo(it) } } }
         rule.runOnUiThread { app.open(Uri.fromFile(x)) }; waitFor("Page 1 of 11")
     }
 
@@ -96,6 +96,11 @@ class PhoneLayoutTest {
         rule.moreItem("How pages are shown"); tap("Dark pages"); tap("Done"); assertTrue(app.prefs.darkPages); assertTrue(paper() < 70, "dark paper: ${paper()}")
         rule.onNode(hasContentDescription("Mark up, sign and edit this file")).performClick(); rule.waitForIdle(); assertTrue(paper() > 240, "true colours while editing: ${paper()}")
         assertFalse(app.file!!.dirty); rule.runOnUiThread { app.chooseDarkPages(false) }
+    }
+
+    @Test fun theVoiceAndItsSpeedAreChosenAndKept() {
+        rule.moreItem("Voice and speed"); rule.waitUntil(20_000) { shows("work without the internet") || shows("works without the internet") }; tap("Fast"); assertEquals(1.25f, app.prefs.voiceSpeed); tap("Done"); assertFalse(shows("Speed"))
+        rule.moreItem("Voice and speed"); rule.runOnUiThread { app.prefs.voiceSpeed = 1f }; tap("Done")
     }
 
     @Test fun sizeOnPaperAndFitTheScreen() {

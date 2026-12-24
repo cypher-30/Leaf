@@ -30,6 +30,14 @@ class Prefs(context: Context) {
         get() = p.getBoolean("darkPages", false)
         set(v) { p.edit().putBoolean("darkPages", v).apply() }
 
+    /** The voice that reads aloud (Android's name for it; null: the best one for the phone's language) and how fast, 1 being normal (F007). */
+    var voice: String?
+        get() = p.getString("voice", null)
+        set(v) { p.edit().putString("voice", v).apply() }
+    var voiceSpeed: Float
+        get() = p.getFloat("voiceSpeed", 1f)
+        set(v) { p.edit().putFloat("voiceSpeed", v).apply() }
+
     /** The language Read words in an area reads pictures in. */
     var ocrLanguage: String
         get() = p.getString("ocrLanguage", null) ?: "eng"

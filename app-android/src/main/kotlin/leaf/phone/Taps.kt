@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import leaf.pdf.FieldKind
 import leaf.pdf.FormField
+import leaf.pdf.NoteColours
 import leaf.pdf.NoteInfo
 import leaf.pdf.NoteKind
 import leaf.pdf.TextEditKind
@@ -54,6 +55,13 @@ class TapState(private val app: PhoneApp, private val file: OpenFile) {
         if (fieldsVersion != file.revision) { fields = read { file.doc.view.formFields() } ?: emptyList(); fieldsVersion = file.revision }
         val s = FINGER
         return fields.firstOrNull { f -> !f.readOnly && f.kind != FieldKind.Signature && f.spots.any { it.page == page && x in (it.bounds.left - s)..(it.bounds.right + s) && y in (it.bounds.top - s)..(it.bounds.bottom + s) } }
+    }
+
+    /** Which field, and which of its boxes, is under the point, also one that is only for signing or reading: for moving it. */
+    suspend fun fieldSpotAt(page: Int, x: Float, y: Float): Pair<FormField, Int>? {
+        val all = read { file.doc.view.formFields() } ?: return null
+        for (f in all) f.spots.forEachIndexed { i, s -> if (s.page == page && x in s.bounds.left..s.bounds.right && y in s.bounds.top..s.bounds.bottom) return f to i }
+        return null
     }
 
     /** The note under the point: the smallest one, so a comment on top of a highlight is the one found. */
@@ -142,6 +150,11 @@ fun NoteDialog(app: PhoneApp, taps: TapState, editing: Boolean, move: MoveState)
         if (changing) Field(text, { text = it }, "Words", lines = 4)
         else if (n.text.isNotBlank()) Column(Modifier.heightIn(max = (LeafSpace.s10 * 6).dp).verticalScroll(rememberScrollState())) { Txt(n.text, Leaf.type.body) }
         else Txt("This ${n.kind.summaryLabel().lowercase()} has no words.", Leaf.type.body, c.textMuted)
+        if (editing && !changing && n.kind == NoteKind.Text) {
+            val sizes = listOf(10f to "Small", 14f to "Medium", 20f to "Large")
+            Segmented(sizes, sizes.minByOrNull { kotlin.math.abs(it.first - n.sizePt) }!!.first, { s -> taps.note = null; app.edit("Changing the size", { it.styleTextBox(n.id, s, null) }) })
+            ColourRow(NoteColours.pens, n.colour) { rgb -> taps.note = null; app.edit("Changing the colour", { it.styleTextBox(n.id, null, rgb) }) }
+        }
         if (!editing && !changing) Txt("To change or remove notes, tap the pencil first.", Leaf.type.caption, c.textMuted)
     }) {
         if (changing) {

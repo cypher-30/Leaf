@@ -25,7 +25,7 @@ private fun FieldKind.word() = when (this) {
 /**
  * Building a form on the phone (F030, F031): the fields the file has, page by page, each with a delete button; Find fields, which looks
  * for lines and boxes meant to be filled in and offers them with ticks; and Add by hand, which goes back to the page with the Form field
- * tool (tap where it goes). Every change is one undo step. Moving and resizing fields by dragging stays on Windows for now.
+ * tool (tap where it goes, or tap a field that is there to move it). Every change is one undo step.
  */
 @Composable
 fun FormFieldsPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit, addByHand: () -> Unit) {
@@ -43,7 +43,7 @@ fun FormFieldsPage(app: PhoneApp, file: OpenFile, onClose: () -> Unit, addByHand
         }
     }
     ToolPage("Form fields", onBack = onClose) {
-        Hint("Fields are the boxes people fill in. Each change here is one undo step; Save keeps them.")
+        Hint("Fields are the boxes people fill in. Each change here is one undo step; Save keeps them. To move a field or change its size, tap Add a field by hand, then tap the field.")
         LeafButton("Add a field by hand", addByHand, Modifier.fillMaxWidth(), primary = true, icon = LeafIcons.Add, enabled = app.busy == null)
         LeafButton(if (looking) "Looking at every page…" else "Find fields to add", { find() }, Modifier.fillMaxWidth(), icon = LeafIcons.Search, enabled = !looking && app.busy == null)
         found?.let { f ->

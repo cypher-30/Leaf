@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -172,7 +173,7 @@ fun LeafDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> 
     val c = Leaf.colors
     val shape = RoundedCornerShape(topStart = LeafRadius.xl.dp, topEnd = LeafRadius.xl.dp)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss).statusBarsPadding(), contentAlignment = Alignment.BottomCenter) { // a tall sheet stops below the clock
             Column(
                 Modifier.fillMaxWidth().background(c.surface, shape).border(1.dp, c.border, shape)
                     .clickable(remember { MutableInteractionSource() }, null) {} // taps inside stay inside

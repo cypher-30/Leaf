@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import leaf.pdf.FormField
 import leaf.pdf.NoteInfo
 import leaf.pdf.NoteKind
 import leaf.pdf.PageRect
@@ -58,9 +59,12 @@ import leaf.ui.theme.LeafTouch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Moving, resizing and turning a picture or text box that is already on a page (F020). Nothing changes in the file until Done or Turn. */
+/** What is being moved: a note (picture or text box), or one [spot] of the form field called [field]. */
+class MoveThing(val page: Int, val bounds: PageRect, val note: NoteInfo? = null, val field: String? = null, val spot: Int = 0)
+
+/** Moving, resizing and turning a picture, text box or form field that is already on a page (F020, F030). Nothing changes in the file until Done or Turn. */
 class MoveState(private val app: PhoneApp, private val file: OpenFile) {
-    var note by mutableStateOf<NoteInfo?>(null); private set
+    var on by mutableStateOf<MoveThing?>(null); private set
     /** Where it is being dragged to, in fractions of the page. */
     var rect by mutableStateOf<PageRect?>(null); private set
     /** What it looks like, cut out of the page, so the person sees it move. */
@@ -68,22 +72,28 @@ class MoveState(private val app: PhoneApp, private val file: OpenFile) {
     /** The change is being written; the picture stays in its new place until the page behind it is drawn again. */
     var keeping by mutableStateOf(false); private set
 
-    val active get() = note != null
-    val page get() = note?.page ?: 0
-    val isPicture get() = note?.kind == NoteKind.Picture
-    val thing get() = if (isPicture) "picture" else "text box"
-    private val moved get() = rect != note?.bounds
+    val active get() = on != null
+    val page get() = on?.page ?: 0
+    val isPicture get() = on?.note?.kind == NoteKind.Picture
+    val isField get() = on?.field != null
+    val thing get() = if (isPicture) "picture" else if (isField) "form field" else "text box"
+    private val moved get() = rect != on?.bounds
 
     fun start(n: NoteInfo) {
         if (n.kind != NoteKind.Picture && n.kind != NoteKind.Text) return
-        note = n; rect = n.bounds; keeping = false; image = cutOut(n); madeFor = file.doc.revision
+        begin(MoveThing(n.page, n.bounds, note = n))
     }
+
+    /** One box of a form field; for a group of round buttons each button moves on its own. */
+    fun start(f: FormField, spot: Int) { f.spots.getOrNull(spot)?.let { begin(MoveThing(it.page, it.bounds, field = f.name, spot = spot)) } }
+
+    private fun begin(t: MoveThing) { on = t; rect = t.bounds; keeping = false; image = cutOut(t); madeFor = file.doc.revision }
 
     private var madeFor = -1
     /** Something else changed the file, so where the thing is may be out of date. */
     fun closeIfOutdated() { if (active && !keeping && madeFor != file.doc.revision) close() }
 
-    private fun cutOut(n: NoteInfo): ImageBitmap? = runCatching {
+    private fun cutOut(n: MoveThing): ImageBitmap? = runCatching {
         val b = file.reader.pageImage(n.page)!!.asAndroidBitmap()
         val x = (n.bounds.left * b.width).roundToInt().coerceIn(0, b.width - 1); val y = (n.bounds.top * b.height).roundToInt().coerceIn(0, b.height - 1)
         val w = ((n.bounds.right - n.bounds.left) * b.width).roundToInt().coerceIn(1, b.width - x); val h = ((n.bounds.bottom - n.bounds.top) * b.height).roundToInt().coerceIn(1, b.height - y)
@@ -105,22 +115,23 @@ class MoveState(private val app: PhoneApp, private val file: OpenFile) {
         if (w0 <= 0f || h0 <= 0f) return
         val aspect = w0 / h0
         val most = if (isPicture) minOf((1f - q.left) * pw, (1f - q.top) * ph * aspect) else (1f - q.left) * pw
-        val w = (w0 + if (isPicture) (dx + dy * aspect) / 2 else dx).coerceIn(minOf(minPx, most), most)
-        rect = PageRect(q.left, q.top, q.left + w / pw, if (isPicture) q.top + w / aspect / ph else q.bottom)
+        val w = (w0 + if (isPicture) (dx + dy * aspect) / 2 else dx).coerceIn(minOf(minPx, most, w0), most) // something small to begin with, such as a tick box, does not jump bigger
+        val h = if (isPicture) w / aspect else if (isField) (h0 + dy).coerceIn(minOf(minPx, h0), maxOf(h0, (1f - q.top) * ph)) else h0
+        rect = PageRect(q.left, q.top, q.left + w / pw, q.top + h / ph)
     }
 
     fun cancel() { if (!keeping) close() }
-    fun close() { note = null; rect = null; image = null; keeping = false }
+    fun close() { on = null; rect = null; image = null; keeping = false }
 
     fun done() {
-        val n = note ?: return; val q = rect ?: return
+        val t = on ?: return; val q = rect ?: return
         if (keeping || app.busy != null) return
         if (!moved) { close(); return }
-        write(if (isPicture) "Moving the picture" else "Moving the text box", { it.moveNote(n.id, q) }) { close() }
+        write("Moving the $thing", { d -> if (t.field != null) d.moveFormField(t.field, t.spot, q) else d.moveNote(t.note!!.id, q) }) { close() }
     }
 
     fun delete() {
-        val n = note ?: return
+        val n = on?.note ?: return
         if (keeping || app.busy != null) return
         image = null
         write("Removing the $thing", { it.deleteNote(n.id) }) { close() }
@@ -128,7 +139,7 @@ class MoveState(private val app: PhoneApp, private val file: OpenFile) {
 
     /** A quarter turn, at once, together with any move not kept yet; the picture stays chosen, so it can be turned or moved again. */
     fun turn(quarters: Int) {
-        val n = note ?: return; val q = rect ?: return
+        val n = on?.note ?: return; val q = rect ?: return
         if (keeping || app.busy != null) return
         val cx = (q.left + q.right) / 2; val cy = (q.top + q.bottom) / 2; val move = moved
         fun nearest(d: PdfDocument) = d.view.notes(n.page).filter { it.kind == n.kind }.minByOrNull { abs((it.bounds.left + it.bounds.right) / 2 - cx) + abs((it.bounds.top + it.bounds.bottom) / 2 - cy) }
@@ -142,15 +153,15 @@ class MoveState(private val app: PhoneApp, private val file: OpenFile) {
     }
 
     private fun write(label: String, change: (PdfDocument) -> Unit, then: () -> Unit) {
-        val mine = note; keeping = true
+        val mine = on; keeping = true
         var ok = false
         app.edit(label, change, after = { ok = true })
         app.scope.launch {
             snapshotFlow { app.busy }.first { it == null }
-            if (note !== mine) return@launch
+            if (on !== mine) return@launch
             if (!ok) { keeping = false; return@launch } // the problem is shown; the person can try again or cancel
             withTimeoutOrNull(REDRAW_MS) { snapshotFlow { file.reader.drawn; file.reader.upToDate(mine!!.page) }.first { it } }
-            if (note === mine) then()
+            if (on === mine) then()
         }
     }
 
@@ -160,7 +171,7 @@ class MoveState(private val app: PhoneApp, private val file: OpenFile) {
 /** The chosen picture over the page, its outline and the corner to pull. */
 @Composable
 fun MoveHandles(m: MoveState, file: OpenFile) {
-    val n = m.note ?: return
+    val n = m.on ?: return
     val c = Leaf.colors
     val density = LocalDensity.current
     val touch = with(density) { LeafTouch.target.dp.toPx() }; val step = with(density) { LeafSpace.s5.dp.toPx() }
@@ -208,10 +219,10 @@ fun MoveBar(m: MoveState, app: PhoneApp, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         Column(Modifier.fillMaxWidth().padding(horizontal = LeafSpace.s5.dp, vertical = LeafSpace.s4.dp), verticalArrangement = Arrangement.spacedBy(LeafSpace.s3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt("Drag the ${m.thing} to move it, or its corner to change its ${if (m.isPicture) "size" else "width"}.", Leaf.type.caption, c.textMuted, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                IconBtn(LeafIcons.RotateLeft, "Turn left", { m.turn(-1) }, enabled = ready)
-                IconBtn(LeafIcons.RotateRight, "Turn right", { m.turn(1) }, enabled = ready)
-                IconBtn(LeafIcons.Delete, "Delete the ${m.thing}", { m.delete() }, enabled = ready, tint = c.danger)
+                Txt("Drag the ${m.thing} to move it, or its corner to change its ${if (m.isPicture || m.isField) "size" else "width"}.", Leaf.type.caption, c.textMuted, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                if (!m.isField) IconBtn(LeafIcons.RotateLeft, "Turn left", { m.turn(-1) }, enabled = ready)
+                if (!m.isField) IconBtn(LeafIcons.RotateRight, "Turn right", { m.turn(1) }, enabled = ready)
+                if (!m.isField) IconBtn(LeafIcons.Delete, "Delete the ${m.thing}", { m.delete() }, enabled = ready, tint = c.danger)
             }
             EqualRow {
                 LeafButton("Cancel", { m.cancel() }, enabled = ready)

@@ -8,6 +8,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -53,7 +55,7 @@ class PhoneMoveTest {
 
     @Before fun open() {
         rule.runOnUiThread { app.prefs.clear(); app.recents = emptyList(); app.closeToHome(discard = true) }
-        val x = File(rule.activity.cacheDir, "move.pdf").also { it.delete(); leaf.pdf.jvm.PdfBoxTools.blankPdf(leaf.pdf.BlankPaper.A4, 2, it) }
+        val x = File(testDir(rule.activity), "move.pdf").also { it.delete(); leaf.pdf.jvm.PdfBoxTools.blankPdf(leaf.pdf.BlankPaper.A4, 2, it) }
         rule.runOnUiThread { app.open(Uri.fromFile(x)) }; rule.waitUntil(20_000) { app.file != null && app.opening == null }; rule.waitForIdle()
         rule.onNode(hasContentDescription("Mark up, sign and edit this file")).performClick(); rule.waitForIdle()
     }
@@ -93,6 +95,27 @@ class PhoneMoveTest {
         val before = one().bounds; val w = f.reader.widths[0]
         rule.runOnUiThread { m.moveBy(0f, f.reader.heights[0] * 0.2f); m.resize(-w * 0.3f, 0f, 40f) }; tap("Done"); idle()
         val b = one(); assertEquals("Several words that fit on one long line", b.text.trim()); near(b.bounds.top, before.top + 0.2f, 0.02f); assertTrue(b.bounds.right - b.bounds.left < 0.25f); assertTrue(b.bounds.bottom - b.bounds.top > before.bottom - before.top)
+    }
+
+    @Test fun aTextBoxCanChangeItsSizeAndColour() {
+        put(Note.TextBox(0, 0, PageRect(0.2f, 0.3f, 0.7f, 0.35f), "Words", 14f)); tapNote(); rule.waitUntil(5_000) { shows("Move or resize") }; tap("Large"); idle(); assertEquals(20f, one().sizePt)
+        rule.waitUntil(20_000) { f.reader.upToDate(0) }; tapNote(); rule.waitUntil(5_000) { shows("Move or resize") }; rule.onNode(hasContentDescription("Purple") and hasClickAction()).performClick(); idle()
+        assertTrue(one().colour != 0); assertEquals(20f, one().sizePt); assertEquals("Words", one().text.trim())
+    }
+
+    @Test fun roundButtonsAndListsAreAddedAndAFieldIsMoved() {
+        fun fields() = f.doc.view.formFields()
+        fun add(y: Float, kind: String, name: String) {
+            rule.runOnUiThread { app.toast = null; }; val at = f.reader.screenOf(0, 0.3f, y); pages.performTouchInput { click(at) }; rule.waitUntil(10_000) { shows("Add a form field") }; tap(kind)
+            rule.onNode(hasContentDescription("Name of the field") and androidx.compose.ui.test.hasSetTextAction()).performTextInput(name)
+            rule.onNode(hasContentDescription("Choices, one per line") and androidx.compose.ui.test.hasSetTextAction()).performScrollTo().performTextInput("Red\nGreen\nBlue"); rule.tapInDialog("Add"); idle(); rule.waitUntil(20_000) { f.reader.upToDate(0) }
+        }
+        rule.onNode(hasContentDescription("Done editing")).performClick(); rule.waitForIdle(); rule.moreItem("Form fields"); tap("Add a field by hand"); add(0.2f, "Round buttons", "Colour"); val g = fields().single(); assertEquals(leaf.pdf.FieldKind.Radio, g.kind); assertEquals(listOf("Red", "Green", "Blue"), g.spots.map { it.choice })
+        add(0.6f, "Open list", "Shades"); assertEquals(listOf("Red", "Green", "Blue"), fields().first { it.name == "Shades" }.options)
+        val b = g.spots[1].bounds; val at = f.reader.screenOf(0, (b.left + b.right) / 2, (b.top + b.bottom) / 2); pages.performTouchInput { click(at) }; rule.waitUntil(10_000) { m.active }; assertTrue(m.isField)
+        rule.runOnUiThread { m.moveBy(f.reader.widths[0] * 0.3f, 0f) }; tap("Done"); idle()
+        val now = fields().first { it.name == "Colour" }.spots; near(now[1].bounds.left, b.left + 0.3f, 0.02f); near(now[0].bounds.left, g.spots[0].bounds.left); near(now[1].bounds.right - now[1].bounds.left, b.right - b.left)
+        rule.runOnUiThread { app.undo() }; idle(); near(fields().first { it.name == "Colour" }.spots[1].bounds.left, b.left)
     }
 
     @Test fun whileReadingATapOnAPictureMovesNothing() {

@@ -69,7 +69,7 @@ enum class PhoneTool(val label: String, val icon: ImageVector, val hint: String,
     Link("Link", LeafIcons.Link, "Drag over the words that should open a web page or another page."),
     BlackOut("Black out", LeafIcons.Redact, "Drag over what must go for good. Nothing changes until you press Black out."),
     /** Started from More > Form fields, not shown in the bar's groups (a form is built rarely; the bar stays at six tools a group). */
-    Field("Form field", LeafIcons.Edit, "Tap the page where the new field goes. Tap again for another.", taps = true),
+    Field("Form field", LeafIcons.Edit, "Tap the page where the new field goes, or a field to move it.", taps = true),
     /** Started from More > Measure; nothing in the file changes. */
     Measure("Measure", LeafIcons.LineShape, "Drag across the page to measure. Nothing in the file changes."),
     /** Started from More > Read words in an area; nothing in the file changes. */
@@ -321,18 +321,34 @@ class ToolState(private val app: PhoneApp, private val file: OpenFile) {
         if (clean.isEmpty()) return "Give the field a name, such as Surname. It is how the answers are told apart."
         if ('.' in clean) return "Leave full stops out of the name."
         if (runCatching { file.doc.view.formFields() }.getOrDefault(emptyList()).any { it.name.equals(clean, true) }) return "This file already has a field called $clean. Choose another name."
-        if (kind == leaf.pdf.FieldKind.Dropdown && options.size < 2) return "Type at least two choices, one per line."
+        if (kind == leaf.pdf.FieldKind.Radio) return finishRadio(pl, clean, options, required)
+        if ((kind == leaf.pdf.FieldKind.Dropdown || kind == leaf.pdf.FieldKind.List) && options.size < 2) return "Type at least two choices, one per line."
         val size = file.doc.view.pageSize(pl.page)
         val lineH = (if (multiline) 60f else 22f) / size.heightPt
         val (w, h) = when (kind) {
             leaf.pdf.FieldKind.Check -> (16f / size.widthPt) to (16f / size.heightPt)
             leaf.pdf.FieldKind.Dropdown -> 0.3f to lineH
+            leaf.pdf.FieldKind.List -> 0.3f to ((options.size.coerceIn(2, 6) * 16f + 6f) / size.heightPt)
             else -> 0.4f to lineH
         }
         val left = pl.at.x.coerceIn(0f, 1f - w); val top = (pl.at.y - h / 2).coerceIn(0f, 1f - h)
         val spec = leaf.pdf.FieldSpec(kind, clean, pl.page, PageRect(left, top, left + w, top + h), options = options, multiline = multiline, required = required)
         placing = null
         app.edit("Adding the field", { it.addFormField(spec) }, after = { app.toast = "Field $clean added. Tap again for another, or Done when finished." })
+        return null
+    }
+
+    /** A group of round buttons, one under another from the tap, one for each choice: a single undo step. */
+    private fun finishRadio(pl: Placing, name: String, options: List<String>, required: Boolean): String? {
+        if (options.size < 2) return "Type at least two choices, one per line."
+        if (options.any { it == "Off" }) return "A choice cannot be called Off: that word means no button is chosen."
+        val size = file.doc.view.pageSize(pl.page)
+        val w = 16f / size.widthPt; val h = 16f / size.heightPt; val step = 24f / size.heightPt; val tall = step * (options.size - 1) + h
+        if (tall > 1f) return "That is more buttons than fit on the page. Use a choice list instead."
+        val left = pl.at.x.coerceIn(0f, 1f - w); val top = (pl.at.y - h / 2).coerceIn(0f, 1f - tall)
+        val specs = options.mapIndexed { i, o -> leaf.pdf.FieldSpec(leaf.pdf.FieldKind.Radio, name, pl.page, PageRect(left, top + i * step, left + w, top + i * step + h), options = listOf(o), required = required) }
+        placing = null
+        app.edit("Adding the buttons", { it.addFormFields(specs) }, after = { app.toast = "${options.size} round buttons added. Tap one to move it." })
         return null
     }
 
@@ -441,6 +457,7 @@ private fun colourName(rgb: Int): String {
         r > 200 && g > 200 && b < 120 -> "Yellow"
         r < 90 && g < 90 && b < 90 -> "Black"
         g > r && g > b -> "Green"
+        b > r && r > g -> "Purple"
         b > r && b > g -> "Blue"
         r > 200 && g > 120 && b < 120 -> "Orange"
         r > g && r > b && b > 120 -> "Pink"
@@ -506,10 +523,14 @@ private fun FieldDialog(tools: ToolState) {
         ChoiceList(listOf(
             Triple(leaf.pdf.FieldKind.Text, "Text", "A box to type in."),
             Triple(leaf.pdf.FieldKind.Check, "Tick box", "Ticked or not."),
-            Triple(leaf.pdf.FieldKind.Dropdown, "Choice list", "Pick one answer from a list."),
+            Triple(leaf.pdf.FieldKind.Dropdown, "Choice list", "Pick one answer from a list that opens."),
+            Triple(leaf.pdf.FieldKind.List, "Open list", "The choices are always in view."),
+            Triple(leaf.pdf.FieldKind.Radio, "Round buttons", "Only one of them can be chosen."),
         ), kind, { kind = it; problem = null })
         Field(name, { name = it.take(60); problem = null }, "Name, for example Surname", label = "Name of the field", error = problem != null)
-        if (kind == leaf.pdf.FieldKind.Dropdown) Field(choices, { choices = it; problem = null }, "Choices, one per line", lines = 4)
+        val lists = kind == leaf.pdf.FieldKind.Dropdown || kind == leaf.pdf.FieldKind.List || kind == leaf.pdf.FieldKind.Radio
+        if (lists) Field(choices, { choices = it; problem = null }, "Choices, one per line", lines = 4)
+        if (kind == leaf.pdf.FieldKind.Radio) Hint("One button for each choice, one under another from where you tapped. Leaf adds only the buttons, not the words beside them.")
         if (kind == leaf.pdf.FieldKind.Text) TickRow("Several lines", "For longer answers, such as an address.", multiline, { multiline = it })
         TickRow("Must be filled in", null, required, { required = it })
         problem?.let { Txt(it, Leaf.type.caption, Leaf.colors.danger, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }

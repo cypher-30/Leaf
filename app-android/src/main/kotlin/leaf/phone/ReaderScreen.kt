@@ -106,6 +106,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     var refusedLink by remember { mutableStateOf<String?>(null) }
     var linkProblem by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
+    var voiceOpen by remember { mutableStateOf(false) }
     var filesOpen by remember { mutableStateOf(false) }
     var layoutOpen by remember { mutableStateOf(false) }
     var certOpen by remember { mutableStateOf(false) }
@@ -128,6 +129,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
             MenuItem("Full screen", LeafIcons.Fullscreen) { app.fullScreen = true; app.toast = "Tap the page to leave full screen." },
             if (readAloud.reading) MenuItem("Stop reading aloud", LeafIcons.VolumeUp) { readAloud.stop() }
             else MenuItem("Read aloud from this page", LeafIcons.VolumeUp) { readAloud.start(file, r.currentPage) },
+            MenuItem("Voice and speed", LeafIcons.VolumeUp) { voiceOpen = true },
             MenuItem("Read words in an area", LeafIcons.Subject) { editing = true; chrome = true; tools.tool = PhoneTool.ReadWords },
             MenuItem("Measure distance and area", LeafIcons.LineShape) { editing = true; tools.tool = PhoneTool.Measure },
             MenuItem("Print", LeafIcons.Print) { printOpenFile(ctx, app, file) },
@@ -227,6 +229,10 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 }
                 return@PageCanvas
             }
+            if (placing == PhoneTool.Field && at != null) { // on a field that is there: move it; anywhere else: a new one
+                scope.launch { val hit = taps.fieldSpotAt(at.first, at.second, at.third); if (tools.tool == PhoneTool.Field) { if (hit != null) move.start(hit.first, hit.second) else tools.tap(at.first, at.second, at.third) } }
+                return@PageCanvas
+            }
             if (placing != null) { at?.let { (i, fx, fy) -> tools.tap(i, fx, fy) }; return@PageCanvas }
             val plain = editing && tools.tool == null
             if (plain) tools.looking?.cancel()
@@ -311,7 +317,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
 
         panel?.let { p -> SidePanel(r, p, onPick = { panel = it }, onClose = { panel = null }, reduce = reduce, title = file.name, onHold = { hold.menu = PageSpot(it, null) }) }
         app.busy?.let { b -> BusyBar(b.label, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = LeafSpace.s10.dp + LeafSpace.s4.dp)) }
-        ReadAloudBar(readAloud, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (LeafSpace.s10 + LeafSpace.s6).dp))
+        ReadAloudBar(readAloud, onVoice = { voiceOpen = true }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = (LeafSpace.s10 + LeafSpace.s6).dp))
         fileTool?.let { t -> FileToolPage(app, file, t, startTool = { pt -> fileTool = null; editing = true; tools.tool = pt }) { fileTool = null } }
         SignSheet(tools.sign, tools)
         if (tools.sign.phase == SignPhase.Moving) SignPicture(tools.sign)
@@ -319,6 +325,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     }
 
     if (goTo) GoToPageDialog(r, onClose = { goTo = false }, reduce = reduce)
+    if (voiceOpen) VoiceDialog(readAloud) { voiceOpen = false }
     if (filesOpen) OpenFilesDialog(app, file) { filesOpen = false }
     if (layoutOpen) LayoutDialog(app, r) { layoutOpen = false }
     PageMenu(app, file, hold, tools) { panel = null; startEditing() }

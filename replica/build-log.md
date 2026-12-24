@@ -1000,3 +1000,9 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Test rule changed:** all phone tests use Compose's v2 rule. The old one resumed screen work on a background thread (0 of 20 on the main thread, against 20 of 20 with the new rule and in the plain app), which fits the failures that came and went ("multithreaded access to SnapshotStateObserver").
 - **Memory:** about 170 MB with 8 small files open; large scans not measured.
 - **Not checked:** the user's phone, fingers, TalkBack by ear.
+
+## 2026-12-24 Phone: work could be lost on a nearly full phone (fixed), voices, form fields
+- **Fault found and fixed:** Leaf kept the working copies of open files in Android's cache folder. On the emulator at 92% full, Android deleted `leaf-work/.../snap-0.pdf` while Leaf was running (its log says so). All working files now live in Leaf's own files. A test empties the cache between edits, undo, redo and save. The versions pushed and installed before this (up to 0.1.262) still have the fault.
+- **Built:** voice and speed for Read aloud (F007), open lists, round buttons and moving fields (F030), size and colour of a text box already on the page (F020).
+- **Also fixed:** tall sheets ran under the clock; the purple pen was read out as "Blue"; the voice now follows the phone's country.
+- **Not checked:** the user's phone, how the voices sound, a phone that is really full.

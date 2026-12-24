@@ -54,7 +54,7 @@ class PhoneShotsTest {
 
     @Test fun roundThreeStatesInLightAndDark() {
         val before = app.theme
-        val report = Uri.fromFile(File(rule.activity.cacheDir, "shots-report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val report = Uri.fromFile(File(testDir(rule.activity), "shots-report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
         try {
             for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
                 val tag = theme.name.lowercase()
@@ -96,7 +96,7 @@ class PhoneShotsTest {
 
     @Test fun fileToolPagesInLightAndDark() {
         val before = app.theme
-        val report = Uri.fromFile(File(rule.activity.cacheDir, "shots-report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val report = Uri.fromFile(File(testDir(rule.activity), "shots-report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
         val pages = listOf("Edit the contents list" to "contents-edit", "Links in this file" to "links", "Pictures on this page" to "pictures",
             "Change colours" to "colours", "Pages per sheet and booklets" to "sheets", "Put another PDF on the pages" to "overlay", "Files inside this PDF" to "files-inside")
         try {
@@ -123,9 +123,9 @@ class PhoneShotsTest {
     /** Moving a picture, dark pages, and the newest choices in Convert, Merge, Split and Batch. */
     @Test fun movingAndNewToolsInLightAndDark() {
         val before = app.theme
-        val report = Uri.fromFile(File(rule.activity.cacheDir, "Report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
-        val form = Uri.fromFile(File(rule.activity.cacheDir, "Application.pdf").also { f -> testCtx.assets.open("leaf-test-2-form.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
-        val page = File(rule.activity.cacheDir, "Notes.html").also { it.writeText("<h1>Notes</h1><p>Some words</p>") }
+        val report = Uri.fromFile(File(testDir(rule.activity), "Report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val form = Uri.fromFile(File(testDir(rule.activity), "Application.pdf").also { f -> testCtx.assets.open("leaf-test-2-form.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val page = File(testDir(rule.activity), "Notes.html").also { it.writeText("<h1>Notes</h1><p>Some words</p>") }
         val png = java.io.ByteArrayOutputStream().also { o -> val b = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888); b.eraseColor(android.graphics.Color.rgb(200, 120, 40)); b.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
         fun tap(t: String) { val n = rule.onNode(hasText(t) and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick(); rule.waitForIdle() }
         fun see(t: String) { runCatching { rule.onNodeWithText(t).performScrollTo() }; rule.waitForIdle() }
@@ -133,11 +133,14 @@ class PhoneShotsTest {
         try {
             for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
                 val tag = theme.name.lowercase()
-                rule.runOnUiThread { app.chooseTheme(theme); app.choosePages(leaf.pdf.PageLayout.Continuous); app.chooseDarkPages(true); app.open(report) }; waitFor("of 11")
+                rule.runOnUiThread { app.chooseTheme(theme); app.choosePages(leaf.pdf.PageLayout.Continuous); app.chooseDarkPages(true); app.open(report) }; rule.waitUntil(20_000) { app.file != null }; waitFor("of 11")
                 rule.runOnUiThread { app.file!!.reader.goToPage(2, reduceMotion = true) }; rule.waitUntil(20_000) { app.file!!.reader.upToDate(2) }; shot("new-darkpage-$tag")
                 rule.runOnUiThread { app.chooseDarkPages(false); app.edit("Adding", { it.addNotes(listOf(leaf.pdf.Note.Picture(2, leaf.pdf.PageRect(0.3f, 0.4f, 0.7f, 0.4f + 0.4f * 595f / 842f * 2f / 3f), png, "Picture"))) }) }; idle()
                 rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick(); rule.waitUntil(20_000) { app.file!!.reader.upToDate(2) }
                 rule.runOnUiThread { app.move!!.start(app.file!!.doc.view.notes(2).first { it.kind == leaf.pdf.NoteKind.Picture }) }; shot("new-move-$tag")
+                rule.runOnUiThread { app.move!!.cancel() }; rule.waitForIdle(); rule.onNodeWithContentDescription("Done editing").performClick(); rule.waitForIdle(); rule.moreItem("Form fields"); tap("Add a field by hand")
+                rule.onNode(hasContentDescription("Pinch to zoom", substring = true)).performTouchInput { click(app.file!!.reader.screenOf(2, 0.2f, 0.7f)) }; waitFor("Add a form field"); tap("Round buttons"); shot("new-field-$tag"); rule.tapInDialog("Cancel")
+                rule.onNodeWithContentDescription("Done editing").performClick(); rule.waitForIdle(); rule.moreItem("Voice and speed"); Thread.sleep(1500); shot("new-voice-$tag"); tap("Done")
                 rule.runOnUiThread { app.move!!.cancel(); app.closeToHome(discard = true); app.mergeState = null; app.splitState = null; app.openTool(Screen.Convert) }; rule.waitForIdle()
                 tap("Text or web page to PDF"); rule.runOnUiThread { app.convertFrom = Uri.fromFile(page) }; waitFor("Notes.html"); see("US Letter"); shot("new-convert-$tag")
                 rule.runOnUiThread { app.backFromTool(); app.openTool(Screen.Merge) }; rule.waitUntil(5_000) { app.mergeState != null }
@@ -153,7 +156,7 @@ class PhoneShotsTest {
     /** Several open files: the number by the name, the list, and Open now on Home. */
     @Test fun openFilesInLightAndDark() {
         val before = app.theme
-        fun made(name: String, from: String) = Uri.fromFile(File(rule.activity.cacheDir, name).also { f -> testCtx.assets.open(from).use { i -> f.outputStream().use { i.copyTo(it) } } })
+        fun made(name: String, from: String) = Uri.fromFile(File(testDir(rule.activity), name).also { f -> testCtx.assets.open(from).use { i -> f.outputStream().use { i.copyTo(it) } } })
         val list = listOf(made("Letter scan.pdf", "leaf-test-3-scan.pdf") to "Letter scan.pdf", made("Application.pdf", "leaf-test-2-form.pdf") to "Application.pdf", made("Field guide.pdf", "leaf-test-1-report.pdf") to "Field guide.pdf")
         try {
             for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
@@ -175,7 +178,7 @@ class PhoneShotsTest {
     /** How pages are shown: the choices, one at a time, side by side, a book and full screen. */
     @Test fun pageLayoutsInLightAndDark() {
         val before = app.theme
-        val report = Uri.fromFile(File(rule.activity.cacheDir, "Report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val report = Uri.fromFile(File(testDir(rule.activity), "Report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
         try {
             for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
                 val tag = theme.name.lowercase()
@@ -194,7 +197,7 @@ class PhoneShotsTest {
     /** Press and hold: picked words with their bar, and the page's menu. */
     @Test fun pressAndHoldInLightAndDark() {
         val before = app.theme
-        val form = Uri.fromFile(File(rule.activity.cacheDir, "Application.pdf").also { f -> testCtx.assets.open("leaf-test-2-form.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val form = Uri.fromFile(File(testDir(rule.activity), "Application.pdf").also { f -> testCtx.assets.open("leaf-test-2-form.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
         try {
             for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
                 val tag = theme.name.lowercase()
@@ -212,7 +215,7 @@ class PhoneShotsTest {
     /** Read words in an area: the tool, what a scan gave, and the languages. */
     @Test fun readWordsInLightAndDark() {
         val before = app.theme
-        val scan = Uri.fromFile(File(rule.activity.cacheDir, "Letter scan.pdf").also { f -> testCtx.assets.open("leaf-test-3-scan.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val scan = Uri.fromFile(File(testDir(rule.activity), "Letter scan.pdf").also { f -> testCtx.assets.open("leaf-test-3-scan.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
         try {
             for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
                 val tag = theme.name.lowercase()
@@ -228,7 +231,7 @@ class PhoneShotsTest {
     /** Search for a tool: the Tools tab empty, with results and with none, and the More sheet with results. */
     @Test fun toolSearchInLightAndDark() {
         val before = app.theme
-        val report = Uri.fromFile(File(rule.activity.cacheDir, "shots-report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val report = Uri.fromFile(File(testDir(rule.activity), "shots-report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
         fun type(q: String) { rule.onNode(hasContentDescription("What do you want to do?") and androidx.compose.ui.test.hasSetTextAction()).performTextInput(q); rule.waitForIdle() }
         try {
             for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
@@ -250,7 +253,7 @@ class PhoneShotsTest {
     @Test fun signaturesAndRepairInLightAndDark() {
         val before = app.theme
         fun made(name: String, change: (ByteArray) -> ByteArray = { it }, from: String = "leaf-test-1-report.pdf") =
-            Uri.fromFile(File(rule.activity.cacheDir, name).also { f -> f.writeBytes(change(testCtx.assets.open(from).use { it.readBytes() })) })
+            Uri.fromFile(File(testDir(rule.activity), name).also { f -> f.writeBytes(change(testCtx.assets.open(from).use { it.readBytes() })) })
         val signed = made("Agreement.pdf", from = "leaf-test-6-signed.pdf")
         val changed = made("Changed agreement.pdf", { b -> b.also { it[12] = (it[12] + 1).toByte() } }, "leaf-test-6-signed.pdf")
         val damaged = made("Damaged report.pdf", { b -> String(b, Charsets.ISO_8859_1).replace(Regex("startxref\\s+\\d+"), "startxref\n999999").toByteArray(Charsets.ISO_8859_1) })
@@ -278,7 +281,7 @@ class PhoneShotsTest {
     /** The screens added after the design pass: Notes tab, Form answers, Accessibility, Form fields with its sheet, Measure, own stamp, Organise bars, Compare, workflow. */
     @Test fun newestScreensInLightAndDark() {
         val before = app.theme
-        val report = Uri.fromFile(File(rule.activity.cacheDir, "shots-report2.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val report = Uri.fromFile(File(testDir(rule.activity), "shots-report2.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
         fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
         fun more(item: String) { rule.onNodeWithContentDescription("More").performClick(); val n = rule.onNodeWithText(item); runCatching { n.performScrollTo() }; n.performClick(); rule.waitForIdle() }
         try {
@@ -318,10 +321,10 @@ class PhoneShotsTest {
                 rule.onNodeWithContentDescription("Page 2").performClick(); waitFor("1 of 11 pages chosen"); shot("organise-chosen-$tag")
                 rule.onNode(hasText("More") and hasClickAction()).performClick(); waitFor("Save them as a new PDF"); shot("organise-more-$tag")
                 rule.onNode(hasText("Close") and hasClickAction()).performClick()
-                rule.runOnUiThread { app.organiseAdd = Uri.fromFile(File(rule.activity.cacheDir, "shots-report2.pdf")) }
+                rule.runOnUiThread { app.organiseAdd = Uri.fromFile(File(testDir(rule.activity), "shots-report2.pdf")) }
                 waitFor("Add pages from"); shot("organise-add-$tag")
                 rule.onNode(hasText("Cancel") and hasClickAction()).performClick(); rule.waitForIdle()
-                rule.runOnUiThread { app.organiseReplacing = listOf(1); app.organiseAdd = Uri.fromFile(File(rule.activity.cacheDir, "shots-report2.pdf")) }
+                rule.runOnUiThread { app.organiseReplacing = listOf(1); app.organiseAdd = Uri.fromFile(File(testDir(rule.activity), "shots-report2.pdf")) }
                 waitFor("in where page 2 was"); shot("organise-replace-$tag")
                 rule.onNode(hasText("Cancel") and hasClickAction()).performClick(); rule.waitForIdle()
                 rule.runOnUiThread { app.closeToHome(discard = true); app.openTool(Screen.Compare) }
