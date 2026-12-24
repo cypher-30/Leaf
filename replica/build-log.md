@@ -1006,3 +1006,5 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Built:** voice and speed for Read aloud (F007), open lists, round buttons and moving fields (F030), size and colour of a text box already on the page (F020).
 - **Also fixed:** tall sheets ran under the clock; the purple pen was read out as "Blue"; the voice now follows the phone's country.
 - **Not checked:** the user's phone, how the voices sound, a phone that is really full.
+
+**Full runs on 623ed57 (2026-12-24):** phone suite 142 of 142 on the emulator (the picture group ran separately, after the PC ran low on memory); emulator cleaned and closed.

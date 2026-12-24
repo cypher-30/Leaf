@@ -23,6 +23,12 @@ For the sit-down with the real phone. Use copies of files, not your only one. Ev
 - Tap the pencil, add a picture, then tap it: drag it, pull its corner, turn it, Done, then Undo.
 - The same with a text box: tap it, Move or resize, make it narrower.
 
+- Tap a text box again: change its size and colour.
+
+## Forms and reading aloud
+- More > Form fields > Add a field by hand: add round buttons with three choices, then tap one and move it. Fill the form in.
+- More > Voice and speed: listen to a few voices and all four speeds, then read a page aloud. Does it sound right?
+
 ## Signing and safety
 12. Sign with a finger: how the ink feels, turning the phone, where it lands, Done and Undo.
 13. Check signatures on a PDF signed by someone else.
