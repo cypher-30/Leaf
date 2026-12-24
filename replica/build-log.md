@@ -987,3 +987,9 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Windows, full suites with this code:** pdf-engine-jvm 450, app-desktop 463, no failures.
 - **Correction to the F002 entry:** the two full-screen pictures were covered by Android's own "Viewing full screen" notice, so full screen in light and dark still has to be looked at.
 - **Not measured:** memory with eight files open.
+
+## 2026-12-24 Phone: seven more rows built, waiting for the emulator
+- **Built, one commit each group:** dark pages and size on paper (F006, F001), text files, web pages and comic books to PDF (F056, F009), merge options (F045), own pattern for split names (F052), marking steps in Batch (F069).
+- **Shared code:** `WordsFile.kt`, `Comics.kt`, name patterns (`pdf-core`); `WordsToPdf.kt`, `MergeExtras.kt` (`pdf-engine-jvm`).
+- **Checked:** on the PC only (WordsToPdfTest, MergeTest, ComicsTest and both full Windows suites). The phone screens compile; none has been run or looked at in light and dark.
+- **Known gaps:** Windows has no screens for the merge options and name patterns; web pages lose their pictures and design; marking steps are not in workflows.
