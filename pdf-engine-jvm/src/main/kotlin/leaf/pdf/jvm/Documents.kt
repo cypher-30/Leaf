@@ -68,7 +68,7 @@ internal class Snapshot(var file: File, var owned: Boolean) {
 }
 
 /**
- * Where snapshot files live while a document is open: `<temp>/leaf-work/<pid>-<n>/`. Removed on close; folders left behind by a
+ * Where snapshot files live while a document is open: `<temp>/leaf-work/<pid>-<n>/` (on the phone in Leaf's own files, see [workRoot]). Removed on close; folders left behind by a
  * process that died (crash, power cut) are removed at the next start. Snapshots are files, not byte arrays, so a 400 MB scan
  * and its undo history cost disk space instead of heap.
  */
@@ -79,7 +79,7 @@ internal class WorkDir {
     fun delete() { dir.deleteRecursively() }
 
     companion object {
-        private val root = File(System.getProperty("java.io.tmpdir"), "leaf-work")
+        private val root by lazy { workRoot() }
         private var swept = false
 
         @Synchronized fun sweepStale() {

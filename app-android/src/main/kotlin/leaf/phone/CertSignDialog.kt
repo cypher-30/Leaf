@@ -99,10 +99,10 @@ fun CertSignDialog(app: PhoneApp, file: OpenFile, onClose: () -> Unit) {
         if (where == CertWhere.Box && box == null) { problem = "Choose which signature box to sign."; return }
         working = "Signing"
         scope.launch {
-            val out = File(ctx.cacheDir, "signed-${System.nanoTime()}.pdf")
+            val out = File(workingDir(ctx, "tools"), "signed-${System.nanoTime()}.pdf")
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val tmp = File(ctx.cacheDir, "to-sign-${System.nanoTime()}.pdf")
+                    val tmp = File(workingDir(ctx, "tools"), "to-sign-${System.nanoTime()}.pdf")
                     try {
                         file.doc.saveCopy(tmp)
                         val rect = if (where == CertWhere.Page) PageRect(0.55f, 0.86f, 0.95f, 0.95f) else null

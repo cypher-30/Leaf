@@ -30,7 +30,7 @@ class PhoneRepairTest {
     private fun waitFor(text: String) = rule.waitUntil(30_000) { shows(text) }
     private fun tap(text: String) { val n = rule.onNode(hasText(text) and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick(); rule.waitForIdle() }
     private fun report() = inst.context.assets.open("leaf-test-1-report.pdf").use { it.readBytes() }
-    private fun made(name: String, bytes: ByteArray) = File(rule.activity.cacheDir, name).also { it.writeBytes(bytes) }
+    private fun made(name: String, bytes: ByteArray) = File(testDir(rule.activity), name).also { it.writeBytes(bytes) }
 
     @Before fun clean() { rule.runOnUiThread { app.prefs.clear(); app.recents = emptyList(); app.closeToHome(discard = true); app.repairState = null } }
 
@@ -40,7 +40,7 @@ class PhoneRepairTest {
         rule.goToTab("Tools"); tap("Repair a damaged PDF"); waitFor("Choose the damaged PDF")
         rule.runOnUiThread { app.repairState!!.choose(Uri.fromFile(x)) }; waitFor("broken index.pdf")
         tap("Make a repaired copy"); waitFor("Rebuilt: 11 of 11 pages kept")
-        val out = File(rule.activity.cacheDir, "kept.pdf")
+        val out = File(testDir(rule.activity), "kept.pdf")
         rule.runOnUiThread { app.repairState!!.job.keep(app.files, Uri.fromFile(out)) }; waitFor("Saved.")
         assertEquals(11, Pdf.open(out).use { it.view.pageCount }); assertTrue(bad.contentEquals(x.readBytes()), "the damaged file is unchanged")
         tap("Open it"); waitFor("Page 1 of 11")

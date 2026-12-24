@@ -29,7 +29,7 @@ class PhoneNewToolsTest {
 
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val app get() = rule.activity.app
-    private val dir get() = rule.activity.cacheDir
+    private val dir get() = testDir(rule.activity)
     private fun asset(name: String) = File(dir, "nt-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
     private fun shows(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     private fun waitFor(text: String) = rule.waitUntil(30_000) { shows(text) }

@@ -31,7 +31,7 @@ class PhoneSearchTest {
     private fun waitFor(text: String) = rule.waitUntil(20_000) { shows(text) }
     private fun type(q: String) { rule.onNode(hasContentDescription("What do you want to do?") and hasSetTextAction()).performTextReplacement(q); rule.waitForIdle() }
     private fun tap(text: String) { val n = rule.onNode(hasText(text) and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick(); rule.waitForIdle() }
-    private val report by lazy { Uri.fromFile(File(rule.activity.cacheDir, "find-report.pdf").also { o -> inst.context.assets.open("leaf-test-1-report.pdf").use { i -> o.outputStream().use { i.copyTo(it) } } }) }
+    private val report by lazy { Uri.fromFile(File(testDir(rule.activity), "find-report.pdf").also { o -> inst.context.assets.open("leaf-test-1-report.pdf").use { i -> o.outputStream().use { i.copyTo(it) } } }) }
     private fun openReport() { rule.runOnUiThread { app.open(report) }; waitFor("Page 1 of 11") }
     private fun more() { rule.onNode(hasContentDescription("More") and hasClickAction()).performClick(); rule.waitForIdle() }
 

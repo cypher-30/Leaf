@@ -172,7 +172,7 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     fun openFor(thing: String, uri: Uri) { open(uri); wanted = thing }
 
     /** Leaf's private copies of open files. */
-    private val openDir get() = File(context.cacheDir, "open").apply { mkdirs() }
+    private val openDir get() = workingDir(context, "open")
 
     private val recovery = PhoneRecovery(File(context.filesDir, RECOVERY_DIR))
     /** Unsaved work left from last time, offered on Home. */

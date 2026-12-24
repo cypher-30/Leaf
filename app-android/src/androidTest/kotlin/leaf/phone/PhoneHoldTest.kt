@@ -50,7 +50,7 @@ class PhoneHoldTest {
 
     @Before fun open() {
         rule.runOnUiThread { app.prefs.clear(); app.recents = emptyList(); app.closeToHome(discard = true) }
-        val x = File(rule.activity.cacheDir, "hold-form.pdf").also { o -> inst.context.assets.open("leaf-test-2-form.pdf").use { i -> o.outputStream().use { i.copyTo(it) } } }
+        val x = File(testDir(rule.activity), "hold-form.pdf").also { o -> inst.context.assets.open("leaf-test-2-form.pdf").use { i -> o.outputStream().use { i.copyTo(it) } } }
         rule.runOnUiThread { app.open(Uri.fromFile(x)) }; waitFor("Page 1 of 2")
     }
 
@@ -108,7 +108,7 @@ class PhoneHoldTest {
 
     @Test fun aFileThatMayNotBeCopiedSaysSo() {
         rule.runOnUiThread { app.closeToHome(discard = true) }; rule.waitForIdle()
-        val x = File(rule.activity.cacheDir, "hold-limited.pdf").also { o -> inst.context.assets.open("leaf-test-5-limited.pdf").use { i -> o.outputStream().use { i.copyTo(it) } } }
+        val x = File(testDir(rule.activity), "hold-limited.pdf").also { o -> inst.context.assets.open("leaf-test-5-limited.pdf").use { i -> o.outputStream().use { i.copyTo(it) } } }
         rule.runOnUiThread { app.open(Uri.fromFile(x)) }; rule.waitUntil(20_000) { app.file != null && app.opening == null }; rule.waitForIdle()
         rule.runOnUiThread { h.copyPage(rule.activity, 0) }; waitFor("turned off copying")
     }

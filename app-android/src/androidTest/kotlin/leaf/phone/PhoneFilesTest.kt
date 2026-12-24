@@ -33,7 +33,7 @@ class PhoneFilesTest {
     private fun waitFor(text: String) = rule.waitUntil(20_000) { shows(text) }
     private fun tap(text: String) { val n = rule.onNode(hasText(text) and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick(); rule.waitForIdle() }
     private fun idle() { rule.waitUntil(20_000) { app.busy == null }; rule.waitForIdle(); PhoneRecovery.settle() }
-    private fun copy(asset: String, name: String) = File(rule.activity.cacheDir, name).also { o -> inst.context.assets.open(asset).use { i -> o.outputStream().use { i.copyTo(it) } } }
+    private fun copy(asset: String, name: String) = File(testDir(rule.activity), name).also { o -> inst.context.assets.open(asset).use { i -> o.outputStream().use { i.copyTo(it) } } }
     private fun open(x: File) { rule.runOnUiThread { app.open(Uri.fromFile(x)) }; rule.waitUntil(20_000) { app.file?.name == x.name && app.opening == null }; rule.waitForIdle() }
     private fun list() { rule.onNode(hasText(f.name) and hasClickAction()).performClick(); waitFor("Each file keeps its page") }
     private lateinit var report: File
@@ -84,7 +84,7 @@ class PhoneFilesTest {
         rule.runOnUiThread { app.copyFor = first; app.open(Uri.fromFile(form)) }; rule.waitUntil(20_000) { app.file?.name == "Form.pdf" }; idle()
         assertFalse(shows("Save a copy instead?")); waitFor("Signed.pdf is not saved yet")
         // Android's "Save as" screen was already open for the first file: its answer still belongs to that file
-        val out = File(rule.activity.cacheDir, "files-copy.pdf"); rule.runOnUiThread { app.saveCopy(Uri.fromFile(out)) }; idle()
+        val out = File(testDir(rule.activity), "files-copy.pdf"); rule.runOnUiThread { app.saveCopy(Uri.fromFile(out)) }; idle()
         Pdf.open(out).use { assertEquals(left, it.view.pageCount) }; assertFalse(first.dirty)
     }
 
@@ -103,7 +103,7 @@ class PhoneFilesTest {
     @Test fun bringingBackAFileThatIsOpenWithOtherChangesKeepsThemApart() {
         open(report); val first = f; rule.runOnUiThread { app.edit("Deleting", { it.deletePage(0) }) }; idle(); assertEquals(1, kept)
         // an older safety copy of the same file, offered while the file is open with changes
-        val copy = File(rule.activity.cacheDir, "kept-copy.pdf"); File(inst.targetContext.filesDir, PhoneApp.RECOVERY_DIR).listFiles()!!.first { it.name.endsWith(".pdf") }.copyTo(copy, overwrite = true)
+        val copy = File(testDir(rule.activity), "kept-copy.pdf"); File(inst.targetContext.filesDir, PhoneApp.RECOVERY_DIR).listFiles()!!.first { it.name.endsWith(".pdf") }.copyTo(copy, overwrite = true)
         val u = Unsaved("older", Uri.fromFile(report).toString(), "Report.pdf", 0, 0L, PhoneRecovery.fingerprint(report), false, copy)
         rule.runOnUiThread { app.bringBack(u) }; waitFor("is also open with other changes"); assertTrue(f.separate && f !== first); assertTrue(first in app.parked && first.dirty)
         val before = report.readBytes(); rule.runOnUiThread { app.problem = null; app.save() }; waitFor("Save a copy instead?"); assertTrue(before.contentEquals(report.readBytes()))
@@ -127,9 +127,19 @@ class PhoneFilesTest {
 
     @Test fun openingAnUnchangedFileAgainWithTheMostFilesOpenClosesNoOther() {
         for (i in 1..PhoneApp.MAX_OPEN) open(copy("leaf-test-2-form.pdf", "Form $i.pdf"))
-        rule.runOnUiThread { app.open(Uri.fromFile(File(rule.activity.cacheDir, "Form 1.pdf"))) }; rule.waitUntil(20_000) { app.file?.name == "Form 1.pdf" && app.opening == null }; rule.waitForIdle()
+        rule.runOnUiThread { app.open(Uri.fromFile(File(testDir(rule.activity), "Form 1.pdf"))) }; rule.waitUntil(20_000) { app.file?.name == "Form 1.pdf" && app.opening == null }; rule.waitForIdle()
         assertEquals((1..PhoneApp.MAX_OPEN).map { "Form $it.pdf" }.toSet(), (app.parked + f).map { it.name }.toSet()); assertEquals(PhoneApp.MAX_OPEN, app.parked.size + 1)
         InstrumentationRegistry.getArguments().getString("hold")?.let { Thread.sleep(it.toLong()) } // -e hold 20000: time to measure memory with every file open
+    }
+
+    @Test fun nothingIsLostWhenAndroidEmptiesTheCache() {
+        fun wipe() { rule.activity.cacheDir.walkBottomUp().filter { it != rule.activity.cacheDir }.forEach { it.delete() } }
+        open(report); rule.runOnUiThread { app.edit("Deleting", { it.deletePage(0) }) }; idle(); wipe() // as Android does on a nearly full phone
+        rule.runOnUiThread { app.edit("Turning", { it.rotatePage(0, 90) }) }; idle(); assertEquals(null, app.problem); assertEquals(10, f.doc.view.pageCount); wipe()
+        rule.runOnUiThread { app.undo() }; idle(); wipe(); rule.runOnUiThread { app.undo() }; idle(); assertEquals(11, f.doc.view.pageCount)
+        rule.runOnUiThread { app.redo() }; idle(); wipe(); rule.runOnUiThread { app.save() }; idle(); assertEquals(null, app.problem); assertFalse(f.dirty); assertEquals(10, Pdf.open(report).use { it.view.pageCount })
+        wipe(); rule.runOnUiThread { app.closeToHome() }; rule.waitForIdle(); PhoneRecovery.settle(); Thread.sleep(500)
+        val left = File(rule.activity.filesDir, "working").walk().filter { it.isFile }.map { it.name }.toList(); assertTrue(left.isEmpty(), "Leaf tidies up after itself: $left")
     }
 
     @Test fun afterACrashEveryChangedFileIsOffered() {

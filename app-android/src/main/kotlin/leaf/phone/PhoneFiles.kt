@@ -7,15 +7,25 @@ import android.provider.OpenableColumns
 import java.io.File
 
 /**
+ * Leaf's folder [name] for files it is working on. Kept in the app's own files, never in the cache: Android empties the cache of a running app
+ * when the phone is nearly full. So Leaf tidies up itself: "open" and "tools" are emptied at each start, old photos too, "edits" by the engine.
+ */
+fun workingDir(context: Context, name: String): File = File(context.filesDir, "working/$name").apply { mkdirs() }
+
+/**
  * Files for the whole-file tools (Merge, Split, Make smaller, Passwords, Scan to text, Convert, Batch). The engine works on plain files,
- * so a file the person picks is copied into Leaf's cache first; results are written to Leaf's cache and then copied to the place the
+ * so a file the person picks is copied into Leaf's working folder first; results are written there and then copied to the place the
  * person chose with Android's own screens (a new file, or a folder for several files). Nothing is sent anywhere.
  */
 class PhoneFiles(private val context: Context) {
     /** Leaf's working folder for tools: emptied when the app starts. */
-    val work: File get() = File(context.cacheDir, "tools").apply { mkdirs() }
+    val work: File get() = workingDir(context, "tools")
 
-    init { runCatching { File(context.cacheDir, "tools").deleteRecursively() } }
+    init {
+        runCatching { workingDir(context, "tools").deleteRecursively() }
+        runCatching { workingDir(context, "photos").listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - DAY_MS }?.forEach { it.delete() } }
+        for (old in listOf("tools", "open", "photos", "leaf-work")) runCatching { File(context.cacheDir, old).deleteRecursively() } // where earlier versions worked
+    }
 
     /** A new empty folder inside [work] for one run of a tool. */
     fun runFolder(): File = File(work, "run-${System.nanoTime()}").apply { mkdirs() }
@@ -67,6 +77,7 @@ class PhoneFiles(private val context: Context) {
     }.getOrNull() ?: "the folder you chose"
 
     companion object {
+        private const val DAY_MS = 24L * 60 * 60 * 1000
         fun mimeOf(f: File): String = when (f.extension.lowercase()) {
             "pdf" -> "application/pdf"; "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"
             "txt" -> "text/plain"; "md" -> "text/markdown"; "html", "htm" -> "text/html"

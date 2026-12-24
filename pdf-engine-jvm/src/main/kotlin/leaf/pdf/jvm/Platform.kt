@@ -232,3 +232,6 @@ internal fun trustedRoots(): List<java.security.cert.X509Certificate> = try {
     val ks = java.security.KeyStore.getInstance("Windows-ROOT").also { it.load(null, null) }
     ks.aliases().toList().mapNotNull { ks.getCertificate(it) as? java.security.cert.X509Certificate }
 } catch (_: Throwable) { emptyList() }
+
+/** Where open documents keep their versions while they are edited. */
+internal fun workRoot(): java.io.File = java.io.File(System.getProperty("java.io.tmpdir"), "leaf-work")

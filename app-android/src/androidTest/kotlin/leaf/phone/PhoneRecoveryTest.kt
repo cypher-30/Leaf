@@ -47,7 +47,7 @@ class PhoneRecoveryTest {
         openFile()
     }
 
-    private fun asset(name: String) = File(rule.activity.cacheDir, "rec-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
+    private fun asset(name: String) = File(testDir(rule.activity), "rec-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
     private fun openFile() { rule.runOnUiThread { app.open(Uri.fromFile(file)) }; rule.waitUntil(15_000) { app.file != null && app.opening == null }; rule.waitForIdle() }
     private fun deletePage(i: Int = 0) { rule.runOnUiThread { app.edit("Deleting", { it.deletePage(i) }) }; idle() }
 
@@ -137,7 +137,7 @@ class PhoneRecoveryTest {
         rule.activityRule.scenario.recreate()
         rule.waitUntil(15_000) { app !== old && app.file != null }; idle()
         assertTrue(f.separate && f.dirty)
-        val out = File(rule.activity.cacheDir, "rec-copy.pdf").also { it.delete() }
+        val out = File(testDir(rule.activity), "rec-copy.pdf").also { it.delete() }
         rule.runOnUiThread { app.problem = null; app.saveCopy(Uri.fromFile(out)) }; idle()
         assertEquals(10, pagesOf(out)); assertTrue(!f.dirty); assertEquals(emptyList(), kept())
     }

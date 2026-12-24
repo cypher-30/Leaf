@@ -9,13 +9,13 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
 
-/** Photos of paper taken with the camera for Scan paper, kept in Leaf's cache until they become pages. */
+/** Photos of paper taken with the camera for Scan paper, kept in Leaf's own files until they become pages. */
 object Photos {
     private const val AUTHORITY = "dev.leaf.app.photos"
 
     /** A new empty photo file and the address the camera app writes it through. */
     fun newPhoto(context: Context): Pair<File, Uri> {
-        val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+        val dir = workingDir(context, "photos")
         val f = File(dir, "page-${System.currentTimeMillis()}.jpg")
         return f to FileProvider.getUriForFile(context, AUTHORITY, f)
     }

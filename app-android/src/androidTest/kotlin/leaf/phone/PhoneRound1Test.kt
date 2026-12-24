@@ -33,7 +33,7 @@ class PhoneRound1Test {
     private val testCtx = InstrumentationRegistry.getInstrumentation().context
     private val app get() = rule.activity.app
 
-    private fun file(name: String): Uri = Uri.fromFile(File(rule.activity.cacheDir, name).also { f ->
+    private fun file(name: String): Uri = Uri.fromFile(File(testDir(rule.activity), name).also { f ->
         testCtx.assets.open(name).use { i -> f.outputStream().use { i.copyTo(it) } }
     })
 
@@ -130,7 +130,7 @@ class PhoneRound1Test {
     }
 
     @Test fun aDamagedFileExplainsItself() {
-        val bad = File(rule.activity.cacheDir, "not-a-pdf.pdf").apply { writeText("hello") }
+        val bad = File(testDir(rule.activity), "not-a-pdf.pdf").apply { writeText("hello") }
         rule.runOnUiThread { app.open(Uri.fromFile(bad)) }
         waitFor("Could not open this file")
         rule.onNodeWithText("is not a PDF Leaf can read", substring = true).assertIsDisplayed()

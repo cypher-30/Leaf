@@ -71,7 +71,7 @@ class PhoneSignTest {
         rule.runOnUiThread { app.prefs.clear(); app.recents = emptyList(); app.closeToHome(discard = true) }
         saved().list().forEach { it.delete() }
         val name = "leaf-test-1-report.pdf"
-        val copy = File(rule.activity.cacheDir, "sign-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
+        val copy = File(testDir(rule.activity), "sign-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
         rule.runOnUiThread { app.open(Uri.fromFile(copy)) }
         waitFor("Page 1 of 11")
         rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick()

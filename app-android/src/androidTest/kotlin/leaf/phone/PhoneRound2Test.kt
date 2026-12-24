@@ -45,7 +45,7 @@ class PhoneRound2Test {
     private val app get() = rule.activity.app
     private val made = ArrayList<Uri>()
 
-    private fun file(name: String): Uri = Uri.fromFile(File(rule.activity.cacheDir, "r2-$name").also { f ->
+    private fun file(name: String): Uri = Uri.fromFile(File(testDir(rule.activity), "r2-$name").also { f ->
         testCtx.assets.open(name).use { i -> f.outputStream().use { i.copyTo(it) } }
     })
 

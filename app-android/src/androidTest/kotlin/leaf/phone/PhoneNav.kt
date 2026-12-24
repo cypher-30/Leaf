@@ -13,11 +13,15 @@ fun ComposeTestRule.goToTab(name: String) {
     waitForIdle()
 }
 
+/** Where tests put the files they open. Not the cache: Android empties that while a test runs when the emulator is nearly full. */
+fun testDir(c: android.content.Context): java.io.File = c.getDir("leaftest", android.content.Context.MODE_PRIVATE)
+
 /** Called before Leaf starts: no splash, and no unsaved work left by the test before. */
 fun startFresh() {
     android.util.Log.i("LeafTest", "test thread ${Thread.currentThread().id} ${Thread.currentThread().name}") // to read Compose's "multithreaded access" messages
     MainActivity.skipSplash = true
     PhoneRecovery.settle()
+    androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.let { testDir(it).deleteRecursively() }
     java.io.File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.filesDir, PhoneApp.RECOVERY_DIR).deleteRecursively()
 }
 

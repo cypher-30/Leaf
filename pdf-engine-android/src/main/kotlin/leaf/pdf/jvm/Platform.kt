@@ -238,3 +238,9 @@ internal fun trustedRoots(): List<java.security.cert.X509Certificate> = try {
     val ks = java.security.KeyStore.getInstance("AndroidCAStore").also { it.load(null, null) }
     ks.aliases().toList().mapNotNull { ks.getCertificate(it) as? java.security.cert.X509Certificate }
 } catch (_: Throwable) { emptyList() }
+
+/**
+ * Where open documents keep their versions while they are edited: Leaf's own files, never the cache. Android empties the cache of a running
+ * app when the phone is nearly full, which would take the file away from under the person's changes.
+ */
+internal fun workRoot(): File = File(LeafEngine.context.filesDir, "working/edits")

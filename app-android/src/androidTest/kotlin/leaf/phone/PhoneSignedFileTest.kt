@@ -30,7 +30,7 @@ class PhoneSignedFileTest {
 
     private fun shows(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     private fun waitFor(text: String) = rule.waitUntil(20_000) { shows(text) }
-    private fun asset(name: String) = File(rule.activity.cacheDir, "sig-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
+    private fun asset(name: String) = File(testDir(rule.activity), "sig-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
     private fun open(x: File, password: String? = null) { rule.runOnUiThread { app.open(Uri.fromFile(x), password) }; rule.waitUntil(20_000) { app.file != null && app.opening == null }; rule.waitForIdle() }
     private fun deletePage() { rule.runOnUiThread { app.edit("Deleting", { it.deletePage(1) }) }; rule.waitUntil(20_000) { app.busy == null }; rule.waitForIdle() }
 
@@ -45,7 +45,7 @@ class PhoneSignedFileTest {
         rule.runOnUiThread { app.save() }; waitFor("Save a copy instead?"); waitFor("certificate signature")
         assertTrue(before.contentEquals(x.readBytes())); assertTrue(f.dirty, "the change is still there, not lost")
         // the copy counts as saved, so leaving does not ask again; a later change does
-        val copy = File(rule.activity.cacheDir, "sig-copy.pdf")
+        val copy = File(testDir(rule.activity), "sig-copy.pdf")
         rule.runOnUiThread { app.saveCopy(Uri.fromFile(copy)) }; rule.waitUntil(20_000) { app.busy == null }; rule.waitForIdle()
         assertTrue(copy.length() > 0); assertFalse(f.dirty)
         deletePage(); assertTrue(f.dirty)
@@ -83,7 +83,7 @@ class PhoneSignedFileTest {
     }
 
     @Test fun aSecondSignatureLeavesTheFirstOneMatching() {
-        val x = asset("leaf-test-6-signed.pdf"); val two = File(rule.activity.cacheDir, "sig-two.pdf"); val pfx = File(rule.activity.cacheDir, "sig-ann.pfx")
+        val x = asset("leaf-test-6-signed.pdf"); val two = File(testDir(rule.activity), "sig-two.pdf"); val pfx = File(testDir(rule.activity), "sig-ann.pfx")
         PdfBoxTools.makeCertificate("Ann Other", "test1234", pfx); PdfBoxTools.signFile(x, two, pfx, "test1234", 0, null, "", "")
         open(two); check()
         assertTrue(shows("All 2 signatures match the file.")); assertTrue(shows("Signed by Ann Other")); assertTrue(shows("such as the next signature"))

@@ -35,7 +35,7 @@ class PhoneWordsTest {
     private fun waitFor(text: String) = rule.waitUntil(40_000) { shows(text) }
     private fun tap(text: String) { val n = rule.onNode(hasText(text) and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick(); rule.waitForIdle() }
     private fun open(name: String) {
-        val x = File(rule.activity.cacheDir, "words-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
+        val x = File(testDir(rule.activity), "words-$name").also { o -> inst.context.assets.open(name).use { i -> o.outputStream().use { i.copyTo(it) } } }
         rule.runOnUiThread { app.open(Uri.fromFile(x)) }; rule.waitUntil(20_000) { app.file != null && app.opening == null }; rule.waitForIdle()
         rule.moreItem("Read words in an area"); assertTrue(shows("Drag a box over the words"))
     }
