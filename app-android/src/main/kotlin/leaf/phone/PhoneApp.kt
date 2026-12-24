@@ -116,6 +116,9 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     /** Set before [organiseAdd] when the chosen PDF's pages replace these pages (zero-based) instead of being added (F038). */
     var organiseReplacing by mutableStateOf<List<Int>?>(null)
 
+    /** A comic book, text or web page file chosen in Convert (its picker, or a test). */
+    var convertFrom by mutableStateOf<Uri?>(null)
+
     fun openTool(s: Screen) { if (screen != s) { if (screen == Screen.Home || screen == Screen.Reader) toolFrom = screen; screen = s } }
 
     fun backFromTool() {
@@ -162,6 +165,8 @@ class PhoneApp(private val context: Context, val prefs: Prefs = Prefs(context)) 
     var words: WordsState? = null
     /** Words picked by pressing and holding, and the page menu, in the file being shown. */
     var hold: HoldState? = null
+    /** The picture or text box being moved in the file being shown. */
+    var move: MoveState? = null
 
     /** Opens [uri] and then starts [thing] in it. */
     fun openFor(thing: String, uri: Uri) { open(uri); wanted = thing }

@@ -287,8 +287,10 @@ fun ConvertScreen(app: PhoneApp, startWay: ConvertWay = ConvertWay.ToPictures) {
     var other by remember { mutableStateOf<Pair<String, File>?>(null) } // the comic book or words file
     var otherProblem by remember { mutableStateOf<String?>(null) }
     var paper by remember { mutableStateOf(leaf.pdf.BlankPaper.A4) }
-    val pickOther = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val pickOther = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.convertFrom = uri }
+    LaunchedEffect(app.convertFrom) {
+        val uri = app.convertFrom ?: return@LaunchedEffect
+        app.convertFrom = null
         adding = true; otherProblem = null; other = null; s.job.reset()
         scope.launch {
             val name = withContext(Dispatchers.IO) { app.files.nameOf(uri) }; val kind = name.substringAfterLast('.', "").lowercase()

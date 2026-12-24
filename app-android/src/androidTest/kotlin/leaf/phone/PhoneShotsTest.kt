@@ -120,6 +120,36 @@ class PhoneShotsTest {
         } finally { rule.runOnUiThread { app.chooseTheme(before) } }
     }
 
+    /** Moving a picture, dark pages, and the newest choices in Convert, Merge, Split and Batch. */
+    @Test fun movingAndNewToolsInLightAndDark() {
+        val before = app.theme
+        val report = Uri.fromFile(File(rule.activity.cacheDir, "Report.pdf").also { f -> testCtx.assets.open("leaf-test-1-report.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val form = Uri.fromFile(File(rule.activity.cacheDir, "Application.pdf").also { f -> testCtx.assets.open("leaf-test-2-form.pdf").use { i -> f.outputStream().use { i.copyTo(it) } } })
+        val page = File(rule.activity.cacheDir, "Notes.html").also { it.writeText("<h1>Notes</h1><p>Some words</p>") }
+        val png = java.io.ByteArrayOutputStream().also { o -> val b = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888); b.eraseColor(android.graphics.Color.rgb(200, 120, 40)); b.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
+        fun tap(t: String) { val n = rule.onNode(hasText(t) and hasClickAction()); runCatching { n.performScrollTo() }; n.performClick(); rule.waitForIdle() }
+        fun see(t: String) { runCatching { rule.onNodeWithText(t).performScrollTo() }; rule.waitForIdle() }
+        fun idle() { rule.waitUntil(20_000) { app.busy == null }; rule.waitForIdle() }
+        try {
+            for (theme in listOf(ThemeChoice.Light, ThemeChoice.Dark)) {
+                val tag = theme.name.lowercase()
+                rule.runOnUiThread { app.chooseTheme(theme); app.choosePages(leaf.pdf.PageLayout.Continuous); app.chooseDarkPages(true); app.open(report) }; waitFor("of 11")
+                rule.runOnUiThread { app.file!!.reader.goToPage(2, reduceMotion = true) }; rule.waitUntil(20_000) { app.file!!.reader.upToDate(2) }; shot("new-darkpage-$tag")
+                rule.runOnUiThread { app.chooseDarkPages(false); app.edit("Adding", { it.addNotes(listOf(leaf.pdf.Note.Picture(2, leaf.pdf.PageRect(0.3f, 0.4f, 0.7f, 0.4f + 0.4f * 595f / 842f * 2f / 3f), png, "Picture"))) }) }; idle()
+                rule.onNodeWithContentDescription("Mark up, sign and edit this file").performClick(); rule.waitUntil(20_000) { app.file!!.reader.upToDate(2) }
+                rule.runOnUiThread { app.move!!.start(app.file!!.doc.view.notes(2).first { it.kind == leaf.pdf.NoteKind.Picture }) }; shot("new-move-$tag")
+                rule.runOnUiThread { app.move!!.cancel(); app.closeToHome(discard = true); app.mergeState = null; app.splitState = null; app.openTool(Screen.Convert) }; rule.waitForIdle()
+                tap("Text or web page to PDF"); rule.runOnUiThread { app.convertFrom = Uri.fromFile(page) }; waitFor("Notes.html"); see("US Letter"); shot("new-convert-$tag")
+                rule.runOnUiThread { app.backFromTool(); app.openTool(Screen.Merge) }; rule.waitUntil(5_000) { app.mergeState != null }
+                rule.runOnUiThread { app.mergeState!!.add(listOf(report, form), app.scope) }; rule.waitUntil(20_000) { app.mergeState!!.entries.size == 2 }; see("Make form answers part of the page"); shot("new-merge-$tag")
+                rule.runOnUiThread { app.backFromTool(); app.openTool(Screen.Split) }; rule.waitUntil(5_000) { app.splitState != null }
+                rule.runOnUiThread { app.splitState!!.input = "4"; app.splitState!!.choose(report) }; waitFor("11 pages"); tap("Use my own pattern"); see("Use my own pattern"); shot("new-split-$tag")
+                rule.runOnUiThread { app.backFromTool(); app.openTool(Screen.Batch) }; rule.waitForIdle(); tap("Reference numbers"); shot("new-batch-$tag")
+                rule.runOnUiThread { app.backFromTool(); app.screen = Screen.Home }; rule.waitForIdle()
+            }
+        } finally { rule.runOnUiThread { app.chooseTheme(before); app.chooseDarkPages(false) } }
+    }
+
     /** Several open files: the number by the name, the list, and Open now on Home. */
     @Test fun openFilesInLightAndDark() {
         val before = app.theme
@@ -298,7 +328,7 @@ class PhoneShotsTest {
                 waitFor("Page 1 is set against page 1"); shot("compare-$tag")
                 rule.runOnUiThread { app.backFromTool(); app.openTool(Screen.Batch) }
                 waitFor("Does one thing to many PDFs")
-                rule.onNode(hasText("Make a workflow…") and hasClickAction()).performClick(); waitFor("Steps, in order")
+                rule.onNode(hasText("Make a workflow…") and hasClickAction()).performScrollTo().performClick(); waitFor("Steps, in order")
                 rule.onNode(hasText("Make smaller") and hasClickAction()).performClick()
                 rule.waitForIdle(); shot("workflow-$tag")
                 rule.onNode(hasText("Cancel") and hasClickAction()).performClick()

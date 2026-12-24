@@ -485,7 +485,7 @@ class PhoneRound3Test {
         rule.onNode(hasContentDescription("Name of the field") and hasSetTextAction()).performTextInput("PhoneSurname")
         rule.tapInDialog("Add")
         idle()
-        assertEquals(before + 1, f.doc.view.formFields().size)
+        assertEquals(before + 1, f.doc.view.formFields().size, "sheet still open: ${rule.onAllNodes(hasText("Add a form field")).fetchSemanticsNodes().size}, toast ${app.toast}, problem ${app.problem?.body}")
         assertTrue(f.doc.view.formFields().any { it.name == "PhoneSurname" })
         rule.onNodeWithContentDescription("Done editing").performClick()
         rule.moreItem("Form fields")

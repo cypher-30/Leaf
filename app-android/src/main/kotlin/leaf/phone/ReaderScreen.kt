@@ -114,6 +114,9 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     androidx.compose.runtime.DisposableEffect(readAloud) { onDispose { readAloud.release() } }
     val tools = remember(file) { ToolState(app, file) }
     val taps = remember(file) { TapState(app, file) }
+    val move = remember(file) { MoveState(app, file) }
+    androidx.compose.runtime.DisposableEffect(move) { app.move = move; onDispose { app.move = null } }
+    LaunchedEffect(file.revision) { move.closeIfOutdated() }
     androidx.compose.runtime.DisposableEffect(tools) { app.finishDrawing = tools::flushInk; onDispose { app.finishDrawing = null } }
 
     /** Everything in the More sheet, in its groups. */
@@ -182,6 +185,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
 
     BackHandler {
         when {
+            move.active -> move.cancel()
             hold.active -> hold.clear()
             app.fullScreen -> { app.fullScreen = false; chrome = true }
             fileTool != null -> fileTool = null
@@ -207,8 +211,9 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
 
     Box(Modifier.fillMaxSize().background(c.canvas).onGloballyPositioned { tools.sign.root = it }) {
         PageCanvas(r, topPx, bottomPx, app.pageLayout, app.coverAlone, dark = app.darkPages && !editing, tools = if (editing) tools else null, hold = hold, onHold = { p ->
-            if (!tools.sign.active && (!editing || tools.tool == null) && hold.hold(p)) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+            if (!tools.sign.active && !move.active && (!editing || tools.tool == null) && hold.hold(p)) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         }, onTap = { p ->
+            if (move.active) return@PageCanvas // Done or Cancel first, so a stray tap loses nothing
             if (hold.active) { hold.clear(); return@PageCanvas }
             r.pageAt(p)?.let { r.aim(it.first) } // of two pages side by side, the one touched is the current one
             if (full) { app.fullScreen = false; chrome = true; return@PageCanvas }
@@ -231,7 +236,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
                 // a form field to fill (reading or editing), then a note to read or change, then a link
                 if (at != null && tools.tool == null) {
                     taps.fieldAt(at.first, at.second, at.third)?.let { if (!late()) taps.field = it; return@launch }
-                    if (!late()) taps.noteAt(at.first, at.second, at.third)?.let { if (!late()) taps.note = it; return@launch }
+                    if (!late()) taps.noteAt(at.first, at.second, at.third)?.let { if (!late()) { if (editing && it.kind == leaf.pdf.NoteKind.Picture) move.start(it) else taps.note = it }; return@launch }
                 }
                 val l = r.linkAt(p, with(density) { LeafSpace.s3.dp.toPx() })
                 when {
@@ -252,6 +257,8 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
         if ((chrome && !full) || searchOpen || editing) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(c.bg).statusBarsPadding()) {
             if (tools.sign.active) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s5.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (tools.sign.phase != SignPhase.Drawing) Txt("Place your signature", Leaf.type.heading, maxLines = 1)
+            } else if (move.active) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt("Move the ${move.thing}", Leaf.type.heading, maxLines = 1)
             } else if (editing) Row(Modifier.fillMaxWidth().height(leaf.ui.theme.LeafTouch.topBar.dp).padding(horizontal = LeafSpace.s2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(LeafIcons.Check, "Done editing", { tools.tool = null; tools.spot = null; editing = false })
                 Column(Modifier.weight(1f).padding(horizontal = LeafSpace.s2.dp)) {
@@ -288,7 +295,9 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
 
         // on the page the signature lies under the bars, like the page itself; on its way there it passes over everything
         if (tools.sign.phase != SignPhase.Moving) { SignPicture(tools.sign); SignHandles(tools.sign) }
+        MoveHandles(move, file)
         if (tools.sign.active) SignBar(tools.sign, app, Modifier.align(Alignment.BottomCenter))
+        else if (move.active) MoveBar(move, app, Modifier.align(Alignment.BottomCenter))
         else if (hold.active) PickedBar(hold, tools, app.busy == null, startEditing, Modifier.align(Alignment.BottomCenter))
         else if (editing) ToolBar(tools, Modifier.align(Alignment.BottomCenter))
         else if (chrome && !full && !searchOpen) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = LeafSpace.s4.dp)) {
@@ -317,7 +326,7 @@ fun ReaderScreen(app: PhoneApp, file: OpenFile) {
     AreaWordsSheet(app, tools.words)
     Choosers(app, tools)
     FieldDialog(app, taps)
-    NoteDialog(app, taps, editing)
+    NoteDialog(app, taps, editing, move)
     TextRunDialog(app, taps)
     if (certOpen) CertSignDialog(app, file, onClose = { certOpen = false })
     BlackOutFlow(app, file, tools)

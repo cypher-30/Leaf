@@ -131,7 +131,7 @@ fun FieldDialog(app: PhoneApp, taps: TapState) {
 
 /** A note that was tapped: what it is and says, with Change words (comments and text boxes) and Delete. */
 @Composable
-fun NoteDialog(app: PhoneApp, taps: TapState, editing: Boolean) {
+fun NoteDialog(app: PhoneApp, taps: TapState, editing: Boolean, move: MoveState) {
     val n = taps.note ?: return
     val c = Leaf.colors
     val wordy = n.kind == NoteKind.Comment || n.kind == NoteKind.Text
@@ -149,6 +149,7 @@ fun NoteDialog(app: PhoneApp, taps: TapState, editing: Boolean) {
             LeafButton("Save words", { taps.note = null; app.edit("Changing the words", { it.updateNoteText(n.id, text.trim()) }) }, primary = true, enabled = text.isNotBlank() && text.trim() != n.text)
         } else {
             if (editing) LeafButton("Delete", { taps.note = null; app.edit("Removing the ${n.kind.summaryLabel().lowercase()}", { it.deleteNote(n.id) }) }, danger = true)
+            if (editing && n.kind == NoteKind.Text) LeafButton("Move or resize", { taps.note = null; move.start(n) })
             if (editing && wordy) LeafButton("Change words", { changing = true })
             LeafButton("Close", close, primary = true)
         }
