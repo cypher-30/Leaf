@@ -993,3 +993,10 @@ Guide: `replica/design/windows-ui-guide.md` (Microsoft's rules with links, Chrom
 - **Shared code:** `WordsFile.kt`, `Comics.kt`, name patterns (`pdf-core`); `WordsToPdf.kt`, `MergeExtras.kt` (`pdf-engine-jvm`).
 - **Checked:** on the PC only (WordsToPdfTest, MergeTest, ComicsTest and both full Windows suites). The phone screens compile; none has been run or looked at in light and dark.
 - **Known gaps:** Windows has no screens for the merge options and name patterns; web pages lose their pictures and design; marking steps are not in workflows.
+
+## 2026-12-24 Phone: moving pictures (F020), and everything above run on the emulator
+- **Built:** move, resize, turn and delete a picture or text box already on a page.
+- **Phone suite, all 16 classes on one build:** 138 of 138. Pictures of the new screens in light and dark: no grey band. Full screen looked at again without Android's notice.
+- **Test rule changed:** all phone tests use Compose's v2 rule. The old one resumed screen work on a background thread (0 of 20 on the main thread, against 20 of 20 with the new rule and in the plain app), which fits the failures that came and went ("multithreaded access to SnapshotStateObserver").
+- **Memory:** about 170 MB with 8 small files open; large scans not measured.
+- **Not checked:** the user's phone, fingers, TalkBack by ear.

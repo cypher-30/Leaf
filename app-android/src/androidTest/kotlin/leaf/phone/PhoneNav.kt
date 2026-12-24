@@ -15,6 +15,7 @@ fun ComposeTestRule.goToTab(name: String) {
 
 /** Called before Leaf starts: no splash, and no unsaved work left by the test before. */
 fun startFresh() {
+    android.util.Log.i("LeafTest", "test thread ${Thread.currentThread().id} ${Thread.currentThread().name}") // to read Compose's "multithreaded access" messages
     MainActivity.skipSplash = true
     PhoneRecovery.settle()
     java.io.File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.filesDir, PhoneApp.RECOVERY_DIR).deleteRecursively()
